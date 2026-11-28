@@ -21,7 +21,7 @@
 #     MDB_REF=master                        # MobilityDB ref to derive from (pinned bindings override)
 #     FAMILIES=-DALL=ON                     # cmake family flags for the libmeos build
 #     CATALOG_DEST=tools/meos-idl.json      # where to stage the catalog, relative to the repo
-#     GENERATOR_DEST=tools                  # where to stage the JVM generator (JVM consumers)
+#     GENERATOR_DEST=tools                  # where to stage the JVM generator and its ledgers (JVM consumers)
 #     JMEOS_COORDS=org.jmeos:meos:1.0       # JVM only: build+install the JMEOS jar as these coords
 #     BUILD_CMD='<generate + build + test>' # run from <repo>/<BUILD_DIR>
 # BUILD_CMD runs with $PREFIX (libmeos install prefix, empty when BUILD_LIBMEOS=false),
@@ -223,10 +223,12 @@ fi
 # generator emits calls into the `functions.GeneratedFunctions` JMEOS produces, so the two move
 # together. Each consumer receives the same copy rather than vendoring its own, staged rather
 # than committed exactly as the catalog is, so a consumer's tree holds no copy to go stale.
+# The ledgers the generator checks a surface against (`--gaps`, JMEOS's tools/*-gaps.txt) are
+# staged with it: they describe what that generator leaves out, so they move with it too.
 if [ -n "$GENERATOR_DEST" ]; then
   [ -n "$JMEOS" ] || { echo "GENERATOR_DEST needs the JMEOS checkout (set JMEOS_COORDS)" >&2; exit 2; }
   mkdir -p "$BINDING/$GENERATOR_DEST"
-  cp "$JMEOS/tools/codegen_jvm.py" "$BINDING/$GENERATOR_DEST/"
+  cp "$JMEOS/tools/codegen_jvm.py" "$JMEOS"/tools/*-gaps.txt "$BINDING/$GENERATOR_DEST/"
 fi
 
 step "Building the ${ENGINE:-binding} surface from the catalog"
