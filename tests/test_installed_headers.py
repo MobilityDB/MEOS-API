@@ -34,6 +34,49 @@ class InstalledHeaderTests(unittest.TestCase):
             self.assertIn(clean, names)
             self.assertNotIn(f"pg_{clean}", names)
 
+    def test_every_parsed_entry_states_the_path_it_is_included_by(self):
+        # `include` is the header's path under the parsed tree, whose last part is `file`
+        for section in ("functions", "structs", "enums", "callbacks"):
+            for x in self.idl.get(section, []):
+                self.assertIn("include", x, f"{section} {x['name']}")
+                self.assertEqual(Path(x["include"]).name, x["file"], x["name"])
+
+    def test_a_header_installed_in_a_subdirectory_is_included_by_its_path(self):
+        fns = {f["name"]: f for f in self.idl["functions"]}
+        if "meos_pc_point_serialize" not in fns:
+            self.skipTest("the catalog was generated without POINTCLOUD")
+        self.assertEqual(fns["meos_pc_point_serialize"]["include"], "pointcloud/pgsql_compat.h")
+        self.assertEqual(fns["temporal_out"]["include"], "meos.h")
+
+
+class IncludeOfTests(unittest.TestCase):
+    """#_include_of of parser/extractors.py, over a header tree of its own."""
+
+    def setUp(self):
+        import tempfile
+        from parser import families
+        self.families = families
+        self.saved = families.headers_dir()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "include"
+        (self.root / "pointcloud").mkdir(parents=True)
+        families.use_headers_dir(self.root)
+
+    def tearDown(self):
+        self.families.use_headers_dir(self.saved)
+        self.tmp.cleanup()
+
+    def test_a_header_under_the_tree_is_included_by_its_path_under_it(self):
+        from parser.extractors import _include_of
+        self.assertEqual(_include_of(str(self.root / "meos.h")), "meos.h")
+        self.assertEqual(_include_of(str(self.root / "pointcloud" / "pgsql_compat.h")),
+                         "pointcloud/pgsql_compat.h")
+
+    def test_a_header_outside_the_tree_is_included_by_its_name(self):
+        from parser.extractors import _include_of
+        outside = Path(self.tmp.name) / "pgtypes" / "pg_date.h"
+        self.assertEqual(_include_of(str(outside)), "pg_date.h")
+
 
 if __name__ == "__main__":
     unittest.main()

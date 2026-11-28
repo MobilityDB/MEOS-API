@@ -137,6 +137,7 @@ A typical function entry looks like this:
 {
   "name": "tpointseq_make",
   "file": "meos.h",
+  "include": "meos.h",
   "returnType": { "c": "TSequence *", "canonical": "TSequence *" },
   "params": [
     { "name": "instants", "cType": "TInstant **", "canonical": "TInstant **" },
@@ -147,6 +148,12 @@ A typical function entry looks like this:
   "doc": "Creates a temporal point sequence from an array of instants."
 }
 ```
+
+`file` names the declaring header and `include` its path under the parsed include
+directory, which for the installed headers is the path a binding `#include`s it by
+(`pointcloud/pgsql_compat.h` for a header MobilityDB installs in a subdirectory).
+Every function, struct, enum, callback and parsed macro states both; a macro read
+from the source headers for its value alone (`atfunc: REST_AT`) states `file` only.
 
 ## Service-projection metadata
 

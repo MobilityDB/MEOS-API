@@ -86,6 +86,12 @@ def use_headers_dir(headers_dir) -> None:
     header_family.cache_clear()
 
 
+def headers_dir() -> Path | None:
+    """The header tree #use_headers_dir named, the one #find_mobilitydb_root reads, or
+    ``None`` when none is named."""
+    return _headers_dir
+
+
 def find_mobilitydb_root() -> Path | None:
     """The MobilityDB checkout root, i.e. the directory holding CMakeLists.txt.
 
