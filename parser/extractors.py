@@ -3,7 +3,7 @@ import clang.cindex
 from functools import lru_cache
 from pathlib import Path
 
-from parser.families import all_families, header_family, subdir_family
+from parser.families import all_families, header_family, headers_dir, subdir_family
 
 
 def _canonical_spelling(ty) -> str:
@@ -214,6 +214,23 @@ def _family_of(loc_path: str, line: int = 0) -> str:
     return header_family().get(path.name, "CORE")
 
 
+def _include_of(loc_path: str) -> str:
+    """The path a binding `#include`s the declaring header by: its path under the header
+    tree the catalog parses (#headers_dir), which for the installed headers provision-meos
+    reads is its path under the install include directory (`pointcloud/pgsql_compat.h`).
+    A header read from outside that tree, as run.py reads the `pg_*.h` set of a source
+    checkout, installs at the include root, so its name is its path. Beside #_family_of,
+    which classifies the same location."""
+    path = Path(loc_path)
+    root = headers_dir()
+    if root is not None:
+        try:
+            return path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            pass
+    return path.name
+
+
 #: A first-party header states MobilityDB's licence in its opening block; a header
 #: vendored from another project states that project's. MobilityDB's own `license_check`
 #: CI job holds every first-party file to that block, so it is an enforced invariant
@@ -251,6 +268,7 @@ def extract_function(node) -> dict:
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
+        "include": _include_of(node.location.file.name),
         "family": _family_of(node.location.file.name, node.location.line),
         "vendored": _is_vendored(node.location.file.name),
         "returnType": {
@@ -305,6 +323,7 @@ def extract_callback(node, proto) -> dict:
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
+        "include": _include_of(node.location.file.name),
         "family": _family_of(node.location.file.name, node.location.line),
         "vendored": _is_vendored(node.location.file.name),
         "returnType": {
@@ -337,6 +356,7 @@ def extract_struct(node) -> dict:
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
+        "include": _include_of(node.location.file.name),
         "family": _family_of(node.location.file.name, node.location.line),
         "vendored": _is_vendored(node.location.file.name),
         **({"sizeBytes": size} if size >= 0 else {}),
@@ -369,6 +389,7 @@ def extract_enum(node) -> dict:
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
+        "include": _include_of(node.location.file.name),
         "family": _family_of(node.location.file.name, node.location.line),
         "vendored": _is_vendored(node.location.file.name),
         "values": [
@@ -412,6 +433,7 @@ def extract_macro(node) -> dict | None:
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
+        "include": _include_of(node.location.file.name),
         "family": _family_of(node.location.file.name, node.location.line),
         "vendored": _is_vendored(node.location.file.name),
         "value": value,
