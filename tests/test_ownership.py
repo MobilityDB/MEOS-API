@@ -125,10 +125,10 @@ def _param(name, ctype):
     return {"name": name, "cType": ctype, "canonical": ctype}
 
 
-def _function(name, ret, params, api="public"):
-    """A catalog function entry, as the parser writes one."""
-    return {"name": name, "api": api, "returnType": {"c": ret, "canonical": ret},
-            "params": params}
+def _function(name, ret, params):
+    """A catalog function entry as the parser writes one when ownership is attached,
+    before enrich_idl gives it its api."""
+    return {"name": name, "returnType": {"c": ret, "canonical": ret}, "params": params}
 
 
 IDL = {"functions": [

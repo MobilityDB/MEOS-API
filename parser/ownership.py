@@ -67,11 +67,13 @@ def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[s
 
 def releasers(idl: dict, directions: dict) -> tuple[dict[str, str], dict[str, list[str]]]:
     """Return ``({pointer type: function}, {pointer type: [functions]})``: the type each
-    public ``void`` function whose only pointer parameter is ``@freed`` releases, and the
-    types stated by more than one such function, which no single one releases."""
+    ``void`` function whose only pointer parameter is ``@freed`` releases, and the types
+    stated by more than one such function, which no single one releases. The tag alone
+    decides: MEOS writes it in public entries only, which check_freed_params.py reads, and
+    the catalog attaches no ``api`` before this runs."""
     found: dict[str, list[str]] = {}
     for f in idl["functions"]:
-        if f.get("api") != "public" or f["returnType"]["canonical"].strip() != "void":
+        if f["returnType"]["canonical"].strip() != "void":
             continue
         pointers = [p for p in f.get("params") or [] if _is_pointer(p["canonical"])]
         freed = directions.get(f["name"], {}).get("freed", set())
