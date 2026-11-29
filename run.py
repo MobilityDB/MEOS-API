@@ -16,6 +16,7 @@ from parser.shapeinfer import (infer_shapes, attach_struct_input_arrays,
                                attach_counted_array_returns,
                                attach_array_releases)
 from parser.nullable import merge_nullable, extract_param_docs, attach_function_docs
+from parser.ownership import attach_ownership
 from parser.nullresult import attach_null_result
 from parser.outparam import extract_param_names, merge_outparams
 from parser.boundargs import (attach_call_literals, attach_null_default_binds,
@@ -186,6 +187,17 @@ def main():
     idl, nrel = attach_array_releases(idl, _param_docs)
     print(f"      array returns released by a function documented for them: {nrel}",
           file=sys.stderr)
+    # Who owns each pointer result and each @param[in,out] pointer, and the function
+    # releasing a type that is not released by free: what a binding needs to release
+    # every value it holds, read from MEOS's C and Doxygen rather than written per binding.
+    idl, own = attach_ownership(idl, _doxy_root)
+    print(f"      ownership: {own['caller']} caller-owned results ({own['releasedBy']} "
+          f"released by their type's function), {own['borrowed']} borrowed; "
+          f"{own['freed']} freed, {own['replaced']} replaced and "
+          f"{own['mutated']} mutated parameters", file=sys.stderr)
+    for t, fns in sorted(own["several"].items()):
+        print(f"      ⚠ {t} has {len(fns)} releasers ({', '.join(fns)}): no releasedBy",
+              file=sys.stderr)
     idl, no, out_drift = merge_outparams(idl, _doxy_root)
     print(f"      out params from Doxygen `@param[out]`: {no}", file=sys.stderr)
     if out_drift:

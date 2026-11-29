@@ -1,7 +1,6 @@
 {
   "functions": {
     "tpointseq_make": {
-      "ownership": "caller",
       "nullable": true,
       "doc": "Creates a temporal point sequence from an array of instants.",
       "meos": {
@@ -12,7 +11,6 @@
       }
     },
     "temporal_eq": {
-      "ownership": "caller",
       "nullable": true,
       "doc": "Returns the temporal equality between two temporal values.",
       "meos": {
@@ -23,7 +21,6 @@
       }
     },
     "tpoint_speed": {
-      "ownership": "caller",
       "nullable": true,
       "doc": "Computes the instantaneous speed of a temporal point.",
       "meos": {

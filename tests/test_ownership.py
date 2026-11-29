@@ -1,0 +1,200 @@
+"""Regression tests for parser/ownership.py, laid out as #NullableTests of
+tests/test_nullable.py: a tiny synthetic source tree and plain unittest.
+
+The ownership of a MEOS value is read from what MEOS states (#attach_ownership): a
+``const`` pointer result is borrowed and any other pointer result is the caller's; the
+``@freed`` tag inside a ``@param`` entry marks the argument a call frees, which makes a
+one-pointer ``void`` function the releaser of its type (#releasers); ``@param[in,out]``
+marks an argument the result replaces, when the result has its type, and one the call
+modifies otherwise (#extract_param_directions). The sample functions name no MEOS
+function: each is the smallest declaration stating one case.
+"""
+import copy
+import tempfile
+import unittest
+from pathlib import Path
+
+from parser.nullable import extract_param_docs
+from parser.ownership import attach_ownership
+
+SAMPLE = '''
+/**
+ * @ingroup meos_temporal
+ * @brief Free a tree
+ * @param[in] tree Tree @freed
+ */
+void
+tree_free(Tree *tree)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Free an array of values
+ * @param[in] arr Array @nullable @freed
+ * @param[in] count Number of elements
+ */
+void
+value_arr_free(Value *arr, int count)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Destroy a list
+ * @param[in] list List @freed
+ */
+void
+list_destroy(List *list)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Destroy a list and its elements
+ * @param[in] list List @freed
+ */
+void
+list_destroy_all(List *list)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Build a tree
+ */
+Tree *
+tree_make(void)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Name a type
+ */
+const char *
+type_name(int type)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Make a list
+ */
+List *
+list_make(void)
+{
+}
+
+/**
+ * @ingroup meos_temporal_agg
+ * @brief Transition function
+ * @param[in,out] state State
+ * @param[in] temp Value
+ */
+State *
+value_transfn(State *state, const Temporal *temp)
+{
+}
+
+/**
+ * @ingroup meos_temporal_agg
+ * @brief Close a walk
+ * @param[in,out] state State
+ * @param[out] count Number of elements
+ */
+Temporal **
+walk_close(State *state, int *count)
+{
+}
+
+/**
+ * @ingroup meos_temporal_agg
+ * @brief Final function
+ * @param[in] state State @freed
+ */
+Temporal *
+value_finalfn(State *state)
+{
+}
+'''
+
+
+def _param(name, ctype):
+    """A catalog parameter entry, as the parser writes one."""
+    return {"name": name, "cType": ctype, "canonical": ctype}
+
+
+def _function(name, ret, params, api="public"):
+    """A catalog function entry, as the parser writes one."""
+    return {"name": name, "api": api, "returnType": {"c": ret, "canonical": ret},
+            "params": params}
+
+
+IDL = {"functions": [
+    _function("tree_free", "void", [_param("tree", "Tree *")]),
+    _function("value_arr_free", "void", [_param("arr", "Value *"), _param("count", "int")]),
+    _function("list_destroy", "void", [_param("list", "List *")]),
+    _function("list_destroy_all", "void", [_param("list", "List *")]),
+    _function("tree_make", "Tree *", []),
+    _function("type_name", "const char *", [_param("type", "int")]),
+    _function("list_make", "List *", []),
+    _function("value_transfn", "State *",
+              [_param("state", "State *"), _param("temp", "const Temporal *")]),
+    _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
+    _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
+]}
+
+
+class OwnershipTests(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        src = Path(self.tmp.name) / "src"
+        src.mkdir()
+        (src / "sample.c").write_text(SAMPLE)
+        self.idl, self.counts = attach_ownership(copy.deepcopy(IDL), self.tmp.name)
+        self.fn = {f["name"]: f for f in self.idl["functions"]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def entry(self, fn, name):
+        return next(p for p in self.fn[fn]["params"] if p["name"] == name)
+
+    def test_a_const_result_is_borrowed_and_another_is_the_callers(self):
+        self.assertEqual(self.fn["type_name"]["ownership"], "borrowed")
+        self.assertEqual(self.fn["tree_make"]["ownership"], "caller")
+        self.assertNotIn("ownership", self.fn["tree_free"])
+
+    def test_a_type_is_released_by_its_single_freed_void_function(self):
+        self.assertEqual(self.fn["tree_make"]["releasedBy"], "tree_free")
+        self.assertNotIn("releasedBy", self.fn["type_name"])
+
+    def test_a_type_with_two_releasers_states_none(self):
+        self.assertNotIn("releasedBy", self.fn["list_make"])
+        self.assertEqual(self.counts["several"]["List *"],
+                         ["list_destroy", "list_destroy_all"])
+
+    def test_a_freed_argument_beside_a_count_still_names_the_releaser(self):
+        self.assertEqual(self.entry("value_arr_free", "arr")["ownership"], "freed")
+        self.assertNotIn("ownership", self.entry("value_arr_free", "count"))
+
+    def test_an_inout_argument_of_the_result_type_is_replaced(self):
+        self.assertEqual(self.entry("value_transfn", "state")["ownership"], "replaced")
+        self.assertNotIn("ownership", self.entry("value_transfn", "temp"))
+
+    def test_an_inout_argument_of_another_type_is_mutated(self):
+        self.assertEqual(self.entry("walk_close", "state")["ownership"], "mutated")
+
+    def test_a_freed_argument_of_a_function_with_a_result_is_freed(self):
+        self.assertEqual(self.entry("value_finalfn", "state")["ownership"], "freed")
+        self.assertEqual(self.fn["value_finalfn"]["ownership"], "caller")
+
+    def test_the_tag_leaves_the_parameter_description(self):
+        docs = extract_param_docs(self.tmp.name)
+        self.assertEqual(docs["value_arr_free"]["arr"], "Array")
+
+
+if __name__ == "__main__":
+    unittest.main()
