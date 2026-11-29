@@ -447,6 +447,29 @@ class AttachTests(unittest.TestCase):
             "tbigintbox_expand": "expandBigint"})
         self.assertEqual(om["functionToClass"]["tintbox_expand"]["class"], "TBox")
 
+    def test_a_member_takes_the_word_boundaries_of_its_sql_name(self):
+        # As #test_a_member_of_a_leafs_box_is_named_with_its_value_type attaches
+        # its cases: a C name writing two words as one gives them as one
+        # (`stbox_hasx`), and the member takes the SQL name's spelling of the same
+        # letters (#_sql_spelled_oonames); a first word of capitals keeps them, and
+        # a name the SQL name does not end with keeps the derived one.
+        def fn(name, sqlfn, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            return f
+        idl = attach_object_model({"functions": [
+            fn("stbox_hasx", "hasX", "const STBox *"),
+            fn("stbox_isgeodetic", "isGeodetic", "const STBox *"),
+            fn("stbox_srid", "SRID", "const STBox *"),
+            fn("stbox_xmin", "xMin", "const STBox *"),
+            fn("stbox_area", "stboxSpatialArea", "const STBox *"),
+        ]}, MODEL, None)
+        names = {m["function"]: m["ooName"]
+                 for m in idl["objectModel"]["classes"]["STBox"]["methods"]}
+        self.assertEqual(names, {"stbox_hasx": "hasX", "stbox_isgeodetic": "isGeodetic",
+                                 "stbox_srid": "SRID", "stbox_xmin": "xMin",
+                                 "stbox_area": "area"})
+
     def test_the_statistics_of_a_band_are_a_class_of_their_own(self):
         # As #test_the_ever_and_always_forms_of_a_member_stand_beside_it: the record
         # raster_summary_stats answers is the class BandStats, whose accessors are
