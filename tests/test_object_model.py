@@ -470,6 +470,30 @@ class AttachTests(unittest.TestCase):
                                  "stbox_srid": "SRID", "stbox_xmin": "xMin",
                                  "stbox_area": "area"})
 
+    def test_a_type_in_a_member_name_keeps_the_spelling_of_its_sql_type(self):
+        # As #test_a_member_takes_the_word_boundaries_of_its_sql_name attaches its
+        # cases: a SQL type the member names is one word, as its SQL type name is
+        # spelled (h3index), though the SQL function writes its class name
+        # (geoToH3IndexSet); a word that only contains a type name (geopose holds
+        # pose) takes the SQL spelling (#_sql_spelled_oonames).
+        def fn(name, sqlfn, sig, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            f["sqlSignatures"] = [sig]
+            return f
+        idl = attach_object_model({"functions": [
+            fn("geo_to_h3index_set", "geoToH3IndexSet",
+               {"args": ["geometry", "integer"], "ret": "h3indexset"},
+               "const GSERIALIZED *", "int"),
+            fn("h3index_out", "asText", {"args": ["h3index"], "ret": "text"}, "uint64_t"),
+            fn("pose_as_geopose", "asGeoPose", {"args": ["pose"], "ret": "text"},
+               "const Pose *"),
+        ]}, MODEL, None)
+        names = {m["function"]: m["ooName"] for spec in idl["objectModel"]["classes"].values()
+                 for m in spec.get("methods", []) if m["function"] != "h3index_out"}
+        self.assertEqual(names, {"geo_to_h3index_set": "toH3indexSet",
+                                 "pose_as_geopose": "asGeoPose"})
+
     def test_the_statistics_of_a_band_are_a_class_of_their_own(self):
         # As #test_the_ever_and_always_forms_of_a_member_stand_beside_it: the record
         # raster_summary_stats answers is the class BandStats, whose accessors are

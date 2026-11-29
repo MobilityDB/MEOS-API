@@ -630,7 +630,19 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     function's name, the member takes that end as the SQL name spells it; a
     first word of capitals (``NDims``, ``SRID``) keeps them, any other starts in
     lower case. A name the SQL function does not end with (a prefixed portable
-    name over other words) keeps the name #_ooname gives it."""
+    name over other words) keeps the name #_ooname gives it.
+
+    A SQL type named in a member keeps its letters as #_ooname spells them: the
+    type is one word in a member's name, as its SQL type name is spelled
+    (``toH3indexSet``, ``toSpanset``), though the SQL function writes its class
+    name (``geoToH3IndexSet``). A type token is a word of the member's name as
+    #_ooname writes it that is also a word of the C name between underscores
+    and a SQL type the functions' SQL signatures name: the ``h3index`` of
+    ``toH3indexSet`` is one, the ``tint`` of ``tintersects`` and the ``pose`` of
+    ``asGeopose`` are none."""
+    types = {t.lower() for f in by_name.values() for s in f.get("sqlSignatures") or []
+             for t in list(s.get("args") or []) + [s.get("ret")]
+             if isinstance(t, str) and len(t) > 3 and t.isalnum()}
     n = 0
     for spec in classes.values():
         for entry in spec.get("methods", []) + spec.get("operators", []):
@@ -643,6 +655,11 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
                 continue
             if not (len(tail) > 1 and tail[1].isupper()):
                 tail = tail[0].lower() + tail[1:]
+            parts = types & set(entry.get("function", "").split("_"))
+            for word in re.finditer(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name):
+                if word.group().lower() in parts:
+                    i, j = word.span()
+                    tail = tail[:i] + name[i:j] + tail[j:]
             if tail != name:
                 entry["ooName"] = tail
                 n += 1
