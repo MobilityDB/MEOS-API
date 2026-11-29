@@ -70,7 +70,7 @@ The pipeline runs as a chain of stages:
 1. **Parser** — scans the MEOS `.h` header files using libclang and extracts every function signature, struct, and enum into structured JSON; a recovery pass restores the PG-vendored C types (`bool`, `int64`, `Timestamp(Tz)`, `H3Index`) that the preprocessor collapses to `int`.
 2. **Reconcile** — restores opaque types the PostgreSQL stub headers `#define` to `int` (`Interval`, `text`, …) from the header source, so they are not mistaken for `int *` out-parameters.
 3. **Enrich** — derives the service-projection metadata (`category` / `typeEncodings` / `network` / `wire`).
-4. **Merger** — applies manual annotations from `meta/meos-meta.json` (documentation, ownership, overrides) on top.
+4. **Merger** — applies manual annotations from `meta/meos-meta.json` (documentation, overrides) on top.
 5. **Portable aliases** — attaches the canonical portable bare-name mapping from `meta/portable-aliases.json`. See [Portable bare-name dialect](#portable-bare-name-dialect).
 6. **Object model** — makes the *implicit* MEOS class hierarchy explicit: it derives the class lattice and assigns every function to the class it is a method of, from the canonical mapping in `meta/object-model.json`. See [The object model](#the-object-model).
 
@@ -229,7 +229,7 @@ next family and silently classifies that family's whole surface as `CORE`.
 
 ## Adding metadata
 
-Manual annotations (ownership rules, additional documentation, deprecation flags, etc.) live in `meta/meos-meta.json`. The merger applies them on top of the libclang-parsed structure when generating the final catalog — including any field derived by the service-projection pass (e.g. correcting a `category` or forcing `network.exposable`).
+Manual annotations (additional documentation, deprecation flags, etc.) live in `meta/meos-meta.json`. Ownership is not one of them: `parser/ownership.py` reads it from MEOS (a `const` pointer result is `"borrowed"`, any other `"caller"`; the `@freed` tag of a `@param` entry names the argument a call frees and the releaser of its type, `releasedBy`; `@param[in,out]` makes a parameter `"replaced"` or `"mutated"`). The merger applies them on top of the libclang-parsed structure when generating the final catalog — including any field derived by the service-projection pass (e.g. correcting a `category` or forcing `network.exposable`).
 
 ## Portable bare-name dialect
 
