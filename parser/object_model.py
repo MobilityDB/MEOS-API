@@ -617,6 +617,38 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
     return n
 
 
+def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
+    """Spell each member's name with the word boundaries of its SQL function,
+    and answer how many it respelled.
+
+    A member is named from its C name (#_ooname), whose words are split by its
+    underscores alone, so a C name that writes two words as one gives them as
+    one: ``stbox_hasx`` is ``hasx``, ``eintersects_tgeo_geo`` is ``eintersects``.
+    The SQL function of the same operation (``sqlfn``) writes those words
+    apart, ``hasX`` and ``eIntersects``, as chapter 18 documents them. Where the
+    member's name is, letter for letter and ignoring case, the end of its SQL
+    function's name, the member takes that end as the SQL name spells it; a
+    first word of capitals (``NDims``, ``SRID``) keeps them, any other starts in
+    lower case. A name the SQL function does not end with (a prefixed portable
+    name over other words) keeps the name #_ooname gives it."""
+    n = 0
+    for spec in classes.values():
+        for entry in spec.get("methods", []) + spec.get("operators", []):
+            name = entry.get("ooName")
+            sql = (by_name.get(entry.get("function")) or {}).get("sqlfn")
+            if not name or not sql or len(sql) < len(name):
+                continue
+            tail = sql[len(sql) - len(name):]
+            if tail.lower() != name.lower() or tail == name:
+                continue
+            if not (len(tail) > 1 and tail[1].isupper()):
+                tail = tail[0].lower() + tail[1:]
+            if tail != name:
+                entry["ooName"] = tail
+                n += 1
+    return n
+
+
 def _operator_entry(fn: dict, op: str, receiver: str, other: str) -> dict:
     """One operator of a class: the method the receiver-typed rule names."""
     entry = {"function": fn["name"], "role": "operator", "scope": "operator",
@@ -1213,6 +1245,7 @@ def attach_object_model(idl: dict, path: Path,
             "via": "operator", "backing": name}
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
+    _sql_spelled_oonames(classes, by_name)
 
     # What a member called on a value answers, where its C return type names
     # the template and every SQL signature answers the receiver's own type.
