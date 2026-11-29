@@ -230,15 +230,46 @@ class AttachTests(unittest.TestCase):
         for spec in om["classes"].values():
             self.assertFalse(any(m["role"] == "operator" for m in spec["methods"]))
 
-    def test_a_reflected_operator_is_named_apart_from_its_mirror(self):
-        # Same harness as #test_an_operator_is_a_member_of_its_first_operand.
+    def test_a_reflected_operator_is_named_by_its_commutator(self):
+        # Same harness as #test_an_operator_is_a_member_of_its_first_operand, with the SQL
+        # signatures #attach_operators of parser/indexsearch.py states: the operator each one
+        # backs and its COMMUTATOR. A commutative operation (`&` its own commutator) and one whose
+        # converse is a forward member of the class (`<<` against `>>`) need no member of their
+        # own; one with no commutator (`-`) is static, named as the forward member, its operands
+        # in SQL order (#_reflected_by_commutator).
+        def fn(name, sqlfn, args, op, commutator, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            f["sqlSignatures"] = [{"args": args, "ret": "tbool",
+                                   "operator": {"symbol": op, "commutator": commutator}}]
+            return f
         _om, ops = self._operators(
-            self._fn("sub_tfloat_float", "const Temporal *", "double"),
-            self._fn("sub_float_tfloat", "double", "const Temporal *"))
-        self.assertEqual(ops["sub_tfloat_float"][1]["ooName"], "sub")
-        self.assertEqual(
-            (ops["sub_float_tfloat"][0], ops["sub_float_tfloat"][1]["ooName"],
-             ops["sub_float_tfloat"][1]["receiver"]), ("TFloat", "rsub", "right"))
+            fn("tand_tfloat_float", "tAnd", ["tfloat", "float"], "&", "&",
+               "const Temporal *", "double"),
+            fn("tand_float_tfloat", "tAnd", ["float", "tfloat"], "&", "&",
+               "double", "const Temporal *"),
+            fn("left_tfloat_float", "temporalLeft", ["tfloat", "float"], "<<", ">>",
+               "const Temporal *", "double"),
+            fn("right_tfloat_float", "temporalRight", ["tfloat", "float"], ">>", "<<",
+               "const Temporal *", "double"),
+            fn("left_float_tfloat", "temporalLeft", ["float", "tfloat"], "<<", ">>",
+               "double", "const Temporal *"),
+            fn("sub_tfloat_float", "tSub", ["tfloat", "float"], "-", None,
+               "const Temporal *", "double"),
+            fn("sub_float_tfloat", "tSub", ["float", "tfloat"], "-", None,
+               "double", "const Temporal *"))
+        got = {f: (o["ooName"], o["receiver"], bool(o.get("ooExclude")))
+               for f, (_c, o) in ops.items()}
+        self.assertEqual(got["tand_tfloat_float"], ("tAnd", "left", False))
+        self.assertEqual(got["tand_float_tfloat"][2], True)
+        self.assertEqual(ops["tand_float_tfloat"][1]["ooExcludeReason"],
+                         "commutative: tAnd answers it")
+        self.assertEqual(got["left_float_tfloat"][2], True)
+        self.assertEqual(ops["left_float_tfloat"][1]["ooExcludeReason"],
+                         "converse: right answers it")
+        self.assertEqual(got["sub_tfloat_float"], ("sub", "left", False))
+        self.assertEqual(got["sub_float_tfloat"], ("sub", "none", False))
+        self.assertEqual(ops["sub_float_tfloat"][0], "TFloat")
 
     def test_a_unary_operator_takes_its_one_operand(self):
         # Same harness as #test_an_operator_is_a_member_of_its_first_operand.
