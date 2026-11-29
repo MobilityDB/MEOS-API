@@ -186,6 +186,17 @@ def _candidates(model: dict) -> list:
                                 {"class": name + suf, "scope": "constructor",
                                  "axis": "concrete", "concreteOf": name,
                                  "subtype": _sub}))
+            elif spec["kind"] == "abstract":
+                # The constructor of a subtype of an abstract class (`tpointinst_make`,
+                # a point instant from a geometry and a timestamp) builds the leaf its
+                # value decides (a geography makes a TGeogPointInst), so no product
+                # class names it: it is a constructor of the abstract class itself,
+                # whose value the binding's factory wraps in its concrete class.
+                for tok, _suf, _sub in _SUBTYPE_SUFFIX:
+                    out.append((pref + tok,
+                                {"class": name, "scope": "constructor",
+                                 "axis": "concrete", "concreteOf": name,
+                                 "subtype": _sub}))
     for v in model["axes"]["subtype"]["values"]:
         if v["prefix"]:
             out.append((v["prefix"], {"class": v["class"], "scope": "subtype",

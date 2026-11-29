@@ -164,6 +164,10 @@ class AttachTests(unittest.TestCase):
         "tfloatinst_make": ("TFloatInst", "constructor"),
         "tfloatseqset_from_base_tstzspanset": ("TFloatSeqSet", "constructor"),
         "tgeompointinst_make": ("TGeomPointInst", "constructor"),
+        # the constructor of a subtype of an abstract class builds the leaf its
+        # value decides, so it is the abstract class's
+        "tpointinst_make": ("TPoint", "constructor"),
+        "tgeoseq_from_base_tstzspan": ("TGeo", "constructor"),
         "trgeoinst_make": ("TRGeometryInst", "constructor"),
         "trgeo_affine": ("TRGeometry", "exact"),
         "tsequenceset_make": ("TSequenceSet", "subtype"),
