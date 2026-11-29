@@ -288,9 +288,10 @@ def _classify_operator(fn: dict, candidates: list, ctypes: dict):
 
     Where the first operand is no class value (``sub_float_tfloat``, a float
     minus a temporal float) the call is the operation REFLECTED onto the right
-    operand, and its member is ``r<op>`` (``rsub``), the spelling the MEOS.js and
-    PyMEOS hand layers give it (``radd``, ``rsub``), so it never shares a name with
-    ``sub_tfloat_float``, which computes the other difference.
+    operand, and its member is ``r`` and the operation as two words (``rSub``,
+    ``rAdd``), as #_camel writes ``r_sub``, so it never shares a name with
+    ``sub_tfloat_float``, which computes the other difference, and every class
+    spells it alike, whatever its SQL function (``rasterSub``, ``tSub``).
 
     The entry states which operand the receiver is and the other operand's type
     token, so a binding without overloading can tell the members of one name
@@ -341,7 +342,7 @@ def _classify_operator(fn: dict, candidates: list, ctypes: dict):
             if not _operator_receiver(params[1], tgt["class"], ctypes):
                 continue
             op, other = "_".join(parts[:j - 1]), parts[j - 1]
-            return tgt["class"], _operator_entry(fn, "r" + op, "right", other)
+            return tgt["class"], _operator_entry(fn, "r_" + op, "right", other)
     return None
 
 
@@ -617,6 +618,83 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
     return n
 
 
+def _sql_operator(fn: dict | None, args: tuple[str, str] | None = None) -> dict | None:
+    """The ``operator`` (#attach_operators of parser/indexsearch.py) of a function's two-argument
+    SQL signature, over ``args`` when given, or ``None``."""
+    for sig in (fn or {}).get("sqlSignatures") or []:
+        a = sig.get("args") or []
+        if sig.get("operator") and len(a) == 2 and (
+                args is None or (str(a[0]).lower(), str(a[1]).lower()) == args):
+            return sig["operator"]
+    return None
+
+
+def _reflected_by_commutator(classes: dict, by_name: dict) -> dict[str, int]:
+    """Name each reflected member (``receiver: right``, the operation onto the right operand)
+    by the commutator its SQL operator declares (#_sql_operator), and answer how many took each
+    form. The owner's rule: no member carries an ``r`` of its own.
+
+    - COMMUTATIVE, the operator its own commutator (``&`` of ``tAnd``): ``b & tb`` is
+      ``tb & b``, so the forward member answers it and the member is excluded.
+    - A CONVERSE, another operator (``<<`` against ``>>``): ``x << s`` is ``s >> x``; where the
+      class's forward member of the converse takes the same operand, it answers it and the member
+      is excluded, else the member is static as below.
+    - NO COMMUTATOR (``-``, ``/``, ``&<``), or no operator at all: the member is STATIC, named as
+      the forward member, its parameters the operands in SQL order (``TFloat.sub(5.0, tf)`` is
+      ``tSub(5.0, tf)``): ``receiver: none``.
+    """
+    counts = {"commutative": 0, "converse": 0, "static": 0}
+    # A member of a generic class (Set.contained over contained_value_set) has no SQL
+    # signature of its own: it takes the operator its SQL name has over the leaf types,
+    # when every signature of that name states the same one.
+    by_sqlfn: dict[str, set] = {}
+    for f in by_name.values():
+        op = _sql_operator(f)
+        if op and f.get("sqlfn"):
+            by_sqlfn.setdefault(f["sqlfn"], set()).add((op["symbol"], op.get("commutator")))
+
+    def operator_of(fn: dict | None) -> dict | None:
+        op = _sql_operator(fn)
+        if op or not fn:
+            return op
+        ops = by_sqlfn.get(fn.get("sqlfn") or "", set())
+        if len(ops) == 1:
+            symbol, commutator = next(iter(ops))
+            return {"symbol": symbol, "commutator": commutator}
+        return None
+    for spec in classes.values():
+        ops = spec.get("operators", [])
+        forward = {}
+        for e in ops:
+            if e.get("receiver") == "left":
+                op = operator_of(by_name.get(e.get("function")))
+                if op:
+                    forward.setdefault(op["symbol"], []).append(e)
+        for e in ops:
+            name = e.get("ooName") or ""
+            if e.get("receiver") != "right" or not (len(name) > 1 and name[0] == "r"
+                                                    and name[1].isupper()):
+                continue
+            fwd_name = name[1].lower() + name[2:]
+            op = operator_of(by_name.get(e.get("function")))
+            commutator = op and op.get("commutator")
+            if commutator and commutator == op["symbol"]:
+                e["ooExclude"] = True
+                e["ooExcludeReason"] = f"commutative: {fwd_name} answers it"
+                counts["commutative"] += 1
+                continue
+            if commutator and any(c.get("other") == e.get("other") for c in forward.get(commutator, [])):
+                conv = next(c for c in forward[commutator] if c.get("other") == e.get("other"))
+                e["ooExclude"] = True
+                e["ooExcludeReason"] = f"converse: {conv['ooName']} answers it"
+                counts["converse"] += 1
+                continue
+            e["ooName"] = fwd_name
+            e["receiver"] = "none"
+            counts["static"] += 1
+    return counts
+
+
 def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     """Spell each member's name with the word boundaries of its SQL function,
     and answer how many it respelled.
@@ -648,6 +726,12 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
         for entry in spec.get("methods", []) + spec.get("operators", []):
             name = entry.get("ooName")
             sql = (by_name.get(entry.get("function")) or {}).get("sqlfn")
+            # A reflected member is r and its operation (#_operator_entry): the operation
+            # is spelled as the forward member is, then follows the r as a word.
+            reflected = (entry.get("receiver") == "right" and name and len(name) > 1
+                         and name[0] == "r" and name[1].isupper())
+            if reflected:
+                name = name[1].lower() + name[2:]
             if not name or not sql or len(sql) < len(name):
                 continue
             tail = sql[len(sql) - len(name):]
@@ -660,6 +744,8 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
                 if word.group().lower() in parts:
                     i, j = word.span()
                     tail = tail[:i] + name[i:j] + tail[j:]
+            if reflected:
+                tail, name = "r" + tail[0].upper() + tail[1:], "r" + name[0].upper() + name[1:]
             if tail != name:
                 entry["ooName"] = tail
                 n += 1
@@ -1263,6 +1349,7 @@ def attach_object_model(idl: dict, path: Path,
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
     _sql_spelled_oonames(classes, by_name)
+    _reflected_by_commutator(classes, by_name)
 
     # What a member called on a value answers, where its C return type names
     # the template and every SQL signature answers the receiver's own type.

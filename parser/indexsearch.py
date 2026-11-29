@@ -125,3 +125,27 @@ def attach_index_search(idl: dict, sql_src: str | Path) -> tuple[dict, int, list
             }
             n += 1
     return idl, n, errors
+
+
+def attach_operators(idl: dict, sql_src: str | Path) -> tuple[dict, int]:
+    """(idl, signatures stated): set ``operator`` (``{"symbol", "commutator"}``) on every
+    two-argument SQL signature a binary ``CREATE OPERATOR`` takes as its procedure over the
+    same argument types, read by #operator_decls as #attach_index_search reads it. The
+    commutator is the symbol the declaration's COMMUTATOR names, ``None`` where it names none:
+    the operator itself for a commutative operation (``&`` of ``tAnd``), its converse for one
+    that has one (``>>`` of ``<<``). A signature several symbols take states none."""
+    decls = operator_decls(sql_src)
+    n = 0
+    for f in idl.get("functions", []):
+        for sig in f.get("sqlSignatures") or []:
+            args = sig.get("args") or []
+            if len(args) != 2:
+                continue
+            name = (sig.get("sqlName") or f.get("sqlfn") or "").lower()
+            ops = decls.get((name, str(args[0]).lower(), str(args[1]).lower()), [])
+            if len({op for op, _ in ops}) != 1:
+                continue
+            symbol, commutator = ops[0]
+            sig["operator"] = {"symbol": symbol, "commutator": commutator}
+            n += 1
+    return idl, n

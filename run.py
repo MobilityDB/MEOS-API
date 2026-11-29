@@ -25,7 +25,7 @@ from parser.boundargs import (attach_call_literals, attach_null_default_binds,
 from parser.aggregates import attach_aggregates
 from parser.altsqlfn import attach_aggregate_alt_sql_names, attach_alt_sql_names
 from parser.compositions import attach_compositions, attach_wrapper_compositions
-from parser.indexsearch import attach_index_search
+from parser.indexsearch import attach_index_search, attach_operators
 from parser.enumtext import attach_enum_text
 from parser.typesupport import attach_type_support
 from parser.enrich import enrich_idl, restate_wire
@@ -318,6 +318,10 @@ def main():
             raise ValueError("index searches that do not resolve to one operator each:\n  "
                              + "\n  ".join(idx_errors))
         print(f"      signatures stating their index search: {nidx}", file=sys.stderr)
+        # Each signature an operator takes states it and its commutator, which name the
+        # member of an operation onto its right operand (object_model's reflected members).
+        idl, nops = attach_operators(idl, SQL_SRC)
+        print(f"      signatures stating their operator: {nops}", file=sys.stderr)
         # The same map names each position or topological operator once per class
         # (setLeft … stboxLeft, setOverlaps … stboxOverlaps): derive those names from
         # its @sqlfn/@sqlop tags.
