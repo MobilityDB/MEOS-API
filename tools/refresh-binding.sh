@@ -23,9 +23,14 @@
 #     CATALOG_DEST=tools/meos-idl.json      # where to stage the catalog, relative to the repo
 #     GENERATOR_DEST=tools                  # where to stage the JVM generator and its ledgers (JVM consumers)
 #     JMEOS_COORDS=org.jmeos:meos:1.0       # JVM only: build+install the JMEOS jar as these coords
+#     DEPENDS=PyMEOS-CFFI                   # a sibling binding whose own refresh.conf leg runs first,
+#                                           # against the same libmeos and catalog
+#     WARN_PATHS='^src/'                    # regex of the first-party sources a warning is counted in;
+#                                           # read by the local receipt, not by this script
 #     BUILD_CMD='<generate + build + test>' # run from <repo>/<BUILD_DIR>
 # BUILD_CMD runs with $PREFIX (libmeos install prefix, empty when BUILD_LIBMEOS=false),
-# $CATALOG (absolute catalog path) and $JAR (JVM only) exported.  The binding's own suite always
+# $CATALOG (absolute catalog path), $JAR (JVM only) and $MEOSAPI (this repository, whose
+# tools/check-test-outcome.py a binding's CI runs as an action) exported.  The binding's own suite always
 # runs: a refresh that skipped it reported a compile as a refresh, and the tests are the only
 # thing that tells a regenerated surface from a merely well-formed one.
 #
@@ -41,6 +46,9 @@
 #   --meos-api <path>   MEOS-API repo (holds provision-meos.sh). Default: this script's repo.
 #   --mdb-ref <ref>     Override the MobilityDB ref (else refresh.conf MDB_REF, else master).
 #   --jmeos-ref <ref>   JMEOS ref when --jmeos is not given. Default: main.
+#   --depends <path>    Existing checkout of the DEPENDS binding, used as-is. Env: DEPENDS_DIR.
+#                       Otherwise the binding's branch name is cloned when the sibling has it,
+#                       else its default branch, as a binding's CI picks the sibling it builds.
 #   --families <flags>  Override the cmake family flags (else refresh.conf FAMILIES, else -DALL=ON).
 #   --force             Rebuild libmeos even when the MobilityDB commit is unchanged.
 #   -h, --help
@@ -59,6 +67,7 @@ JMEOS="${JMEOS:-}"
 MEOSAPI="${MEOSAPI:-$(cd "$(dirname "$0")/.." && pwd)}"
 MDB_REF_CLI=""
 JMEOS_REF="main"
+DEPENDS_DIR="${DEPENDS_DIR:-}"
 FAMILIES_CLI=""
 FORCE=0
 
@@ -71,6 +80,7 @@ while [ $# -gt 0 ]; do
     --meos-api)  MEOSAPI="$(cd "$2" && pwd)"; shift 2 ;;
     --mdb-ref)   MDB_REF_CLI="$2"; shift 2 ;;
     --jmeos-ref) JMEOS_REF="$2"; shift 2 ;;
+    --depends)   DEPENDS_DIR="$2"; shift 2 ;;
     --families)  FAMILIES_CLI="$2"; shift 2 ;;
     --force)     FORCE=1; shift ;;
     -h|--help)   usage; exit 0 ;;
@@ -92,7 +102,7 @@ WORK_DIR="$(cd "$WORK_DIR" && pwd)"
 # Read the binding's last-leg description; apply defaults, then let CLI flags override.
 ENGINE=""; BUILD_DIR="."; BUILD_LIBMEOS="true"; MDB_REF="master"
 FAMILIES="-DALL=ON"; CATALOG_DEST="tools/meos-idl.json"; JMEOS_COORDS=""; BUILD_CMD=""
-GENERATOR_DEST=""
+GENERATOR_DEST=""; DEPENDS=""; WARN_PATHS=""
 # shellcheck source=/dev/null
 . "$BINDING/tools/refresh.conf"
 [ -n "$BUILD_CMD" ] || { echo "refresh.conf: BUILD_CMD is required" >&2; exit 2; }
@@ -231,8 +241,39 @@ if [ -n "$GENERATOR_DEST" ]; then
   cp "$JMEOS/tools/codegen_jvm.py" "$JMEOS"/tools/*-gaps.txt "$BINDING/$GENERATOR_DEST/"
 fi
 
+export PREFIX CATALOG JAR MEOSAPI
+# A binding built over another (PyMEOS over PyMEOS-CFFI) runs that sibling's own leg first, from
+# the sibling's refresh.conf, against the same libmeos and catalog, as JMEOS's leg runs before a
+# JVM consumer's: the sibling states its build once, and every binding over it reuses the
+# statement. The sibling's keys are read in a subshell, so they never reach this binding's.
+if [ -n "$DEPENDS" ]; then
+  if [ -z "$DEPENDS_DIR" ]; then
+    BRANCH="$(git -C "$BINDING" rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)"
+    URL="https://github.com/MobilityDB/$DEPENDS"
+    if [ "$BRANCH" != HEAD ] && git ls-remote --exit-code --heads "$URL" "$BRANCH" >/dev/null 2>&1; then
+      DEP_REF="$BRANCH"
+    else
+      DEP_REF="$(git ls-remote --symref "$URL" HEAD | sed -n 's|^ref: refs/heads/\([^[:space:]]*\).*|\1|p')"
+    fi
+    DEPENDS_DIR="$(resolve_repo "$DEPENDS" "$URL" "$DEP_REF" "")"
+  fi
+  DEPENDS_DIR="$(cd "$DEPENDS_DIR" && pwd)"
+  [ -f "$DEPENDS_DIR/tools/refresh.conf" ] \
+    || { echo "DEPENDS=$DEPENDS: $DEPENDS_DIR has no tools/refresh.conf" >&2; exit 2; }
+  step "Building $DEPENDS from its own refresh.conf ($DEPENDS_DIR)"
+  (
+    BUILD_DIR="."; CATALOG_DEST="tools/meos-idl.json"; BUILD_CMD=""
+    # shellcheck source=/dev/null
+    . "$DEPENDS_DIR/tools/refresh.conf"
+    [ -n "$BUILD_CMD" ] || { echo "$DEPENDS refresh.conf: BUILD_CMD is required" >&2; exit 2; }
+    if [ -n "$CATALOG_DEST" ]; then
+      mkdir -p "$(dirname "$DEPENDS_DIR/$CATALOG_DEST")"
+      cp "$CATALOG" "$DEPENDS_DIR/$CATALOG_DEST"
+    fi
+    cd "$DEPENDS_DIR/$BUILD_DIR" && eval "$BUILD_CMD"
+  )
+fi
 step "Building the ${ENGINE:-binding} surface from the catalog"
-export PREFIX CATALOG JAR
 ( cd "$BINDING/$BUILD_DIR" && eval "$BUILD_CMD" )
 
 step "Done — ${ENGINE:-binding} refreshed against MobilityDB $MDB_COMMIT"
