@@ -198,6 +198,11 @@ def main():
     for t, fns in sorted(own["several"].items()):
         print(f"      ⚠ {t} has {len(fns)} releasers ({', '.join(fns)}): no releasedBy",
               file=sys.stderr)
+    print(f"      release: {own['free']} caller-owned results released by free; "
+          f"{sum(own['unreleased'].values())} of "
+          f"{len(own['unreleased'])} types no rule releases whole", file=sys.stderr)
+    for t, n in sorted(own["unreleased"].items()):
+        print(f"        {t}: {n}", file=sys.stderr)
     idl, no, out_drift = merge_outparams(idl, _doxy_root)
     print(f"      out params from Doxygen `@param[out]`: {no}", file=sys.stderr)
     if out_drift:
