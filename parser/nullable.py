@@ -33,9 +33,9 @@ _PARAM = re.compile(
 # caller may pass as NULL to skip it. A line opening with @nullable ends the
 # description before it, so the tag is read only where it qualifies one entry.
 _TAG = re.compile(r'(?<![\w@])@nullable\b')
-# The @freed tag, read by #attach_ownership of parser/ownership.py and removed, as
-# @nullable is, from the description a binding shows.
-_FREED_TAG = re.compile(r'(?<![\w@])@freed\b')
+# The @freed and @borrowed tags of a @param entry, read by #attach_ownership of
+# parser/ownership.py and removed, as @nullable is, from the description a binding shows.
+_FREED_TAG = re.compile(r'(?<![\w@])@(?:freed|borrowed)\b')
 
 
 def extract_nullable(meos_root: str | Path) -> dict[str, list[str]]:
@@ -58,8 +58,8 @@ def extract_nullable(meos_root: str | Path) -> dict[str, list[str]]:
 
 def extract_param_docs(meos_root: str | Path) -> dict[str, dict[str, str]]:
     """Return ``{function: {parameter: description}}`` from the MEOS C Doxygen, the
-    ``@param`` text #extract_nullable reads, whitespace collapsed and the @nullable and
-    @freed tags removed, over the same files."""
+    ``@param`` text #extract_nullable reads, whitespace collapsed and the @nullable,
+    @freed and @borrowed tags removed, over the same files."""
     out: dict[str, dict[str, str]] = {}
     for f in doxygen_sources(meos_root):
         txt = Path(f).read_text(errors="ignore")
