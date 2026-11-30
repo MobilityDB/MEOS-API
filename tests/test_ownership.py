@@ -117,6 +117,17 @@ Temporal *
 value_finalfn(State *state)
 {
 }
+
+/**
+ * @ingroup meos_misc
+ * @brief Return the context of the thread
+ * @return The context of the thread, which the library destroys @borrowed
+ * @note A block in the shape of #value_finalfn's, whose result the library keeps
+ */
+Context *
+library_context(void)
+{
+}
 '''
 
 
@@ -143,6 +154,7 @@ IDL = {"functions": [
               [_param("state", "State *"), _param("temp", "const Temporal *")]),
     _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
     _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
+    _function("library_context", "Context *", []),
 ]}
 
 
@@ -166,6 +178,12 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(self.fn["type_name"]["ownership"], "borrowed")
         self.assertEqual(self.fn["tree_make"]["ownership"], "caller")
         self.assertNotIn("ownership", self.fn["tree_free"])
+
+    def test_a_result_tagged_borrowed_is_borrowed(self):
+        """A non-const result whose @return entry ends with @borrowed, beside
+        #test_a_const_result_is_borrowed_and_another_is_the_callers."""
+        self.assertEqual(self.fn["library_context"]["ownership"], "borrowed")
+        self.assertNotIn("release", self.fn["library_context"])
 
     def test_a_type_is_released_by_its_single_freed_void_function(self):
         self.assertEqual(self.fn["tree_make"]["releasedBy"], "tree_free")

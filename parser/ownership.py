@@ -6,8 +6,10 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
 
 - **The result of a function returning a pointer.** A ``const``-qualified result points into
   a value or into static storage and is never released (``"borrowed"``): the names
-  #interptype_name answers, the schema #meos_pc_schema_xml answers. Any other pointer result
-  is a new value the caller owns (``"caller"``).
+  #interptype_name answers, the schema #meos_pc_schema_xml answers. So is a result whose
+  ``@return`` entry ends with ``@borrowed``, one MEOS keeps and destroys itself that C cannot
+  state ``const`` (the PROJ context #meos_proj_get_context answers, which every PROJ function
+  takes mutable). Any other pointer result is a new value the caller owns (``"caller"``).
 - **How a caller-owned result is released** (``releasedBy``). MEOS tags the argument a call
   frees ``@freed`` inside its ``@param`` entry, and MobilityDB's check_freed_params.py holds
   the tag to the code. A public ``void`` function whose only pointer parameter is ``@freed``
@@ -41,6 +43,9 @@ from parser.outparam import _FUNC, doxygen_sources
 
 # The @freed tag inside a @param entry, of the argument the call frees.
 _FREED = re.compile(r'(?<![\w@])@freed\b')
+# The @return entry of a Doxygen block, up to the next command, and the @borrowed tag ending it.
+_RETURN = re.compile(r'@returns?\b(?P<desc>.*?)(?=\n\s*\*?\s*@\w|\Z)', re.S)
+_BORROWED = re.compile(r'(?<![\w@])@borrowed\b')
 
 
 def _bare(ctype: str) -> str:
@@ -153,6 +158,19 @@ def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[s
     return out
 
 
+def extract_borrowed_results(meos_root: str | Path) -> set[str]:
+    """Return the functions whose ``@return`` entry ends with ``@borrowed``, read by the
+    block reader #extract_param_directions shares."""
+    out: set[str] = set()
+    for f in doxygen_sources(meos_root):
+        txt = Path(f).read_text(errors="ignore")
+        for m in _FUNC.finditer(txt):
+            for rm in _RETURN.finditer(m.group("doc")):
+                if _BORROWED.search(rm.group("desc")):
+                    out.add(m.group("name"))
+    return out
+
+
 def releasers(idl: dict, directions: dict) -> tuple[dict[str, str], dict[str, list[str]]]:
     """Return ``({pointer type: function}, {pointer type: [functions]})``: the type each
     ``void`` function whose only pointer parameter is ``@freed`` releases, and the types
@@ -180,6 +198,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     ``(idl, counts)``, the types stated by more than one releaser under ``several`` and
     the caller-owned result types no rule releases whole under ``unreleased``."""
     directions = extract_param_directions(meos_root)
+    borrowed = extract_borrowed_results(meos_root)
     release, several = releasers(idl, directions)
     layouts = struct_layouts(meos_root)
     structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
@@ -190,7 +209,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     for f in idl["functions"]:
         rt = f["returnType"]
         if _is_pointer(rt["canonical"]):
-            if rt["c"].strip().startswith("const"):
+            if rt["c"].strip().startswith("const") or f["name"] in borrowed:
                 f["ownership"] = "borrowed"
                 counts["borrowed"] += 1
             else:
