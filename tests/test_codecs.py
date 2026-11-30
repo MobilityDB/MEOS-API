@@ -159,6 +159,33 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(g["encoderAux"]["hexewkb"],
                          [{"name": "endian", "kind": "string", "default": None}])
 
+    def test_a_byte_reader_of_one_type_of_a_class_is_no_byte_codec(self):
+        """The byte pair #build_type_encodings of parser/enrich.py finds by shape for
+        GSERIALIZED reads a geography alone (``geog_from_ewkb``; ``geo_from_ewkb`` takes
+        the SRID too), so the class states no byte codec, and geometry keeps its own
+        reader."""
+        gs = "const GSERIALIZED *"
+        fns = FUNCTIONS + [
+            fn("geo_from_ewkb", "GSERIALIZED *",
+               [("const uint8_t *", "wkb"), ("size_t", "wkb_size"), ("int32_t", "srid")],
+               [sig("geomFromEWKB", ["bytea"], "geometry")]),
+            fn("geog_from_ewkb", "GSERIALIZED *",
+               [("const uint8_t *", "wkb"), ("size_t", "wkb_size")],
+               [sig("geogFromEWKB", ["bytea"], "geography")]),
+            fn("geo_as_ewkb", "uint8_t *",
+               [(gs, "gs"), ("uint8_t", "variant"), ("size_t *", "size")],
+               [sig("asEWKB", [t, "text"], "bytea") for t in ("geometry", "geography")],
+               shape={"outParams": ["size"]})]
+        idl = _idl(fns)
+        idl["typeEncodings"]["GSERIALIZED"] = {
+            "bytes": {"decoder": "geog_from_ewkb", "encoder": "geo_as_ewkb"}}
+        idl, errors = state_type_encodings(idl)
+        g = idl["typeEncodings"]["GSERIALIZED"]
+        self.assertEqual(g["readers"]["ewkb"], {"geometry": "geo_from_ewkb",
+                                                "geography": "geog_from_ewkb"})
+        self.assertNotIn("bytes", g)
+        self.assertEqual(errors, [])
+
     def test_the_plain_and_the_e_hex_wkb_are_encodings_of_their_own(self):
         """A class having both the plain and the E hex-WKB functions states each under
         its own encoding, the reader both SQL names reach under both."""
