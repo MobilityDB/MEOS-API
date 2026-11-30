@@ -13,7 +13,15 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   the tag to the code. A public ``void`` function whose only pointer parameter is ``@freed``
   releases that type: #rtree_free, #geomval_arr_free with its count. A type stated by more
   than one such function (#meos_array_destroy beside #meos_array_destroy_free) has no single
-  releaser and is reported. Any other result is released by ``free``.
+  releaser and is reported.
+- **What releases a caller-owned result** (``release``). The function stated by
+  ``releasedBy`` when it takes the pointer alone; otherwise ``"free"`` when the value is one
+  allocation: a type MEOS states as no struct (a varlena such as ``GSERIALIZED`` or ``text``)
+  or a struct none of whose members is a pointer, its body read from the headers under
+  ``meos_root`` (a pose, a point cloud patch, a raquet), which the installed headers declare
+  opaque. A result holding pointers (a skip list), a struct with no body, a ``void *``, an
+  array (a ``**`` result or the catalog's ``shape.arrayReturn``, read as views into it) and a
+  releaser taking a count beside the pointer state no ``release``: no rule frees them whole.
 - **A parameter the call takes over or modifies** (``params[].ownership``). A ``@freed``
   argument is taken by the call (``"freed"``): the final function of an aggregate frees its
   state, which must not be released after it. MEOS documents an argument a call may modify as
@@ -42,6 +50,86 @@ def _bare(ctype: str) -> str:
 
 def _is_pointer(ctype: str) -> bool:
     return "*" in ctype
+
+
+# A struct body in the headers: `struct Name { ... };` or `typedef struct [Tag] { ... } Name;`.
+_STRUCT = re.compile(r'\bstruct\s+(\w+)\s*\{(?P<body>[^{}]*)\}\s*;')
+_TYPEDEF = re.compile(r'\btypedef\s+struct\s*(\w*)\s*\{(?P<body>[^{}]*)\}\s*(\w+)\s*;')
+_COMMENT = re.compile(r'/\*.*?\*/|//[^\n]*', re.S)
+
+
+def _flat(body: str) -> bool:
+    """Whether no member of a struct body is a pointer (a function pointer included)."""
+    return not any("*" in m or "(" in m for m in body.split(";") if m.strip())
+
+
+def struct_layouts(meos_root: str | Path) -> dict[str, bool]:
+    """Return ``{struct: one allocation}`` for every struct body MEOS defines: in the files
+    #doxygen_sources lists (the vendored ``pgtypes/`` tree defines ``NumericData`` in its
+    ``numeric.c``) and in the headers beside them. One allocation when no member is a
+    pointer. A body with a nested brace is not read, and its struct is left to the catalog."""
+    out: dict[str, bool] = {}
+    root = Path(meos_root)
+    files = doxygen_sources(meos_root)
+    for tree in (root / "src", root.parent / "pgtypes"):
+        files += sorted(str(f) for f in tree.rglob("*.h"))
+    for f in files:
+        txt = _COMMENT.sub("", Path(f).read_text(errors="ignore"))
+        for m in _TYPEDEF.finditer(txt):
+            for name in (m.group(3), m.group(1)):
+                if name:
+                    out.setdefault(name, _flat(m.group("body")))
+        for m in _STRUCT.finditer(txt):
+            out.setdefault(m.group(1), _flat(m.group("body")))
+    return out
+
+
+# A C scalar type, whose value is one allocation however many of them a buffer holds.
+_SCALAR = re.compile(r'^(?:(?:un)?signed )?(?:char|short|int|long|long long|float|double|bool|_Bool'
+                     r'|u?int(?:8|16|32|64)_t|size_t|u?intptr_t)$')
+
+
+def _base(ctype: str) -> str:
+    """A type without its qualifiers, its ``struct`` keyword and its pointer (``Pose``), as
+    #_bare keeps the pointer of one."""
+    return " ".join(ctype.replace("const ", "").replace("struct ", "").replace("*", "").split())
+
+
+def _resolutions(name: str, typedefs: dict[str, str]) -> list[str]:
+    """The name and the names the catalog's ``typedefs`` resolve it to, in order
+    (``text``, ``varlena``). The parser has no resolver of its own through ``typedefs``: the
+    one a binding writes is JMEOS's FunctionsGenerator.resolveTypedef, which this mirrors."""
+    out = [name]
+    while out[-1] in typedefs and len(out) < 8:
+        nxt = _base(typedefs[out[-1]])
+        if nxt in out:
+            break
+        out.append(nxt)
+    return out
+
+
+def result_release(f: dict, layouts: dict[str, bool], structs: dict[str, list],
+                   arity: dict[str, int], typedefs: dict[str, str]) -> str | None:
+    """The function releasing the caller-owned result of ``f`` whole, ``"free"``, or None."""
+    canonical = " ".join(f["returnType"]["canonical"].split())
+    if canonical.count("*") != 1 or canonical.replace(" ", "") == "void*":
+        return None
+    if (f.get("shape") or {}).get("arrayReturn"):
+        return None
+    by = f.get("releasedBy")
+    if by:
+        return by if arity.get(by) == 1 else None
+    base = _base(canonical)
+    for name in _resolutions(base, typedefs):
+        if name == "varlena" or _SCALAR.match(name):
+            return "free"
+        if name in layouts:
+            return "free" if layouts[name] else None
+        if name in structs:
+            fields = structs[name]
+            return "free" if fields and not any("*" in x.get("canonical", "") for x in fields) else None
+    # A type MEOS states nothing of (a library's own context or patch) has no known release.
+    return None
 
 
 def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[str]]]:
@@ -86,13 +174,19 @@ def releasers(idl: dict, directions: dict) -> tuple[dict[str, str], dict[str, li
 
 def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     """Record, per function, the ownership of its pointer result (``ownership``), the
-    function releasing it when MEOS states one (``releasedBy``), and the ownership of each
+    function releasing it when MEOS states one (``releasedBy``), what releases a
+    caller-owned result whole (``release``), and the ownership of each
     ``@freed`` or ``@param[in,out]`` pointer parameter (``params[].ownership``). Returns
-    ``(idl, counts)``, the types stated by more than one releaser under ``several``."""
+    ``(idl, counts)``, the types stated by more than one releaser under ``several`` and
+    the caller-owned result types no rule releases whole under ``unreleased``."""
     directions = extract_param_directions(meos_root)
     release, several = releasers(idl, directions)
+    layouts = struct_layouts(meos_root)
+    structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
+    arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
+    typedefs = {t["name"]: t["canonical"] for t in idl.get("typedefs") or []}
     counts = {"caller": 0, "borrowed": 0, "releasedBy": 0, "freed": 0, "replaced": 0,
-              "mutated": 0, "several": several}
+              "mutated": 0, "several": several, "free": 0, "unreleased": {}}
     for f in idl["functions"]:
         rt = f["returnType"]
         if _is_pointer(rt["canonical"]):
@@ -106,6 +200,14 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
                 if by:
                     f["releasedBy"] = by
                     counts["releasedBy"] += 1
+                how = result_release(f, layouts, structs, arity, typedefs)
+                if how:
+                    f["release"] = how
+                    if how == "free":
+                        counts["free"] += 1
+                else:
+                    t = _bare(rt["canonical"])
+                    counts["unreleased"][t] = counts["unreleased"].get(t, 0) + 1
         d = directions.get(f["name"], {})
         for p in f.get("params") or []:
             if not _is_pointer(p["canonical"]):

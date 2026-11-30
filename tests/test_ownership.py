@@ -196,5 +196,113 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(docs["value_arr_free"]["arr"], "Array")
 
 
+# Struct bodies a family header keeps, which the installed headers declare opaque.
+LAYOUTS = '''
+struct Pose
+{
+  int32 vl_len_;        /**< varlena header */
+  int8 flags;           /**< flags: no pointer * here */
+  double data[];        /**< values */
+};
+
+typedef struct
+{
+  size_t key_size;
+  void **elems;         /**< the elements */
+} SkipList;
+
+struct Walker
+{
+  int count;
+  int (*step)(int);     /**< a callback */
+};
+'''
+
+
+class ReleaseTests(unittest.TestCase):
+    """What releases a caller-owned result whole (``release``), on the fixture of
+    #OwnershipTests (SAMPLE and IDL) with the struct bodies of a family header beside it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "src").mkdir()
+        (root / "src" / "sample.c").write_text(SAMPLE)
+        (root / "include" / "pose").mkdir(parents=True)
+        (root / "include" / "pose" / "layouts.h").write_text(LAYOUTS)
+        idl = copy.deepcopy(IDL)
+        idl["structs"] = [
+            {"name": "Pose", "fields": []},
+            {"name": "Raster", "fields": []},
+            {"name": "Span", "fields": [_param("lower", "Datum")]},
+            {"name": "Chain", "fields": [_param("next", "Chain *")]},
+        ]
+        idl["typedefs"] = [{"name": "text", "canonical": "struct varlena"}]
+        shaped = _function("span_tiles", "Span *", [_param("count", "int *")])
+        shaped["shape"] = {"arrayReturn": True}
+        idl["functions"] += [
+            _function("pose_make", "Pose *", []),
+            _function("skiplist_make", "SkipList *", []),
+            _function("walker_make", "Walker *", []),
+            _function("raster_make", "Raster *", []),
+            _function("span_make", "Span *", []),
+            _function("chain_make", "Chain *", []),
+            _function("geo_make", "GSERIALIZED *", []),
+            _function("context_make", "pj_ctx *", []),
+            _function("text_make", "text *", []),
+            _function("string_make", "char *", []),
+            _function("value_arr_make", "Value *", []),
+            _function("anything_make", "void *", []),
+            shaped,
+        ]
+        self.idl, self.counts = attach_ownership(idl, self.tmp.name)
+        self.fn = {f["name"]: f for f in self.idl["functions"]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_flat_body_the_headers_keep_is_freed(self):
+        self.assertEqual(self.fn["pose_make"]["release"], "free")
+
+    def test_a_body_holding_a_pointer_states_no_release(self):
+        self.assertNotIn("release", self.fn["skiplist_make"])
+        self.assertNotIn("release", self.fn["walker_make"])
+        self.assertEqual(self.counts["unreleased"]["SkipList *"], 1)
+
+    def test_a_struct_with_no_body_states_no_release(self):
+        self.assertNotIn("release", self.fn["raster_make"])
+
+    def test_catalog_fields_decide_a_struct_the_headers_do_not_hold(self):
+        self.assertEqual(self.fn["span_make"]["release"], "free")
+        self.assertNotIn("release", self.fn["chain_make"])
+
+    def test_a_varlena_or_a_scalar_buffer_is_freed(self):
+        """A type the catalog's typedefs resolve to a varlena or a scalar, beside
+        #test_a_flat_body_the_headers_keep_is_freed."""
+        self.assertEqual(self.fn["text_make"]["release"], "free")
+        self.assertEqual(self.fn["string_make"]["release"], "free")
+
+    def test_a_type_meos_states_nothing_of_states_no_release(self):
+        """A library's own type with no body, layout or typedef in MEOS, beside
+        #test_a_struct_with_no_body_states_no_release."""
+        self.assertNotIn("release", self.fn["geo_make"])
+        self.assertNotIn("release", self.fn["context_make"])
+
+    def test_a_releaser_taking_the_pointer_alone_releases(self):
+        self.assertEqual(self.fn["tree_make"]["release"], "tree_free")
+
+    def test_a_releaser_taking_a_count_states_no_release(self):
+        self.assertEqual(self.fn["value_arr_make"]["releasedBy"], "value_arr_free")
+        self.assertNotIn("release", self.fn["value_arr_make"])
+
+    def test_an_array_or_a_void_pointer_states_no_release(self):
+        self.assertNotIn("release", self.fn["span_tiles"])
+        self.assertNotIn("release", self.fn["walk_close"])
+        self.assertNotIn("release", self.fn["anything_make"])
+
+    def test_a_borrowed_result_states_no_release(self):
+        self.assertNotIn("release", self.fn["type_name"])
+
+
 if __name__ == "__main__":
     unittest.main()
