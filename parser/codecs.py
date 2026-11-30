@@ -378,6 +378,13 @@ def state_type_encodings(idl, model=None):
             bytes_ = _byte_codec(cls, fns)
             if bytes_:
                 e["bytes"] = bytes_
+        # A byte reader the signatures key to some SQL types of the class alone is no
+        # codec of the class: of GSERIALIZED, geog_from_ewkb reads a geography and
+        # geo_from_ewkb, which takes the SRID too, a geometry, so a geometry decoded by
+        # the class's byte codec would come back a geography.
+        if "bytes" in e and any(e["bytes"]["decoder"] in r.values() and len(set(r.values())) > 1
+                                for r in readers.values()):
+            del e["bytes"]
         e["encodings"] = sorted(set(dec) | set(encd) | set(readers) | set(writers))
         # A subtype class no public function reads or writes (TInstant, whose readers
         # tintinst_in, ... are internal) reads and writes through its parent's public
