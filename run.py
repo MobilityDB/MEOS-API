@@ -193,8 +193,9 @@ def main():
     idl, own = attach_ownership(idl, _doxy_root)
     print(f"      ownership: {own['caller']} caller-owned results ({own['releasedBy']} "
           f"released by their type's function), {own['borrowed']} borrowed; "
-          f"{own['freed']} freed, {own['replaced']} replaced and "
-          f"{own['mutated']} mutated parameters", file=sys.stderr)
+          f"{own['freed']} freed, {own['replaced']} replaced, "
+          f"{own['mutated']} mutated and {own['borrowedParams']} borrowed parameters",
+          file=sys.stderr)
     for t, fns in sorted(own["several"].items()):
         print(f"      ⚠ {t} has {len(fns)} releasers ({', '.join(fns)}): no releasedBy",
               file=sys.stderr)

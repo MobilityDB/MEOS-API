@@ -32,6 +32,11 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   call (#temporal_append_tinstant, the transition functions of the aggregates); otherwise
   the call modifies the argument in place and the caller keeps it (``"mutated"``), as
   #reachabilitystate_close keeps its state until #reachabilitystate_free.
+- **A parameter the result reads** (``params[].ownership`` ``"borrowed"``). A ``@borrowed``
+  tag inside a ``@param`` entry marks an argument the value the call makes stores and
+  reads until it is released: the caller keeps the argument and releases it no sooner than
+  the result, as the cursor #rtree_nn_cursor_open answers reads its tree until
+  #rtree_nn_cursor_close. MobilityDB's check_freed_params.py holds the tag to the code.
 """
 from __future__ import annotations
 
@@ -138,9 +143,10 @@ def result_release(f: dict, layouts: dict[str, bool], structs: dict[str, list],
 
 
 def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[str]]]:
-    """Return ``{function: {"inout": {parameter}, "freed": {parameter}}}``: the parameters
-    MEOS documents as ``@param[in,out]`` and those whose entry carries ``@freed``, read by
-    the @param reader #extract_nullable shares."""
+    """Return ``{function: {"inout": {parameter}, "freed": {parameter}, "borrowed":
+    {parameter}}}``: the parameters MEOS documents as ``@param[in,out]`` and those whose
+    entry carries ``@freed`` or ``@borrowed``, read by the @param reader #extract_nullable
+    shares."""
     out: dict[str, dict[str, set[str]]] = {}
     for f in doxygen_sources(meos_root):
         txt = Path(f).read_text(errors="ignore")
@@ -151,6 +157,8 @@ def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[s
                     kinds.append("inout")
                 if _FREED.search(pm.group("desc")):
                     kinds.append("freed")
+                if _BORROWED.search(pm.group("desc")):
+                    kinds.append("borrowed")
                 for p in (n.strip() for n in pm.group("names").split(",")):
                     for k in kinds:
                         if p:
@@ -205,7 +213,8 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
     typedefs = {t["name"]: t["canonical"] for t in idl.get("typedefs") or []}
     counts = {"caller": 0, "borrowed": 0, "releasedBy": 0, "freed": 0, "replaced": 0,
-              "mutated": 0, "several": several, "free": 0, "unreleased": {}}
+              "mutated": 0, "borrowedParams": 0, "several": several, "free": 0,
+              "unreleased": {}}
     for f in idl["functions"]:
         rt = f["returnType"]
         if _is_pointer(rt["canonical"]):
@@ -236,6 +245,10 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
             elif p["name"] in d.get("inout", ()):
                 same = _bare(p["canonical"]) == _bare(rt["canonical"])
                 p["ownership"] = "replaced" if same else "mutated"
+            elif p["name"] in d.get("borrowed", ()):
+                p["ownership"] = "borrowed"
+                counts["borrowedParams"] += 1
+                continue
             else:
                 continue
             counts[p["ownership"]] += 1

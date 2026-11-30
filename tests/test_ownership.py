@@ -128,6 +128,17 @@ Context *
 library_context(void)
 {
 }
+
+/**
+ * @ingroup meos_temporal
+ * @brief Open a cursor over a tree
+ * @param[in] tree Tree the cursor reads until it is closed @borrowed
+ * @param[in] query Query, copied into the cursor
+ */
+Cursor *
+cursor_open(const Tree *tree, const Box *query)
+{
+}
 '''
 
 
@@ -155,6 +166,8 @@ IDL = {"functions": [
     _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
     _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
     _function("library_context", "Context *", []),
+    _function("cursor_open", "Cursor *",
+              [_param("tree", "const Tree *"), _param("query", "const Box *")]),
 ]}
 
 
@@ -212,6 +225,18 @@ class OwnershipTests(unittest.TestCase):
     def test_the_tag_leaves_the_parameter_description(self):
         docs = extract_param_docs(self.tmp.name)
         self.assertEqual(docs["value_arr_free"]["arr"], "Array")
+        self.assertEqual(docs["cursor_open"]["tree"],
+                         "Tree the cursor reads until it is closed")
+
+    def test_an_argument_tagged_borrowed_is_borrowed_by_the_result(self):
+        self.assertEqual(self.entry("cursor_open", "tree")["ownership"], "borrowed")
+        self.assertNotIn("ownership", self.entry("cursor_open", "query"))
+        self.assertEqual(self.fn["cursor_open"]["ownership"], "caller")
+
+    def test_a_borrowed_argument_counts_apart_from_borrowed_results(self):
+        self.assertEqual(self.counts["borrowedParams"], 1)
+        self.assertEqual(self.counts["borrowed"],
+                         sum(f.get("ownership") == "borrowed" for f in self.fn.values()))
 
 
 # Struct bodies a family header keeps, which the installed headers declare opaque.
