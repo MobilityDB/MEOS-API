@@ -212,8 +212,8 @@ MEOS names a constructor from the values it is built of `<base>_to_<type>`
 class prefix starts it. A pass after the operators assigns it to the class
 `<type>` is the prefix of, when the function answers a value of that class,
 under `<Type>.from<Base>` (`TBox.fromFloat`, `STBox.fromTimestamptz`), the
-shape of the readers MEOS names `<type>_from_<format>` (`tbox_from_wkb` is
-`TBox.fromWKB`). A template is instantiated from the SQL return type, so
+shape of the readers MEOS names `<type>_from_<format>` (`tbox_from_hexwkb` is
+`TBox.fromHexWKB`). A template is instantiated from the SQL return type, so
 `int_to_set` is `IntSet.fromInt`. A name the class's methods already hold
 leaves the function unclassified, and so does one whose last token is no class
 (`h3_cell_to_children`). `functionToClass` records the assignment with

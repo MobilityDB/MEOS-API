@@ -707,7 +707,7 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(names["temporal_as_hexwkb"], "asHexWKB")
         self.assertEqual(names["tspatial_as_hexewkb"], "asHexEWKB")
         self.assertEqual(names["tspatial_as_ewkb"], "asEWKB")
-        self.assertEqual(names["temporal_as_wkb"], "asWKB")
+        self.assertEqual(names["temporal_as_wkb"], "asBinary")
         self.assertEqual(names["tspatial_as_ewkt"], "asEWKT")
         self.assertEqual(names["temporal_as_mfjson"], "asMFJSON")
         self.assertEqual(names["geo_as_geojson"], "asGeoJSON")
@@ -733,7 +733,7 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(owner["spatialset_as_ewkt"], ("SpatialSet", "asEWKT"))
         self.assertEqual(owner["spatialset_srid"], ("SpatialSet", "SRID"))
         self.assertEqual(owner["geoset_start_value"], ("GeoSet", "startValue"))
-        self.assertEqual(owner["set_as_wkb"], ("Set", "asWKB"))
+        self.assertEqual(owner["set_as_wkb"], ("Set", "asBinary"))
         nodes = om["companions"]["Collection"]["nodes"]
         self.assertEqual(nodes["GeomSet"]["ancestors"],
                          ["GeoSet", "SpatialSet", "Set", "Collection"])
