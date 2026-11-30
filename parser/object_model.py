@@ -549,7 +549,7 @@ def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     ``<base>`` names, so no class prefix starts them and #_classify leaves them
     out. The member reads ``<type>.from<Base>`` (``TBox.fromFloat``,
     ``STBox.fromTimestamptz``), the shape of the readers MEOS names
-    ``<type>_from_<format>`` (``tbox_from_wkb`` is ``TBox.fromWKB``), camelCased
+    ``<type>_from_<format>`` (``tbox_from_hexwkb`` is ``TBox.fromHexWKB``), camelCased
     as #_ooname camelCases every member. The type token must be a class prefix
     exactly, read with the candidates #_classify reads, and the function must
     answer a value of that class, so ``h3_cell_to_children``, whose last token is
@@ -836,6 +836,16 @@ _OONAME_OVERRIDES: dict[str, str] = {
     "meos_pc_schema": "get",
 }
 
+# The binary writer and reader of a type, `<type>_as_wkb` and
+# `<type>_from_wkb`, carry the names chapter 18 of the manual gives the send
+# and receive functions of every type, `asBinary` and `<type>FromBinary`, as
+# #_ACRONYMS spells the other formats as their SQL names do (`asHexWKB`,
+# `asEWKB`). The member is read once the class token is stripped
+# (#_strip_class_token), so `temporal_as_wkb` and `set_from_wkb` are both
+# named here.
+_FORMAT_MEMBERS: dict[str, str] = {"as_wkb": "asBinary",
+                                   "from_wkb": "fromBinary"}
+
 
 def _strip_class_token(fn_name: str, cls: str, prefix: str = "") -> str:
     """Drop the class prefix the function-name object model encodes, leaving
@@ -875,7 +885,8 @@ def _ooname(fn_name: str, cls: str, prefix: str = "") -> str:
     """Canonical camelCase OO method name for a classified function."""
     if fn_name in _OONAME_OVERRIDES:
         return _OONAME_OVERRIDES[fn_name]
-    return _camel(_strip_class_token(fn_name, cls, prefix))
+    member = _strip_class_token(fn_name, cls, prefix)
+    return _FORMAT_MEMBERS.get(member) or _camel(member)
 
 
 def _oo_excluded(fn: dict, role: str) -> bool:
