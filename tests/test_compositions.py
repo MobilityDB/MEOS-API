@@ -365,6 +365,17 @@ CREATE FUNCTION aContains(tpcpatch, tpcpatch)
         self.assertIn("aContains(tpcpatch, tpcpatch)", str(cm.exception))
         self.assertIn("0 public MEOS functions", str(cm.exception))
 
+    def test_a_composition_mobilitydb_deprecates_is_left_out(self):
+        # #test_an_aggregate_mobilitydb_deprecates_is_left_out of tests/test_aggregates.py
+        # for a SQL function: the old name stays in MobilityDB only.
+        idl, _ = self._attach(COMPOSED + """
+COMMENT ON FUNCTION eDisjoint(tpose, geometry) IS
+  'Deprecated, removed in MobilityDB 1.5: use another(tpose, geometry)';
+""")
+        names = {(e["sqlName"], tuple(e["args"])) for e in idl["compositions"]}
+        self.assertNotIn(("eDisjoint", ("tpose", "geometry")), names)
+        self.assertIn(("eDisjoint", ("tposechain", "geometry")), names)
+
     def test_a_forward_to_postgresql_only_c_is_none(self):
         # #test_a_call_of_a_body_that_is_no_composition_is_none for a call of C: a deprecated
         # alias such as mobilitydb_version() forwards to mobilitydbVersion(), a C function no

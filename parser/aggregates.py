@@ -32,7 +32,8 @@ import re
 
 from parser.families import built_files
 from parser.compositions import _type
-from parser.sqlfn import _split_top_commas, _strip_sql_comments, sql_signature, sql_statements
+from parser.sqlfn import (_split_top_commas, _strip_sql_comments, deprecated_signatures,
+                          sql_signature, sql_statements)
 
 _CREATE_AGG = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?AGGREGATE\s+(\w+)\s*\(", re.I)
 _OPTION = re.compile(r"^\s*(\w+)\s*(?:=\s*(.+?))?\s*$", re.S)
@@ -89,9 +90,14 @@ def attach_aggregates(idl, sql_src):
             name = (s.get("sqlName") or f.get("sqlfn") or "").lower()
             carried.setdefault((name, tuple(_type(a) for a in s["args"])), []).append(f["name"])
 
+    # An aggregate MobilityDB keeps under a deprecated name (#deprecated_signatures of
+    # parser/sqlfn.py) is no aggregate a binding projects: the one it renames is.
+    deprecated = deprecated_signatures(sql_src)["aggregate"]
     out, errors = [], []
     for sqlname, argdecls, options in _agg_statements(sql_src):
         args = sql_signature(sqlname, argdecls, None, False, vocab, composites)["args"]
+        if (sqlname.lower(), tuple(_type(a) for a in args)) in deprecated:
+            continue
         stype = options.get("stype")
         if not stype:
             errors.append(f"{sqlname}({', '.join(args)}): no STYPE")

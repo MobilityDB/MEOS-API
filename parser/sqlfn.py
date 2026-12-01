@@ -317,6 +317,30 @@ def _wrapper_sql_strict(sql_src):
     return out
 
 
+_COMMENT_DEPRECATED = re.compile(
+    r"COMMENT\s+ON\s+(FUNCTION|AGGREGATE)\s+(?:@extschema@\.)?(\w+)\s*\(([^)]*)\)\s+IS\s+'Deprecated",
+    re.I)
+
+
+def deprecated_signatures(sql_src):
+    """{"function": {(name, (type, ...))}, "aggregate": {...}} of every SQL function and
+    aggregate MobilityDB comments as deprecated (`COMMENT ON AGGREGATE spanUnion(intspanset)
+    IS 'Deprecated, removed in MobilityDB 1.5: ...'`): a name kept for the users of an
+    earlier release, which no binding projects. The name is lower-cased and each type spelt
+    as #_type of parser/compositions.py spells it, so the key matches a statement's."""
+    out = {"function": set(), "aggregate": set()}
+    sql_src = Path(sql_src)
+    if not sql_src.exists():
+        return out
+    for sf in sorted(built_files(sql_src, "*.sql")):
+        for kind, name, args in _COMMENT_DEPRECATED.findall(sf.read_text(errors="ignore")):
+            types = tuple(SQL_ALIASES.get(t, t) for t in
+                          (re.sub(r"\s*\(.*\)$", "", a.strip().lower().replace("@extschema@.", ""))
+                           for a in args.split(",") if a.strip()))
+            out[kind.lower()].add((name.lower(), types))
+    return out
+
+
 def sql_statements(sql_src):
     """(statements, type vocabulary, composite types) of the CREATE FUNCTION statements
     under `sql_src`, each statement as #_create_fn_stmts yields it with its body. The
