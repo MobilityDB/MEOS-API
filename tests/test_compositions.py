@@ -365,6 +365,40 @@ CREATE FUNCTION aContains(tpcpatch, tpcpatch)
         self.assertIn("aContains(tpcpatch, tpcpatch)", str(cm.exception))
         self.assertIn("0 public MEOS functions", str(cm.exception))
 
+    def test_a_forward_to_postgresql_only_c_is_none(self):
+        # #test_a_call_of_a_body_that_is_no_composition_is_none for a call of C: a deprecated
+        # alias such as mobilitydb_version() forwards to mobilitydbVersion(), a C function no
+        # MEOS function backs, so the alias is no composition over MEOS and is left out as its
+        # target is.
+        idl, _ = self._attach(CASTS + """
+CREATE FUNCTION versionOf()
+  RETURNS text
+  AS 'MODULE_PATHNAME', 'Mobilitydb_version'
+  LANGUAGE C IMMUTABLE PARALLEL SAFE;
+CREATE FUNCTION version_of()
+  RETURNS text
+  LANGUAGE SQL IMMUTABLE PARALLEL SAFE
+  AS $$ SELECT @extschema@.versionOf() $$;
+""")
+        self.assertNotIn("version_of", {e["sqlName"] for e in idl["compositions"]})
+
+    def test_a_call_of_c_at_types_it_does_not_declare_stops_the_catalog(self):
+        # #test_a_step_no_public_function_takes_stops_the_catalog for a call of C: the C
+        # function is declared, but not at the argument types the body passes, so the body
+        # names no function and the catalog stops.
+        with self.assertRaises(ValueError) as cm:
+            self._attach(CASTS + """
+CREATE FUNCTION versionOf()
+  RETURNS text
+  AS 'MODULE_PATHNAME', 'Mobilitydb_version'
+  LANGUAGE C IMMUTABLE PARALLEL SAFE;
+CREATE FUNCTION version_of(tgeompoint)
+  RETURNS text
+  LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
+  AS $$ SELECT @extschema@.versionOf($1) $$;
+""")
+        self.assertIn("version_of(tgeompoint)", str(cm.exception))
+
     def test_a_cast_no_create_cast_declares_stops_the_catalog(self):
         with self.assertRaises(ValueError) as cm:
             self._attach(CASTS + """
