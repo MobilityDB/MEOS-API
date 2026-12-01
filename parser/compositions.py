@@ -164,10 +164,17 @@ class _Resolver:
                 self.by_sig.setdefault(name, []).append((f, s))
         self.casts = text_casts
         self.bodies = {}
+        # The signatures of the SQL functions MobilityDB backs by a C wrapper: a call no
+        # MEOS function answers but one of these does reaches PostgreSQL-only C (the
+        # version string, the Gauss-Kruger transform), which a binding cannot compose.
+        self.c_backed = {}
         for sqlname, argdecls, ret, wrapper, retset, body in stmts:
             if wrapper is None and body:
                 sig = sql_signature(sqlname, argdecls, ret, retset, vocab, composites)
                 self.bodies.setdefault(sqlname.lower(), []).append((sig, body))
+            elif wrapper is not None:
+                sig = sql_signature(sqlname, argdecls, ret, retset, vocab, composites)
+                self.c_backed.setdefault(sqlname.lower(), []).append(sig)
         # The SQL functions MobilityDB declares: those of the statements read and those
         # whose signatures the catalog carries, read from the same statements.
         self.declared = {stmt[0].lower() for stmt in stmts} | set(self.by_sig)
@@ -337,6 +344,12 @@ class _Resolver:
             if key in self.unformed:
                 raise _Unformed
             inner = self.forwards.get(key)
+        if inner is None and any(self._fits(s, types)
+                                 for s in self.c_backed.get(name.lower(), ())):
+            # A call of PostgreSQL-only C: the body is no composition over MEOS, left out
+            # as the function it calls is (a deprecated alias such as `mobilitydb_version()`
+            # forwarding to `mobilitydbVersion()`).
+            raise _Unformed
         if inner is None:
             raise _Misfit(f"{name}({', '.join(t or '?' for t in types)}) resolves to "
                           f"neither a C-backed signature nor a composition")
