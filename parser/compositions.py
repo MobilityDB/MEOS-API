@@ -44,7 +44,8 @@ import re
 from itertools import permutations
 
 from parser.families import built_files
-from parser.sqlfn import _c_base, _fits, _sql_ctypes, sql_signature, sql_statements
+from parser.sqlfn import (_c_base, _fits, _sql_ctypes, deprecated_signatures, sql_signature,
+                          sql_statements)
 from parser.typescope import SQL_ALIASES
 
 _SCHEMA = re.compile(r"@extschema@\.")
@@ -527,9 +528,14 @@ def attach_compositions(idl, sql_src):
     MEOS function."""
     stmts, vocab, composites = sql_statements(sql_src)
     res = _Resolver(idl, stmts, vocab, composites, _text_casts(sql_src))
+    # A function MobilityDB keeps under a deprecated name (#deprecated_signatures of
+    # parser/sqlfn.py) is no composition a binding projects: the one it renames is.
+    deprecated = deprecated_signatures(sql_src)["function"]
     out, errors = [], []
     for name in sorted(res.bodies):
         for sig, body in res.bodies[name]:
+            if (name, tuple(_type(a) for a in sig["args"])) in deprecated:
+                continue
             try:
                 entry = res.compose(sig, body)
             except _Misfit as e:

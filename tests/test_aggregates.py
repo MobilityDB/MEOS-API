@@ -166,6 +166,32 @@ class AggregateTests(unittest.TestCase):
         e = self._entries()[("appendInstantAgg", ("tfloat",))]
         self.assertIsNone(e["transition"]["meos"])
 
+    def test_an_aggregate_mobilitydb_deprecates_is_left_out(self):
+        # MobilityDB keeps a renamed aggregate under its old name for the users of the
+        # earlier release, and says so in its comment; a binding projects the new name only.
+        idl, _ = self._attach(AGGREGATES + """
+COMMENT ON AGGREGATE wAvg(tfloat, interval) IS
+  'Deprecated, removed in MobilityDB 1.5: use another(tfloat, interval)';
+""")
+        names = {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]}
+        self.assertNotIn(("wAvg", ("tfloat", "interval")), names)
+        self.assertIn(("tCount", ("tgeompoint",)), names)
+
+    def test_a_comment_stating_no_deprecation_keeps_the_aggregate(self):
+        idl, _ = self._attach(AGGREGATES + """
+COMMENT ON AGGREGATE wAvg(tfloat, interval) IS 'Weighted average of a temporal float';
+""")
+        self.assertIn(("wAvg", ("tfloat", "interval")),
+                      {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
+
+    def test_a_deprecation_leaves_out_only_the_types_it_names(self):
+        # spanUnion is deprecated over the span sets and stays over the spans.
+        idl, _ = self._attach(AGGREGATES + """
+COMMENT ON AGGREGATE extent(tfloat) IS 'Deprecated, removed in MobilityDB 1.5: use x';
+""")
+        self.assertIn(("extent", ("tgeompoint",)),
+                      {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
+
     def test_a_role_two_public_functions_carry_stops_the_catalog(self):
         twin = _fn("tgeompoint_tcount_transfn", "tCountTransition",
                    [{"args": ["internal", "tgeompoint"], "ret": "internal"}])
