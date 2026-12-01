@@ -1,0 +1,132 @@
+name: Refresh a binding from MobilityDB master
+description: >-
+  Derive the MEOS catalog at MobilityDB master, regenerate the binding's committed surface from
+  it, advance the binding's MobilityDB pin to the commit the catalog was derived from when the
+  binding pins one, and open a pull request when anything drifted.
+
+  Every fact that differs between bindings is the binding's tools/refresh.conf, the recipe
+  tools/refresh-binding.sh reads: BUILD_LIBMEOS and FAMILIES for the libmeos build, CATALOG_DEST
+  for where the generators read the catalog, GEN_CMD for the regeneration alone, GEN_PATHS for
+  every path GEN_CMD and ADVANCE_PIN write, and ADVANCE_PIN, set only by a binding that pins a
+  MobilityDB commit, for rewriting that pin to $SOURCE_COMMIT. The caller checks the binding out
+  and sets up its toolchain first; this action adds no derivation of its own.
+
+  The pin moves to the catalog's own sourceCommit, never to a second reading of master's tip, so
+  the regenerated surface and the libmeos the binding links come from one commit.
+
+inputs:
+  token:
+    description: >-
+      Token the pull request is opened with. A pull request opened with GITHUB_TOKEN starts no
+      workflow, so a binding passes a personal access token to have its CI run on the refresh.
+    required: true
+  branch:
+    description: Branch the refresh pull request is opened from.
+    default: tooling/refresh-generated-surface
+  base:
+    description: "Branch the refresh pull request targets; empty is the repository's default branch."
+    default: ""
+  title:
+    description: Title and commit message of the refresh pull request.
+    default: Regenerate the surface from the MEOS catalog of MobilityDB master
+  body:
+    description: Body of the refresh pull request.
+    default: |
+      The committed surface drifted from a fresh derivation of the MEOS catalog at
+      MobilityDB/MobilityDB master. This regenerates it by the binding's
+      tools/refresh.conf (GEN_CMD), and moves the binding's MobilityDB pin, when it pins one,
+      to the commit the catalog was derived from.
+
+      Opened by the refresh-binding action of MobilityDB/MEOS-API.
+
+outputs:
+  pull-request-operation:
+    description: "What the refresh did to its pull request: created, updated, closed or none."
+    value: ${{ steps.cpr.outputs.pull-request-operation }}
+  pull-request-number:
+    description: Number of the refresh pull request, when one is open.
+    value: ${{ steps.cpr.outputs.pull-request-number }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read the recipe
+      id: conf
+      shell: bash
+      run: |
+        set -euo pipefail
+        conf="$GITHUB_WORKSPACE/tools/refresh.conf"
+        [ -f "$conf" ] || { echo "::error::no tools/refresh.conf: the recipe states how the binding regenerates"; exit 1; }
+        BINDING="$GITHUB_WORKSPACE"
+        BUILD_LIBMEOS=true; FAMILIES=-DALL=ON; CATALOG_DEST=tools/meos-idl.json; GEN_CMD=""; GEN_PATHS=""
+        . "$conf"
+        [ -n "$GEN_CMD" ] || { echo "::error::tools/refresh.conf states no GEN_CMD, the regeneration alone"; exit 1; }
+        [ -n "$GEN_PATHS" ] || { echo "::error::tools/refresh.conf states no GEN_PATHS, the paths its regeneration writes"; exit 1; }
+        [ -n "$CATALOG_DEST" ] || { echo "::error::tools/refresh.conf states an empty CATALOG_DEST: the generators read the catalog there"; exit 1; }
+        {
+          echo "build-libmeos=$BUILD_LIBMEOS"
+          echo "families=$FAMILIES"
+          echo "catalog-dest=$CATALOG_DEST"
+          echo "gen-paths<<EOF"; printf '%s\n' $GEN_PATHS; echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Derive the MEOS catalog at master
+      id: provision
+      uses: MobilityDB/MEOS-API/.github/actions/provision-meos@master
+      with:
+        mobilitydb-ref: master
+        build-libmeos: ${{ steps.conf.outputs.build-libmeos }}
+        families: ${{ steps.conf.outputs.families }}
+
+    - name: Stage the catalog where the generators read it
+      shell: bash
+      run: |
+        dest="$GITHUB_WORKSPACE/${{ steps.conf.outputs.catalog-dest }}"
+        mkdir -p "$(dirname "$dest")"
+        cp "${{ steps.provision.outputs.catalog-path }}" "$dest"
+
+    - name: Regenerate the surface
+      shell: bash
+      env:
+        PREFIX: ${{ steps.provision.outputs.libmeos-prefix }}
+        CATALOG: ${{ steps.provision.outputs.catalog-path }}
+      run: |
+        set -euo pipefail
+        BINDING="$GITHUB_WORKSPACE"; BUILD_DIR=.
+        . "$GITHUB_WORKSPACE/tools/refresh.conf"
+        cd "$GITHUB_WORKSPACE/$BUILD_DIR"
+        eval "$GEN_CMD"
+
+    # The commit the catalog was derived from, as the catalog stamps it, so a pin cannot move to a
+    # newer master than the one the surface was regenerated against.
+    - name: Advance the MobilityDB pin to the derived commit
+      shell: bash
+      run: |
+        set -euo pipefail
+        SOURCE_COMMIT=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["sourceCommit"])' \
+          "${{ steps.provision.outputs.catalog-path }}")
+        case "$SOURCE_COMMIT" in
+          [0-9a-f]*) ;;
+          *) echo "::error::the catalog carries no usable sourceCommit: '$SOURCE_COMMIT'"; exit 1 ;;
+        esac
+        export SOURCE_COMMIT
+        BINDING="$GITHUB_WORKSPACE"; ADVANCE_PIN=""
+        . "$GITHUB_WORKSPACE/tools/refresh.conf"
+        cd "$GITHUB_WORKSPACE"
+        if [ -n "$ADVANCE_PIN" ]; then eval "$ADVANCE_PIN"; fi
+        echo "derived from MobilityDB $SOURCE_COMMIT"
+
+    # Opens a pull request only when a path of GEN_PATHS changed; the catalog itself stays
+    # git-ignored at CATALOG_DEST.
+    - name: Open a refresh pull request if the surface drifted
+      id: cpr
+      uses: peter-evans/create-pull-request@v8
+      with:
+        token: ${{ inputs.token }}
+        branch: ${{ inputs.branch }}
+        base: ${{ inputs.base }}
+        add-paths: ${{ steps.conf.outputs.gen-paths }}
+        commit-message: ${{ inputs.title }}
+        title: ${{ inputs.title }}
+        body: ${{ inputs.body }}
+        delete-branch: true

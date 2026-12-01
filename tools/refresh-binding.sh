@@ -28,6 +28,13 @@
 #     WARN_PATHS='^src/'                    # regex of the first-party sources a warning is counted in;
 #                                           # read by the local receipt, not by this script
 #     BUILD_CMD='<generate + build + test>' # run from <repo>/<BUILD_DIR>
+# Three keys more are read by the refresh-binding action (.github/actions/refresh-binding),
+# which regenerates a binding from master on its schedule and opens a pull request on drift:
+#     GEN_CMD='<generate>'                  # the regeneration alone, run from <repo>/<BUILD_DIR>
+#                                           # with $PREFIX and $CATALOG, the catalog at CATALOG_DEST
+#     GEN_PATHS='src/generated tools/x'     # every path GEN_CMD and ADVANCE_PIN write
+#     ADVANCE_PIN='<rewrite the pin>'       # a binding that pins a MobilityDB commit only: rewrite
+#                                           # the pin to $SOURCE_COMMIT, the catalog's sourceCommit
 # BUILD_CMD runs with $PREFIX (libmeos install prefix, empty when BUILD_LIBMEOS=false),
 # $CATALOG (absolute catalog path), $JAR (JVM only) and $MEOSAPI (this repository, whose
 # tools/check-test-outcome.py a binding's CI runs as an action) exported.  The binding's own suite always
