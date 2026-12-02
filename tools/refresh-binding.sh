@@ -24,7 +24,8 @@
 #     GENERATOR_DEST=tools                  # where to stage the JVM generator and its ledgers (JVM consumers)
 #     JMEOS_COORDS=org.jmeos:meos:1.0       # JVM only: build+install the JMEOS jar as these coords
 #     DEPENDS=PyMEOS-CFFI                   # a sibling binding whose own refresh.conf leg runs first,
-#                                           # against the same libmeos and catalog
+#                                           # against the same libmeos and catalog, here and in
+#                                           # the refresh-binding action
 #     WARN_PATHS='^src/'                    # regex of the first-party sources a warning is counted in;
 #                                           # read by the local receipt, not by this script
 #     BUILD_CMD='<generate + build + test>' # run from <repo>/<BUILD_DIR>

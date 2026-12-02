@@ -7,9 +7,11 @@ description: >-
   Every fact that differs between bindings is the binding's tools/refresh.conf, the recipe
   tools/refresh-binding.sh reads: BUILD_LIBMEOS and FAMILIES for the libmeos build, CATALOG_DEST
   for where the generators read the catalog, GEN_CMD for the regeneration alone, GEN_PATHS for
-  every path GEN_CMD and ADVANCE_PIN write, and ADVANCE_PIN, set only by a binding that pins a
-  MobilityDB commit, for rewriting that pin to $SOURCE_COMMIT. The caller checks the binding out
-  and sets up its toolchain first; this action adds no derivation of its own.
+  every path GEN_CMD and ADVANCE_PIN write, ADVANCE_PIN, set only by a binding that pins a
+  MobilityDB commit, for rewriting that pin to $SOURCE_COMMIT, and DEPENDS, set only by a binding
+  written over another (PyMEOS over PyMEOS-CFFI), naming the sibling whose own BUILD_CMD runs
+  first. The caller checks the binding out and sets up its toolchain, the sibling's included;
+  this action adds no derivation of its own.
 
   The pin moves to the catalog's own sourceCommit, never to a second reading of master's tip, so
   the regenerated surface and the libmeos the binding links come from one commit.
@@ -60,7 +62,7 @@ runs:
         conf="$GITHUB_WORKSPACE/tools/refresh.conf"
         [ -f "$conf" ] || { echo "::error::no tools/refresh.conf: the recipe states how the binding regenerates"; exit 1; }
         BINDING="$GITHUB_WORKSPACE"
-        BUILD_LIBMEOS=true; FAMILIES=-DALL=ON; CATALOG_DEST=tools/meos-idl.json; GEN_CMD=""; GEN_PATHS=""; CHECKS=""
+        BUILD_LIBMEOS=true; FAMILIES=-DALL=ON; CATALOG_DEST=tools/meos-idl.json; GEN_CMD=""; GEN_PATHS=""; CHECKS=""; DEPENDS=""
         . "$conf"
         [ -n "$GEN_CMD" ] || { echo "::error::tools/refresh.conf states no GEN_CMD, the regeneration alone"; exit 1; }
         [ -n "$GEN_PATHS" ] || { echo "::error::tools/refresh.conf states no GEN_PATHS, the paths its regeneration writes"; exit 1; }
@@ -69,6 +71,7 @@ runs:
           echo "build-libmeos=$BUILD_LIBMEOS"
           echo "families=$FAMILIES"
           echo "catalog-dest=$CATALOG_DEST"
+          echo "depends=$DEPENDS"
           echo "gen-paths<<EOF"; printf '%s\n' $GEN_PATHS; echo "EOF"
           echo "checks=$CHECKS"
         } >> "$GITHUB_OUTPUT"
@@ -87,6 +90,41 @@ runs:
         dest="$GITHUB_WORKSPACE/${{ steps.conf.outputs.catalog-dest }}"
         mkdir -p "$(dirname "$dest")"
         cp "${{ steps.provision.outputs.catalog-path }}" "$dest"
+
+    # A binding written over another runs that sibling's own leg first, from the sibling's
+    # refresh.conf, against the same libmeos and catalog, as tools/refresh-binding.sh does: the
+    # sibling's branch of the binding's name when it has one, else its default branch. The
+    # sibling's keys are read in a subshell, so they never reach this binding's.
+    - name: Build the binding this one is written over
+      if: steps.conf.outputs.depends != ''
+      shell: bash
+      env:
+        PREFIX: ${{ steps.provision.outputs.libmeos-prefix }}
+        CATALOG: ${{ steps.provision.outputs.catalog-path }}
+        DEPENDS: ${{ steps.conf.outputs.depends }}
+      run: |
+        set -euo pipefail
+        URL="https://github.com/MobilityDB/$DEPENDS"
+        if git ls-remote --exit-code --heads "$URL" "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          DEP_REF="$GITHUB_REF_NAME"
+        else
+          DEP_REF="$(git ls-remote --symref "$URL" HEAD | sed -n 's|^ref: refs/heads/\([^[:space:]]*\).*|\1|p')"
+        fi
+        DEPENDS_DIR="$RUNNER_TEMP/depends/$DEPENDS"
+        git clone --quiet --depth 1 --branch "$DEP_REF" "$URL" "$DEPENDS_DIR"
+        [ -f "$DEPENDS_DIR/tools/refresh.conf" ] \
+          || { echo "::error::DEPENDS=$DEPENDS: $DEPENDS@$DEP_REF has no tools/refresh.conf"; exit 1; }
+        echo "building $DEPENDS@$DEP_REF ($(git -C "$DEPENDS_DIR" rev-parse --short HEAD))"
+        (
+          BUILD_DIR="."; CATALOG_DEST="tools/meos-idl.json"; BUILD_CMD=""
+          . "$DEPENDS_DIR/tools/refresh.conf"
+          [ -n "$BUILD_CMD" ] || { echo "::error::$DEPENDS refresh.conf: BUILD_CMD is required"; exit 1; }
+          if [ -n "$CATALOG_DEST" ]; then
+            mkdir -p "$(dirname "$DEPENDS_DIR/$CATALOG_DEST")"
+            cp "$CATALOG" "$DEPENDS_DIR/$CATALOG_DEST"
+          fi
+          cd "$DEPENDS_DIR/$BUILD_DIR" && eval "$BUILD_CMD"
+        )
 
     - name: Regenerate the surface
       shell: bash
