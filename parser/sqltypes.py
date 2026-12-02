@@ -86,6 +86,33 @@ def _signatures(f):
                {**fbound, **(s.get('boundArgs') or {}), **present})
 
 
+def _paired(f):
+    """(args, ret, [(SQL argument, the C parameter it stands for)]) for every SQL signature of
+    `f`, as #_signatures reads it: the visible parameters (#_visible) less those a wrapper binds
+    and the lengths of its input arrays, in the signature's sqlArgParams order where stated. A
+    signature whose arguments do not pair one to one with those parameters pairs none."""
+    shape = f.get('shape') or {}
+    vis, _ = _visible(f)
+    counts = {(a.get('lengthFrom') or {}).get('name') for a in shape.get('inputArrays') or []}
+    for (args, ret, bound), sig in zip(_signatures(f), f.get('sqlSignatures') or []):
+        walk = [p for p in vis if p['name'] not in bound and p['name'] not in counts]
+        order = sig.get('sqlArgParams') or shape.get('sqlArgParams')
+        at = {p['name']: p for p in walk}
+        if order and set(order) == set(at):
+            walk = [at[n] for n in order]
+        yield args, ret, (list(zip(args, walk)) if len(args) == len(walk) else [])
+
+
+def param_sql_types(f):
+    """{C parameter of `f`: the SQL types its signatures pass it}, paired as #_paired pairs
+    them; a parameter no signature pairs is absent."""
+    types = defaultdict(set)
+    for _, _, pairs in _paired(f):
+        for a, p in pairs:
+            types[p['name']].add(a)
+    return dict(types)
+
+
 def _c_types(fns, enc):
     """({SQL type: the C type it stands for}, {SQL types passed by value}): the C type each
     SQL type is paired with most often, an argument pairing with the visible C parameters
@@ -97,22 +124,14 @@ def _c_types(fns, enc):
     for f in fns:
         if not f.get('sqlfn'):
             continue
-        vis, outs = _visible(f)
-        counts = {(a.get('lengthFrom') or {}).get('name')
-                  for a in (f.get('shape') or {}).get('inputArrays') or []}
-        for (args, ret, bound), sig in zip(_signatures(f), f.get('sqlSignatures') or []):
-            walk = [p for p in vis if p['name'] not in bound and p['name'] not in counts]
-            order = sig.get('sqlArgParams') or (f.get('shape') or {}).get('sqlArgParams')
-            at = {p['name']: p for p in walk}
-            if order and set(order) == set(at):
-                walk = [at[n] for n in order]
-            if len(args) == len(walk):
-                for a, p in zip(args, walk):
-                    if _single_pointer(p['canonical']):
-                        seen[a][_base(p['canonical'])] += 1
-                    elif p.get('typedef') in enc:
-                        seen[a][p['typedef']] += 1
-                        byvalue.add(p['typedef'])
+        _, outs = _visible(f)
+        for _, ret, pairs in _paired(f):
+            for a, p in pairs:
+                if _single_pointer(p['canonical']):
+                    seen[a][_base(p['canonical'])] += 1
+                elif p.get('typedef') in enc:
+                    seen[a][p['typedef']] += 1
+                    byvalue.add(p['typedef'])
             rt = f['returnType']
             rc = rt['canonical']
             if ret and not outs and _single_pointer(rc) and _base(rc) != 'char':
@@ -176,18 +195,9 @@ def _array_elements(fns):
             continue
         shape = f.get('shape') or {}
         arrays = {a['param']: a for a in shape.get('inputArrays') or []}
-        vis, _ = _visible(f)
-        counts = {(a.get('lengthFrom') or {}).get('name') for a in arrays.values()}
-        for (args, ret, bound), sig in zip(_signatures(f), f.get('sqlSignatures') or []):
-            walk = [p for p in vis if p['name'] not in bound and p['name'] not in counts]
-            order = sig.get('sqlArgParams') or shape.get('sqlArgParams')
-            at = {p['name']: p for p in walk}
-            if order and set(order) == set(at):
-                walk = [at[n] for n in order]
-            stated = []
-            if len(args) == len(walk):
-                stated += [(a, arrays[p['name']].get('element')) for a, p in zip(args, walk)
-                           if a.endswith('[]') and p['name'] in arrays]
+        for _, ret, pairs in _paired(f):
+            stated = [(a, arrays[p['name']].get('element')) for a, p in pairs
+                      if a.endswith('[]') and p['name'] in arrays]
             if ret and ret.endswith('[]') and shape.get('arrayReturn'):
                 stated.append((ret, shape['arrayReturn'].get('element')))
             for a, el in stated:
