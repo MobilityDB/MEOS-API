@@ -17,8 +17,10 @@ description: >-
 inputs:
   token:
     description: >-
-      Token the pull request is opened with. A pull request opened with GITHUB_TOKEN starts no
-      workflow, so a binding passes a personal access token to have its CI run on the refresh.
+      Token the pull request is opened with. The pull_request runs of a pull request pushed with
+      GITHUB_TOKEN wait for a maintainer's approval, so with GITHUB_TOKEN the action dispatches the
+      workflows the recipe's CHECKS names on the refresh branch, which run with no approval and
+      check the pull request's head; a personal access token needs neither.
     required: true
   branch:
     description: Branch the refresh pull request is opened from.
@@ -58,7 +60,7 @@ runs:
         conf="$GITHUB_WORKSPACE/tools/refresh.conf"
         [ -f "$conf" ] || { echo "::error::no tools/refresh.conf: the recipe states how the binding regenerates"; exit 1; }
         BINDING="$GITHUB_WORKSPACE"
-        BUILD_LIBMEOS=true; FAMILIES=-DALL=ON; CATALOG_DEST=tools/meos-idl.json; GEN_CMD=""; GEN_PATHS=""
+        BUILD_LIBMEOS=true; FAMILIES=-DALL=ON; CATALOG_DEST=tools/meos-idl.json; GEN_CMD=""; GEN_PATHS=""; CHECKS=""
         . "$conf"
         [ -n "$GEN_CMD" ] || { echo "::error::tools/refresh.conf states no GEN_CMD, the regeneration alone"; exit 1; }
         [ -n "$GEN_PATHS" ] || { echo "::error::tools/refresh.conf states no GEN_PATHS, the paths its regeneration writes"; exit 1; }
@@ -68,6 +70,7 @@ runs:
           echo "families=$FAMILIES"
           echo "catalog-dest=$CATALOG_DEST"
           echo "gen-paths<<EOF"; printf '%s\n' $GEN_PATHS; echo "EOF"
+          echo "checks=$CHECKS"
         } >> "$GITHUB_OUTPUT"
 
     - name: Derive the MEOS catalog at master
@@ -130,3 +133,29 @@ runs:
         title: ${{ inputs.title }}
         body: ${{ inputs.body }}
         delete-branch: true
+
+    # A pull request pushed with GITHUB_TOKEN gets pull_request runs that wait for a maintainer's
+    # approval. A workflow_dispatch run on its branch needs none and reports its checks on the
+    # pull request's head commit, so the refresh runs the recipe's CHECKS itself. The caller grants
+    # `actions: write`, and each workflow of CHECKS takes workflow_dispatch.
+    - name: Run the checks of a refresh pull request pushed with GITHUB_TOKEN
+      if: >-
+        inputs.token == github.token &&
+        (steps.cpr.outputs.pull-request-operation == 'created' ||
+         steps.cpr.outputs.pull-request-operation == 'updated')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        CHECKS: ${{ steps.conf.outputs.checks }}
+        BRANCH: ${{ inputs.branch }}
+      run: |
+        set -euo pipefail
+        if [ -z "$CHECKS" ]; then
+          echo "::warning::the refresh pull request is pushed with GITHUB_TOKEN and tools/refresh.conf states no CHECKS: its pull_request runs wait for a maintainer's approval"
+          exit 0
+        fi
+        for wf in $CHECKS; do
+          gh workflow run "$wf" --ref "$BRANCH"
+          echo "dispatched $wf on $BRANCH"
+        done
