@@ -107,9 +107,10 @@ literals are in the catalog.
   catalog. A class having no SQL signature writes its text through `*_as_text` when it
   has an EWKT writer (`geo_as_text`), through `*_out` otherwise. An
   encoding whose functions carry no SQL signature keeps the function the C shapes give
-  it: the text and MF-JSON forms of `GSERIALIZED`, whose geometry and geography are
-  PostGIS's types, while its HexEWKB readers `geom_from_hexewkb` and
-  `geog_from_hexewkb` are keyed by `geometry` and `geography`.
+  it. `GSERIALIZED` keys its readers by `geometry` and `geography` in every encoding
+  (`geom_from_ewkt` and `geog_from_ewkt`, `geom_from_hexewkb` and `geog_from_hexewkb`),
+  so it states no single decoder, and writes both through one writer per encoding
+  (`geo_as_ewkt`).
 - **`in` / `out`** — the class's single decoder and encoder of the first string
   encoding, in the order `ewkt` > `text` > `mfjson` > `hexwkb` > `hexewkb`, having one
   of each, so a service reads a value in the format it writes it in: `Temporal` reads
@@ -188,7 +189,15 @@ For every function:
 A `serialized` value reads and writes through its class's `in` and `out` with
 their `in_aux` and `out_aux`, as section 2 states them once the SQL signatures
 are in (`parser/enrich.py` `restate_wire`): a `Temporal` reads through
-`temporal_from_hexwkb`, whose WKB carries the subtype.
+`temporal_from_hexwkb`, whose WKB carries the subtype. A parameter of a class
+that states no single decoder and keys its `readers` by SQL type reads through
+the reader of the one SQL type every signature passes it, in the encoding `in`
+would take, and its `encodings` are those that SQL type has a reader in: the
+`gs` of `acontains_geo_tgeo`, a `geometry` in each signature, reads through
+`geom_from_ewkt`, and the `g1` of `geog_dwithin` through `geog_from_ewkt`. A
+parameter its signatures pass as a `geometry` and as a `geography`
+(`adwithin_tgeo_geo`), or that no signature passes, has no reader, since the
+value read does not tell which of the two it is (`no-decoder:GSERIALIZED`).
 
 `wire` element `kind`:
 
@@ -229,7 +238,7 @@ Otherwise `exposable` is `false` and `reason` lists the blockers
 |------------------------------|-------------------------------------------------------------|
 | `lifecycle` / `index`        | library plumbing, not a domain operation                    |
 | `array-or-out-param:<name>`  | parameter is a pointer to a scalar/array or an out-parameter (`T **`, `int *`, `double *`, …) |
-| `no-decoder:<type>`          | opaque parameter type has no parser function                |
+| `no-decoder:<type>`          | opaque parameter type has no parser function, nor a reader of the one SQL type the signatures pass it |
 | `no-encoder:<type>`          | opaque return type has no serializer function               |
 | `unsupported-return:<type>`  | return cannot be represented on the wire                    |
 

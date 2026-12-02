@@ -545,13 +545,36 @@ def _counted_array_return(fn: dict, type_encodings: dict, params: list, count_i)
     return length, _base(ret), None
 
 
-def assess(fn: dict, type_encodings: dict, enums: set) -> tuple:
+def _reader_of_sql_type(te, sql_types):
+    """(reader, its trailing inputs, the encodings it reads) of a parameter of the class
+    ``te`` that keys its readers by SQL type, for a parameter every SQL signature passes
+    one SQL type: GSERIALIZED states no reader of its own, since a text reader cannot tell
+    a geometry from a geography, and reads a geometry through geom_from_ewkt and a
+    geography through geog_from_ewkt. The encoding is the one #wire_pair takes of that
+    SQL type's readers, as #_codec of parser/sqltypes.py takes a SQL type's reader. None
+    for a parameter of several SQL types or of none."""
+    if not te or not sql_types or len(sql_types) != 1:
+        return None
+    (sql,) = sql_types
+    dec = {e: r[sql] for e, r in (te.get("readers") or {}).items() if sql in r}
+    in_e, _ = wire_pair(dec, te.get("encoders") or {})
+    if not in_e:
+        return None
+    return (dec[in_e], te["readerAux"][in_e][sql],
+            [e for e in te["encodings"] if e in dec and e in _STRING_ENCODINGS])
+
+
+def assess(fn: dict, type_encodings: dict, enums: set,
+           param_sql: dict | None = None) -> tuple:
     """Return ``(network, wire)`` for one function.
 
     Exposable over a stateless endpoint iff every parameter can be decoded
     from the request and the return can be encoded into the response.
     Pointer-to-scalar parameters (arrays / out-params) and opaque types
     lacking an in/out function make it non-exposable; the reason is recorded.
+    A parameter of a class with no reader of its own reads through the reader
+    of the SQL type ``param_sql`` (C parameter: its SQL types) passes it
+    (#_reader_of_sql_type).
     """
     reasons: list[str] = []
     wire_params = []
@@ -603,6 +626,12 @@ def assess(fn: dict, type_encodings: dict, enums: set) -> tuple:
                 "name": p["name"], "kind": "serialized", "cType": c,
                 "decode": te["in"], "decode_aux": te.get("in_aux", []),
                 "encodings": _wire_encodings(te),
+            })
+        elif reader := _reader_of_sql_type(te, (param_sql or {}).get(p["name"])):
+            decode, decode_aux, encodings = reader
+            wire_params.append({
+                "name": p["name"], "kind": "serialized", "cType": c,
+                "decode": decode, "decode_aux": decode_aux, "encodings": encodings,
             })
         else:
             reasons.append(f"no-decoder:{base}")
@@ -780,9 +809,14 @@ def restate_wire(idl: dict) -> dict:
     stated = idl.get("typeEncodings", {})
     type_encodings = {cls: stated.get(te["through"], te) if "through" in te else te
                       for cls, te in stated.items()}
+    # The SQL signatures are in by now, so a parameter of a class that keys its readers by
+    # SQL type (GSERIALIZED) reads through the reader of the SQL type its signatures pass.
+    # parser/sqltypes.py reads this module, so it is read here.
+    from parser.sqltypes import param_sql_types
     functions = idl.get("functions", [])
     for fn in functions:
-        fn["network"], fn["wire"] = assess(fn, type_encodings, enum_names)
+        fn["network"], fn["wire"] = assess(fn, type_encodings, enum_names,
+                                           param_sql_types(fn))
     idl["enrichment"]["exposableFunctions"] = sum(
         1 for fn in functions if fn["network"]["exposable"])
     return idl

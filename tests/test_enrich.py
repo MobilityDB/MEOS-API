@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from parser.enrich import (_aux_specs, build_type_encodings, classify_category,
                            enrich_idl, restate_wire)
+from parser.sqltypes import param_sql_types
 
 
 def fn(name, ret, *params):
@@ -380,9 +381,56 @@ class RestatedWireTests(unittest.TestCase):
                          sum(f["network"]["exposable"] for f in self.idl["functions"]))
 
 
+class ReaderBySqlTypeTests(unittest.TestCase):
+    """A class that states no reader of its own and keys its readers by SQL type, as
+    GSERIALIZED keys geom_from_ewkt by geometry and geog_from_ewkt by geography, reads a
+    parameter through the reader of the one SQL type its signatures pass it, the type
+    as PostgreSQL deploys it (geography(Point) is geography); a parameter of both types,
+    or of no signature, has no reader."""
+
+    def setUp(self):
+        G = "const GSERIALIZED *"
+        def geo(name, *sigs):
+            f = fn(name, "double", (G, "gs"))
+            f["sqlSignatures"] = [{"args": [a], "ret": "float"} for a in sigs]
+            return f
+        self.idl = enrich_idl({"functions": [
+            fn("geom_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
+            fn("geog_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
+            fn("geo_as_ewkt", "char *", (G, "gs"), ("int", "precision")),
+            geo("geom_area", "geometry"),
+            geo("geog_area", "geography(Point)"),
+            geo("geo_npoints", "geometry", "geography"),
+            geo("geo_copy"),
+        ], "structs": []})
+        self.idl["typeEncodings"]["GSERIALIZED"] = {
+            "encodings": ["ewkt", "wkb"], "decoders": {}, "encoders": {"ewkt": "geo_as_ewkt"},
+            "in": None, "in_aux": [], "out": "geo_as_ewkt", "out_aux": [],
+            "readers": {"ewkt": {"geometry": "geom_from_ewkt",
+                                 "geography": "geog_from_ewkt"}},
+            "readerAux": {"ewkt": {"geometry": [], "geography": []}},
+        }
+        restate_wire(self.idl)
+        self.fns = by_name(self.idl)
+
+    def test_a_parameter_of_one_sql_type_reads_through_its_reader(self):
+        for name, reader in (("geom_area", "geom_from_ewkt"), ("geog_area", "geog_from_ewkt")):
+            p = self.fns[name]["wire"]["params"][0]
+            self.assertTrue(self.fns[name]["network"]["exposable"], name)
+            self.assertEqual((p["kind"], p["decode"], p["decode_aux"], p["encodings"]),
+                             ("serialized", reader, [], ["ewkt"]))
+
+    def test_a_parameter_of_both_sql_types_or_of_none_has_no_reader(self):
+        for name in ("geo_npoints", "geo_copy"):
+            self.assertEqual(self.fns[name]["network"]["reason"], "no-decoder:GSERIALIZED")
+            self.assertEqual(self.fns[name]["wire"]["params"][0]["kind"], "unsupported")
+
+
 class WireCatalogTests(unittest.TestCase):
     """Over the generated catalog, every value on the wire reads and writes through the
-    codec its class states, as #RestatedWireTests states."""
+    codec its class states, as #RestatedWireTests states; a parameter of a class stating
+    no reader of its own reads through one of the readers it keys by SQL type, as
+    #ReaderBySqlTypeTests states."""
 
     def test_every_wire_value_names_its_class_codec(self):
         idl_path = Path(__file__).resolve().parents[1] / "output" / "meos-idl.json"
@@ -393,15 +441,21 @@ class WireCatalogTests(unittest.TestCase):
         stale = []
         for f in idl["functions"]:
             w = f["wire"]
-            vals = [(p, "decode", "in") for p in w["params"] if p["kind"] == "serialized"]
-            vals += [(p["element"], "decode", "in") for p in w["params"]
+            sql = param_sql_types(f)
+            vals = [(p, "decode", "in", p["name"]) for p in w["params"]
+                    if p["kind"] == "serialized"]
+            vals += [(p["element"], "decode", "in", None) for p in w["params"]
                      if p["kind"] == "array"]
             if w["result"].get("kind") == "serialized":
-                vals.append((w["result"], "encode", "out"))
-            for v, key, side in vals:
+                vals.append((w["result"], "encode", "out", None))
+            for v, key, side, pname in vals:
                 cls = " ".join(v["cType"].replace("const", " ").replace("struct", " ")
                                .replace("*", " ").split())
                 cls = te[cls].get("through", cls)       # TInstant reads as Temporal
+                if side == "in" and te[cls]["in"] is None and pname:
+                    (t,) = sql[pname]
+                    if v[key] in {rs[t] for rs in te[cls]["readers"].values() if t in rs}:
+                        continue
                 if v[key] != te[cls][side]:
                     stale.append((f["name"], v[key], te[cls][side]))
         self.assertEqual(stale, [])
