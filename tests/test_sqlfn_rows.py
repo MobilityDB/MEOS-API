@@ -293,7 +293,7 @@ class RowSourceTests(unittest.TestCase):
         self.assertEqual([c.get("element") for c in cols[:2]], [0, 1])
 
     def test_a_struct_element_feeds_one_column_per_field(self):
-        func = {"name": "temporal_dyntimewarp_path", "sqlfn": "dynTimeWarpPath",
+        func = {"name": "temporal_dyn_time_warp_path", "sqlfn": "dynTimeWarpPath",
                 "params": [{"name": "temp1", "cType": "const Temporal *"}, _count()],
                 "returnType": {"c": "Match *"},
                 "shape": {"arrayReturn": {"element": {"c": "Match"}},
