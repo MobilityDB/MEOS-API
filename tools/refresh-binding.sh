@@ -52,7 +52,8 @@
 #   --binding <path>    The binding repo to refresh (has tools/refresh.conf). Default: $PWD.
 #                       (--consumer is accepted as an alias.)
 #   --work-dir <path>   Scratch for sibling clones and the libmeos prefix. Default: <binding>/.meos-chain.
-#   --mdb <path>        Existing MobilityDB checkout (any branch), used as-is. Env: MDB.
+#   --mdb <path>        Existing MobilityDB checkout (any branch), used as-is. Env: MDB. Given with
+#                       --mdb-ref, the checkout must be at that ref: the refresh refuses it otherwise.
 #   --jmeos <path>      Existing JMEOS checkout (JVM bindings), used as-is. Env: JMEOS.
 #   --meos-api <path>   MEOS-API repo (holds provision-meos.sh). Default: this script's repo.
 #   --mdb-ref <ref>     Override the MobilityDB ref (else refresh.conf MDB_REF, else master).
@@ -141,8 +142,18 @@ resolve_repo() {  # name url ref existing_path -> echoes absolute path
 }
 
 step "Resolving MobilityDB @ ${MDB:-$MDB_REF} (MEOS-API $MEOSAPI)"
+MDB_GIVEN="$MDB"
 MDB="$(resolve_repo MobilityDB https://github.com/MobilityDB/MobilityDB "$MDB_REF" "$MDB")"
 MDB_COMMIT="$(git -C "$MDB" rev-parse HEAD 2>/dev/null || echo unknown)"
+# An existing checkout is used as-is, so an --mdb-ref given with it names the commit that
+# checkout must hold: the refresh never moves a checkout it did not make, and a catalog derived
+# from another commit would move a pinned binding's pin to that commit.
+if [ -n "$MDB_GIVEN" ] && [ -n "$MDB_REF_CLI" ]; then
+  MDB_WANT="$(git -C "$MDB" rev-parse --verify --quiet "$MDB_REF_CLI^{commit}")" \
+    || { echo "refresh-binding.sh: --mdb-ref $MDB_REF_CLI names no commit of the --mdb checkout $MDB" >&2; exit 2; }
+  [ "$MDB_WANT" = "$MDB_COMMIT" ] \
+    || { echo "refresh-binding.sh: --mdb-ref $MDB_REF_CLI is $MDB_WANT, but the --mdb checkout $MDB is at $MDB_COMMIT: check $MDB_REF_CLI out there, or drop --mdb-ref to refresh against the checkout as it is" >&2; exit 2; }
+fi
 echo "MobilityDB $MDB ($MDB_COMMIT)" >&2
 
 PREFIX="$WORK_DIR/prefix"
