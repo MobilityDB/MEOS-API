@@ -735,6 +735,50 @@ def _sql_named_lifted_operations(classes: dict, by_name: dict) -> int:
     return n
 
 
+def _sql_named_class_operations(classes: dict, by_name: dict) -> int:
+    """Name each operator whose SQL function is a class name and an operation after that
+    operation, and answer how many it renamed.
+
+    Chapter 18 names an operation of one type by the type's name and the operation in
+    words (``setUnion``, ``spanContains``, ``tboxLeft``), and the member of that class
+    drops the type's name, which its receiver supplies: ``union``, ``contains``,
+    ``left``, the name #_operator_entry gives most of them from their C verb. Where the C
+    verb has other letters (``textcat_text_textset`` is ``setConcat``,
+    ``contains_tjsonb_jsonb`` is ``tjsonbContains``), the operator takes the operation of
+    its SQL name, as #_sql_named_lifted_operations names a lifted one: an operator whose
+    SQL function (``sqlfn``) is a class name in lower case followed by a capital takes the
+    rest, its first letter in lower case; a reflected one takes it after its ``r``. Two
+    names stay: one #_sql_named_operators gave as the whole SQL name, since a method of
+    the class answers another kind of value under the operation alone
+    (``tjsonbContains`` beside ``Jsonb.contains``), and one another operator of the class
+    with the same other operand already holds (``inter_tbox_tbox`` beside
+    ``intersection_tbox_tbox``), so no two members become one."""
+    prefixes = {c.lower() for c in classes}
+    n = 0
+    for spec in classes.values():
+        ops = spec.get("operators", [])
+        for entry in ops:
+            sql = (by_name.get(entry.get("function")) or {}).get("sqlfn") or ""
+            m = re.fullmatch(r"([a-z0-9]+)([A-Z][A-Za-z0-9]*)", sql)
+            if not m or m.group(1) not in prefixes:
+                continue
+            name = entry.get("ooName") or ""
+            reflected = (entry.get("receiver") == "right" and len(name) > 1
+                         and name[0] == "r" and name[1].isupper())
+            if name in (sql, "r" + sql[0].upper() + sql[1:]):
+                continue
+            op = m.group(2)
+            new = "r" + op if reflected else op[0].lower() + op[1:]
+            if new == name or any(o is not entry and o.get("ooName") == new
+                                  and o.get("other") == entry.get("other")
+                                  and o.get("receiver") == entry.get("receiver")
+                                  for o in ops):
+                continue
+            entry["ooName"] = new
+            n += 1
+    return n
+
+
 def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     """Spell each member's name with the word boundaries of its SQL function,
     and answer how many it respelled.
@@ -1400,6 +1444,7 @@ def attach_object_model(idl: dict, path: Path,
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
     _sql_named_lifted_operations(classes, by_name)
+    _sql_named_class_operations(classes, by_name)
     _sql_spelled_oonames(classes, by_name)
     _reflected_by_commutator(classes, by_name)
 

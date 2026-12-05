@@ -297,6 +297,29 @@ class AttachTests(unittest.TestCase):
             # a SQL name with no lifted prefix keeps the operator's own name
             "left_tfloat_float": "left"})
 
+    def test_a_class_operation_takes_its_operation_name(self):
+        # Same harness as #test_a_lifted_operation_takes_its_sql_name: an operator whose
+        # SQL function is a class name and an operation (tfloatContains) takes the
+        # operation, where its C verb (textcat, inter) has other letters; the name stays
+        # where another operator with the same other operand already holds it
+        # (#_sql_named_class_operations).
+        def fn(name, sqlfn, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            return f
+        _om, ops = self._operators(
+            fn("cat_tfloat_float", "tfloatConcat", "const Temporal *", "double"),
+            fn("contains_tfloat_float", "tfloatContains", "const Temporal *", "double"),
+            fn("inter_tfloat_float", "tfloatContains", "const Temporal *", "double"),
+            fn("cat_float_tfloat", "notaclassConcat", "double", "const Temporal *"))
+        got = {f: o["ooName"] for f, (_c, o) in ops.items()}
+        self.assertEqual(got["cat_tfloat_float"], "concat")
+        self.assertEqual(got["contains_tfloat_float"], "contains")
+        # contains is held by contains_tfloat_float with the same other operand
+        self.assertEqual(got["inter_tfloat_float"], "inter")
+        # a prefix that names no class is not a class operation
+        self.assertNotEqual(got["cat_float_tfloat"], "concat")
+
     def test_a_unary_operator_takes_its_one_operand(self):
         # Same harness as #test_an_operator_is_a_member_of_its_first_operand.
         _om, ops = self._operators(self._fn("tnot_tfloat", "const Temporal *"))
