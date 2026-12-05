@@ -18,6 +18,14 @@
       "types": "*",
       "note": "Generic over Temporal *: merges an array of temporal values of one type. Its trgeometry branch is no scope."
     },
+    "teq_temporal_temporal": {
+      "types": "*",
+      "note": "Generic over Temporal *: the temporal equality of any two temporal values of one type. Its spatial SRID and dimensionality check is no scope; the typed twins of the cell types (teq_th3index_th3index) share its wrapper."
+    },
+    "tne_temporal_temporal": {
+      "types": "*",
+      "note": "Generic over Temporal *: the complement of teq_temporal_temporal. Its spatial SRID and dimensionality check is no scope."
+    },
     "temporal_at_values": {
       "types": "*",
       "note": "Generic over Temporal *: restricts any temporal type to a value set."
