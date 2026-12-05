@@ -42,6 +42,7 @@ from parser.doxygroup import attach_groups
 from parser.extractors import find_unlisted_foreign_structs
 from parser.families import all_families, use_headers_dir
 from parser.object_model import attach_object_model, find_mobilitydb_src
+from parser.readable import attach_readable_names
 from parser.temporaltypes import attach_temporal_types
 from parser.typerelations import attach_type_relations
 
@@ -421,6 +422,9 @@ def main():
     print(f"[7/7] Deriving object model from {OBJMODEL_PATH} "
           f"(error scan: {MOBILITYDB_SRC})...", file=sys.stderr)
     idl = attach_object_model(idl, OBJMODEL_PATH, MOBILITYDB_SRC)
+    idl, n_readable = attach_readable_names(idl)
+    print(f"      ever, always and temporal members with a readable name: {n_readable}",
+          file=sys.stderr)
 
     # Attach the base-to-collection type-relation registry (a base T to its set, span, span set
     # and temporal types), derived from the meos_catalog.c positional arrays. A binding projects

@@ -273,6 +273,15 @@ being the value its `startValue` returns, so `trgeometry`, a reference geometry
 and a temporal pose, takes `geoRound`. A signature selecting no name or several
 stops the catalog. See [`parser/altsqlfn.py`](parser/altsqlfn.py).
 
+Every member of the object model named for an ever, always or temporal comparison
+or spatial relationship carries the name spelling its reading out, which a
+programming-language binding offers beside the member's own name:
+`readableName: everLessThan` on `eLessThan`, `alwaysIntersects` on `aIntersects`,
+`temporalDwithin` on `tDwithin`. `e` reads ever, `a` always and `t` temporal, as
+chapter 18 of the manual states; a `t` name reads temporal only when the object
+model also holds its ever or always twin, so `tAdd` and `tDistance`, whose `t` is
+the family of the value, carry none. See [`parser/readable.py`](parser/readable.py).
+
 ## Type support functions
 
 Every SQL signature a type's `CREATE TYPE` binds as its input, output, receive or
