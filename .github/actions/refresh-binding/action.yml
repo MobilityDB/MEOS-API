@@ -20,9 +20,9 @@ inputs:
   token:
     description: >-
       Token the pull request is opened with. The pull_request runs of a pull request pushed with
-      GITHUB_TOKEN wait for a maintainer's approval, so with GITHUB_TOKEN the action dispatches the
-      workflows the recipe's CHECKS names on the refresh branch, which run with no approval and
-      check the pull request's head; a personal access token needs neither.
+      GITHUB_TOKEN wait for a maintainer's approval, so with GITHUB_TOKEN the action approves
+      them itself, and dispatches the workflows the recipe's CHECKS names on the refresh branch
+      where an approval is refused; a personal access token needs neither.
     required: true
   branch:
     description: Branch the refresh pull request is opened from.
@@ -173,9 +173,11 @@ runs:
         delete-branch: true
 
     # A pull request pushed with GITHUB_TOKEN gets pull_request runs that wait for a maintainer's
-    # approval. A workflow_dispatch run on its branch needs none and reports its checks on the
-    # pull request's head commit, so the refresh runs the recipe's CHECKS itself. The caller grants
-    # `actions: write`, and each workflow of CHECKS takes workflow_dispatch.
+    # approval. The refresh approves the runs of its own head commit, which the pull request then
+    # shows as its checks; the caller grants `actions: write`, the permission the approval takes.
+    # The runs appear some seconds after the push, so the step waits for as many as the recipe
+    # names CHECKS. Where an approval is refused, a workflow_dispatch run of each workflow of
+    # CHECKS on the branch needs none and reports its checks on the same head commit.
     - name: Run the checks of a refresh pull request pushed with GITHUB_TOKEN
       if: >-
         inputs.token == github.token &&
@@ -187,12 +189,36 @@ runs:
         GH_REPO: ${{ github.repository }}
         CHECKS: ${{ steps.conf.outputs.checks }}
         BRANCH: ${{ inputs.branch }}
+        SHA: ${{ steps.cpr.outputs.pull-request-head-sha }}
       run: |
         set -euo pipefail
         if [ -z "$CHECKS" ]; then
           echo "::warning::the refresh pull request is pushed with GITHUB_TOKEN and tools/refresh.conf states no CHECKS: its pull_request runs wait for a maintainer's approval"
           exit 0
         fi
+        want=$(wc -w <<< "$CHECKS")
+        approved=0
+        refused=0
+        for _ in $(seq 1 30); do
+          held=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$SHA&event=pull_request&status=action_required" \
+                   --jq '.workflow_runs[].id')
+          for id in $held; do
+            if gh api --method POST "repos/$GH_REPO/actions/runs/$id/approve" > /dev/null; then
+              approved=$((approved + 1))
+              echo "approved run $id of $SHA"
+            else
+              refused=1
+            fi
+          done
+          if [ "$refused" -eq 1 ] || [ "$approved" -ge "$want" ]; then
+            break
+          fi
+          sleep 10
+        done
+        if [ "$refused" -eq 0 ] && [ "$approved" -ge "$want" ]; then
+          exit 0
+        fi
+        echo "::warning::approved $approved of the $want pull_request runs of $SHA; dispatching CHECKS on $BRANCH"
         for wf in $CHECKS; do
           gh workflow run "$wf" --ref "$BRANCH"
           echo "dispatched $wf on $BRANCH"
