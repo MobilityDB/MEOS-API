@@ -271,9 +271,31 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(got["left_float_tfloat"][2], True)
         self.assertEqual(ops["left_float_tfloat"][1]["ooExcludeReason"],
                          "converse: right answers it")
-        self.assertEqual(got["sub_tfloat_float"], ("sub", "left", False))
-        self.assertEqual(got["sub_float_tfloat"], ("sub", "none", False))
+        self.assertEqual(got["sub_tfloat_float"], ("tSub", "left", False))
+        self.assertEqual(got["sub_float_tfloat"], ("tSub", "none", False))
         self.assertEqual(ops["sub_float_tfloat"][0], "TFloat")
+
+    def test_a_lifted_operation_takes_its_sql_name(self):
+        # Same harness as #test_an_operator_is_a_member_of_its_first_operand: an operator
+        # whose SQL function is a temporal (t), ever (e) or always (a) operation takes the
+        # name chapter 18 gives it, where its C verb (teq, everLt, alwaysEq) has other letters;
+        # a reflected one takes it after its r (#_sql_named_lifted_operations).
+        def fn(name, sqlfn, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            return f
+        _om, ops = self._operators(
+            fn("teq_tfloat_float", "tEqual", "const Temporal *", "double"),
+            fn("ever_lt_tfloat_float", "eLessThan", "const Temporal *", "double"),
+            fn("always_eq_tfloat_float", "aEqual", "const Temporal *", "double"),
+            fn("add_tfloat_float", "tAdd", "const Temporal *", "double"),
+            fn("left_tfloat_float", "temporalLeft", "const Temporal *", "double"))
+        got = {f: o["ooName"] for f, (_c, o) in ops.items()}
+        self.assertEqual(got, {
+            "teq_tfloat_float": "tEqual", "ever_lt_tfloat_float": "eLessThan",
+            "always_eq_tfloat_float": "aEqual", "add_tfloat_float": "tAdd",
+            # a SQL name with no lifted prefix keeps the operator's own name
+            "left_tfloat_float": "left"})
 
     def test_a_unary_operator_takes_its_one_operand(self):
         # Same harness as #test_an_operator_is_a_member_of_its_first_operand.
