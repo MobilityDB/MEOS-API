@@ -706,6 +706,35 @@ def _reflected_by_commutator(classes: dict, by_name: dict) -> dict[str, int]:
     return counts
 
 
+def _sql_named_lifted_operations(classes: dict, by_name: dict) -> int:
+    """Name each operator whose SQL function is a temporal, ever or always operation after
+    that function, and answer how many it renamed.
+
+    Chapter 18 names such an operation by a prefix and the operation in words: ``t`` the
+    temporal answer at each instant (``tEqual``, ``tLessThan``, ``tSub``), ``e`` whether it
+    ever holds (``eEqual``, ``eLessThan``), ``a`` whether it always holds (``aEqual``). The
+    operator is named after the leading verb of its C name (#_operator_entry), ``teq``,
+    ``everLt``, ``alwaysEq``, ``sub``, whose letters are not those of the SQL name, so
+    #_sql_spelled_oonames cannot respell it. An operator whose SQL function (``sqlfn``) is
+    one letter of ``t``, ``e`` or ``a`` followed by a capital takes that name; a reflected
+    operator (``receiver: right``) takes it after its ``r`` (``rTEqual``), as
+    #_reflected_by_commutator reads it."""
+    n = 0
+    for spec in classes.values():
+        for entry in spec.get("operators", []):
+            sql = (by_name.get(entry.get("function")) or {}).get("sqlfn") or ""
+            if not re.fullmatch(r"[tea][A-Z][A-Za-z0-9]*", sql):
+                continue
+            name = entry.get("ooName") or ""
+            reflected = (entry.get("receiver") == "right" and len(name) > 1
+                         and name[0] == "r" and name[1].isupper())
+            new = "r" + sql[0].upper() + sql[1:] if reflected else sql
+            if new != name:
+                entry["ooName"] = new
+                n += 1
+    return n
+
+
 def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     """Spell each member's name with the word boundaries of its SQL function,
     and answer how many it respelled.
@@ -1370,6 +1399,7 @@ def attach_object_model(idl: dict, path: Path,
             "via": "operator", "backing": name}
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
+    _sql_named_lifted_operations(classes, by_name)
     _sql_spelled_oonames(classes, by_name)
     _reflected_by_commutator(classes, by_name)
 
