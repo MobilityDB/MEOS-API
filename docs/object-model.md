@@ -290,6 +290,19 @@ its receiver class, each calling the same C function
 apart by both arguments. An entry whose signatures name one pair carries none:
 `refinedFrom` and `otherClass` already state it.
 
+A pair also carries an `ooName` where its signature calls the operation by
+another name than the entry's. `left_span_span` is `spanLeft` over the number
+spans and `spanBefore` over `datespan` and `tstzspan`, so its entry is
+`Span.left` and its time pairs read
+`{"receiverClass": "TsTzSpan", "otherClass": "TsTzSpan", "ooName": "before"}`:
+the operation the signature's SQL name states after its class name, read as
+the entry's own name is read from its `sqlfn`. A binding names the pair's
+member by the pair's `ooName` where it has one, else by the entry's
+(`TsTzSpan.before(TsTzSpan)` beside `IntSpan.left(IntSpan)`). Only a forward
+entry named by that rule names its pairs, and a pair its signatures call by
+two operations (`eIntersects` and `aIntersects`, told apart by a bound
+argument) has no name of its own. An entry whose one pair is named states it.
+
 Base-type
 arithmetic and comparisons (`add_int32_int32`, `eq_date_timestamp`) have no
 class to belong to and stay unclassified.
