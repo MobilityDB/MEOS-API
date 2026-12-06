@@ -505,6 +505,23 @@ class AttachTests(unittest.TestCase):
         # The last token of h3_cell_to_children is no class.
         self.assertIsNone(om["functionToClass"]["h3_cell_to_children"]["class"])
 
+    def test_the_longer_form_of_a_constructor_is_named_with_its_parameter(self):
+        # Same harness as #test_a_constructor_from_a_base_value_is_named_from_it:
+        # `<base>_to_<type>_<param>` is the longer form, the name of the
+        # parameter it adds after the type; a suffix naming no parameter is none.
+        def made(name, ret, *params):
+            fn = {"name": name, "api": "public", "returnType": {"c": ret},
+                  "params": [{"name": n, "cType": c} for n, c in params]}
+            return fn
+        om, got = self._made(
+            made("float_to_tbox", "TBox *", ("d", "double")),
+            made("float_to_tbox_width", "TBox *", ("d", "double"), ("width", "double")),
+            made("float_to_tbox_other", "TBox *", ("d", "double"), ("width", "double")))
+        self.assertEqual({f: (c, m["ooName"]) for f, (c, m) in got.items()}, {
+            "float_to_tbox": ("TBox", "fromFloat"),
+            "float_to_tbox_width": ("TBox", "fromFloatWidth")})
+        self.assertIsNone(om["functionToClass"]["float_to_tbox_other"]["class"])
+
     def test_a_member_of_a_leafs_box_is_named_with_its_value_type(self):
         # The algebra's bbox relation (TNumber -> TBox) makes tintbox_ and
         # tfloatbox_ prefixes of TBox (#_candidates), the member named with the
