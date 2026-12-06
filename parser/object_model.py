@@ -553,19 +553,29 @@ def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     as #_ooname camelCases every member. The type token must be a class prefix
     exactly, read with the candidates #_classify reads, and the function must
     answer a value of that class, so ``h3_cell_to_children``, whose last token is
-    no class, stays out."""
+    no class, stays out. The longer form of such a constructor carries the name
+    of its extra parameter after the type, as MEOS names every longer form
+    (``geo_rotate_origin`` beside ``geo_rotate``): ``geompoint_to_npoint_tolerance``,
+    whose ``tolerance`` is a parameter, is NPoint.fromGeompointTolerance beside
+    ``geompoint_to_npoint``'s NPoint.fromGeompoint."""
     name = fn["name"]
     if "_to_" not in name:
         return None
     head, tail = name.rsplit("_to_", 1)
+    suffix = ""
     pref, tgt = _classify(tail, candidates)
+    if tgt is not None and pref != tail and tail.startswith(pref + "_"):
+        rest = tail[len(pref) + 1:]
+        if rest in {p.get("name") for p in fn.get("params") or []}:
+            suffix = "_" + rest
+            tail = pref
     if tgt is None or pref != tail or not head:
         return None
     cls = tgt["class"]
     if not ctypes.get(cls) or _slot_pointee(fn.get("returnType", {})) != ctypes[cls]:
         return None
     entry = {"function": name, "role": "constructor", "scope": "fromBase",
-             "backing": name, "ooName": _camel("from_" + head)}
+             "backing": name, "ooName": _camel("from_" + head + suffix)}
     if fn.get("api") != "public":
         entry["ooExclude"] = True
     return cls, entry
