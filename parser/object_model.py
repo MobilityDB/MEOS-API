@@ -769,15 +769,14 @@ def _sql_named_class_operations(classes: dict, by_name: dict) -> int:
         ops = spec.get("operators", [])
         for entry in ops:
             sql = (by_name.get(entry.get("function")) or {}).get("sqlfn") or ""
-            m = re.fullmatch(r"([a-z0-9]+)([A-Z][A-Za-z0-9]*)", sql)
-            if not m or m.group(1) not in prefixes:
+            op = _class_operation(sql, prefixes)
+            if op is None:
                 continue
             name = entry.get("ooName") or ""
             reflected = (entry.get("receiver") == "right" and len(name) > 1
                          and name[0] == "r" and name[1].isupper())
             if name in (sql, "r" + sql[0].upper() + sql[1:]):
                 continue
-            op = m.group(2)
             new = "r" + op if reflected else op[0].lower() + op[1:]
             if new == name or any(o is not entry and o.get("ooName") == new
                                   and o.get("other") == entry.get("other")
@@ -786,6 +785,70 @@ def _sql_named_class_operations(classes: dict, by_name: dict) -> int:
                 continue
             entry["ooName"] = new
             n += 1
+    return n
+
+
+def _class_operation(sql: str, prefixes: set) -> str | None:
+    """The operation a SQL function name states after a class name, as
+    #_sql_named_class_operations reads it: ``spanLeft`` is ``Left`` and
+    ``spansetBefore`` is ``Before``, where ``prefixes`` holds the class names in
+    lower case; None for a SQL name that does not start with one followed by a
+    capital."""
+    m = re.fullmatch(r"([a-z0-9]+)([A-Z][A-Za-z0-9]*)", sql)
+    return m.group(2) if m and m.group(1) in prefixes else None
+
+
+def _sql_named_instantiations(classes: dict, by_name: dict, sql_classes: dict) -> int:
+    """Name each operand pair of a forward operator whose SQL signatures call it by
+    another class operation than the operator's, and answer how many pairs it named.
+
+    One C function can serve two SQL names: ``left_span_span`` is ``spanLeft``
+    over the number spans and ``spanBefore`` over ``datespan`` and ``tstzspan``,
+    as the position of a time value is before or after another, not left or right
+    of it. The operator takes the name of its ``sqlfn`` (``left``), which is not
+    the member a TsTzSpan has. The pair a signature instantiates
+    (#_sql_instantiations) takes the operation of that signature's SQL name
+    (``sqlName``, else the function's ``sqlfn``), read as
+    #_sql_named_class_operations reads it, where it differs from the operator's:
+    ``{receiverClass: TsTzSpan, otherClass: TsTzSpan, ooName: before}``. A pair
+    whose name is the operator's states none. Only an operator named by that same
+    rule names its pairs, and only a forward one (``receiver: left``): a reflected
+    operator is named by its commutator (#_reflected_by_commutator). A pair its
+    signatures call by several operations (``eIntersects`` and ``aIntersects``
+    over one pair, told apart by a bound argument) is not named either. An
+    operator whose signatures name one pair, which #_sql_instantiations leaves
+    unstated, states it here when the pair is named."""
+    prefixes = {c.lower() for c in classes}
+
+    def member(sql):
+        op = _class_operation(sql or "", prefixes)
+        return op[0].lower() + op[1:] if op else None
+    n = 0
+    for spec in classes.values():
+        for entry in spec.get("operators", []):
+            fn = by_name.get(entry.get("function")) or {}
+            if entry.get("receiver") != "left" or \
+                    entry.get("ooName") != member(fn.get("sqlfn")):
+                continue
+            receivers = _sql_classes_by_signature(fn, 0, sql_classes)
+            others = _sql_classes_by_signature(fn, 1, sql_classes)
+            if receivers is None or others is None:
+                continue
+            names: dict[tuple, set] = {}
+            for sig, pair in zip(fn.get("sqlSignatures") or [], zip(receivers, others)):
+                names.setdefault(pair, set()).add(member(sig.get("sqlName") or fn["sqlfn"]))
+            named = {p: next(iter(s)) for p, s in names.items()
+                     if len(s) == 1 and None not in s and s != {entry["ooName"]}}
+            if not named:
+                continue
+            pairs = []
+            for r, o in sorted(names):
+                pair = {"receiverClass": r, "otherClass": o}
+                if (r, o) in named:
+                    pair["ooName"] = named[(r, o)]
+                pairs.append(pair)
+            entry["instantiations"] = pairs
+            n += len(named)
     return n
 
 
@@ -1457,6 +1520,7 @@ def attach_object_model(idl: dict, path: Path,
     _sql_named_class_operations(classes, by_name)
     _sql_spelled_oonames(classes, by_name)
     _reflected_by_commutator(classes, by_name)
+    _sql_named_instantiations(classes, by_name, sql_classes)
 
     # What a member called on a value answers, where its C return type names
     # the template and every SQL signature answers the receiver's own type.

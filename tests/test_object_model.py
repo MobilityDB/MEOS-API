@@ -723,6 +723,41 @@ class AttachTests(unittest.TestCase):
             {"receiverClass": "TInt", "otherClass": "IntSpan"}])
         self.assertNotIn("instantiations", ops["contains_set_int"][1])
 
+    def test_a_pair_its_signature_names_another_operation_states_that_name(self):
+        # Same harness as #test_the_operand_pairs_of_several_instantiations_are_stated;
+        # left_span_span is spanLeft over the number spans and spanBefore over the time
+        # spans, so the TsTzSpan pair is named before, read as the operator's own name
+        # is read from its sqlfn (#_sql_named_instantiations).
+        def fn(name, sqlfn, ctypes, *signatures):
+            f = self._sql(name, ctypes, *[s for _n, s in signatures])
+            f["sqlfn"] = sqlfn
+            for sig, (sqlname, _s) in zip(f["sqlSignatures"], signatures):
+                if sqlname != sqlfn:
+                    sig["sqlName"] = sqlname
+            return f
+        _om, ops = self._operators(
+            fn("left_span_span", "spanLeft", ("const Span *", "const Span *"),
+               ("spanLeft", ("intspan", "intspan")),
+               ("spanLeft", ("floatspan", "floatspan")),
+               ("spanBefore", ("tstzspan", "tstzspan"))),
+            # One pair, named by its signature, is stated for its name.
+            fn("left_span_tstzspan", "spanLeft", ("const Span *", "const Span *"),
+               ("spanBefore", ("tstzspan", "tstzspan")),
+               ("spanBefore", ("tstzspan", "tstzspan"))),
+            # Two operations over one pair are no name of the pair.
+            fn("ea_contains_span_span", "eContains", ("const Span *", "const Span *"),
+               ("eContains", ("intspan", "intspan")),
+               ("aContains", ("intspan", "intspan"))))
+        cls, op = ops["left_span_span"]
+        self.assertEqual((cls, op["ooName"]), ("Span", "left"))
+        self.assertEqual(op["instantiations"], [
+            {"receiverClass": "FloatSpan", "otherClass": "FloatSpan"},
+            {"receiverClass": "IntSpan", "otherClass": "IntSpan"},
+            {"receiverClass": "TsTzSpan", "otherClass": "TsTzSpan", "ooName": "before"}])
+        self.assertEqual(ops["left_span_tstzspan"][1]["instantiations"], [
+            {"receiverClass": "TsTzSpan", "otherClass": "TsTzSpan", "ooName": "before"}])
+        self.assertNotIn("instantiations", ops["ea_contains_span_span"][1])
+
     def test_internal_api_methods_are_excluded(self):
         # A function the catalog marks internal is classified to its class (so
         # the reverse index stays complete) but flagged ooExclude, so a binding
