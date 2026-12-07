@@ -194,6 +194,35 @@ name, so a binding can narrow the answer in each receiver class
 carries none, since that flag already states it. 650 entries carry it on the
 catalog of MobilityDB 3ef02e46aa.
 
+### Language sugar
+
+A method carries `ooSugar`, a list, where a binding offers it through its
+language's own syntax beside the named member:
+
+| Value | Method | Offered as |
+|---|---|---|
+| `operator` | a predicate not excluded (`ooExclude`) | an operator overload |
+| `cast` | a function whose name holds `_to_` | a conversion |
+| `io` | a function whose name ends `_in` or `_out` | the parser and the string form |
+| `size` | the count of a collection's members | the language's size protocol, where the language has one (Python's `len()` through `__len__`); the member keeps its own name |
+
+A set is made of its base values and a span set of its spans, as
+`typeRelations.byBase` relates each base type to its `set`, `span` and
+`spanset`. A count is an accessor whose every SQL signature takes one set or
+span set and answers an `integer`, and it is the size where, for every type it
+is called on, the n-th accessor MEOS pairs it with (`num<X>s` with `<x>N`)
+answers a member of that type: `set_num_values` with `valueN`
+(`intset_value_n` answers an `integer`, `geoset_value_n` a `geometry` or a
+`geography`) and `spanset_num_spans` with `spanN` (`spanset_span_n` answers the
+span of each span set). The n-th accessor is a method of the count's class or of
+a class below it, so the template's count is read through each instantiation's
+accessor, and a class with no count of its own inherits its ancestor's.
+`tstzspanset_num_timestamps` pairs with `timestampN`, which answers a
+`timestamptz`, a bound of a span rather than a member, so it is no size; a span
+is continuous, a box is no collection and a temporal value is a function of
+time, so none of them has one. On the catalog of MobilityDB 6a6add23ff two
+methods carry it, `Set.numValues` and `SpanSet.numSpans`.
+
 ### Members of a leaf's box
 
 The algebra's `bbox` relations give the box of a family's values
