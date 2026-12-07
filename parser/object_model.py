@@ -29,7 +29,8 @@ from pathlib import Path
 
 from parser.typerelations import (MEOSTYPE_PARAM, locate_catalog, temptype_basetypes,
                                  type_camel_names,
-                                  type_names)
+                                  type_names, type_relations)
+from parser.typescope import sql_spellings
 
 
 def find_mobilitydb_src(headers_dir: Path | None = None) -> Path | None:
@@ -448,6 +449,90 @@ def _sql_return_instantiations(fn: dict, at: int, sql_classes: dict) -> list | N
             return None
         pairs.add((cls, ret))
     return [{"receiverClass": r, "returnClass": t} for r, t in sorted(pairs)]
+
+
+def _collection_members(by_base: dict) -> dict:
+    """``{SQL collection type: SQL spellings of its member type}`` from the
+    ``byBase`` registry of #type_relations: a set is made of its base values
+    (``intset`` of ``int4``, spelled ``integer`` in SQL as #sql_spellings states)
+    and a span set of its spans (``tstzspanset`` of ``tstzspan``). A span is
+    continuous and a temporal value a function of time, so neither is a
+    collection of members and neither appears."""
+    out = {}
+    for base, rel in by_base.items():
+        if rel.get("set"):
+            out[rel["set"]] = sql_spellings({base})
+        if rel.get("spanset") and rel.get("span"):
+            out[rel["spanset"]] = {rel["span"]}
+    return out
+
+
+def _sql_named_signatures(fn: dict):
+    """Each SQL signature of a function with the name it is called by, the
+    signature's own ``sqlName`` where #attach_sqlfn_map states one and the
+    function's ``sqlfn`` otherwise, as #_sql_operator reads a signature."""
+    for sig in fn.get("sqlSignatures") or []:
+        if not sig.get("retSet"):
+            yield (sig.get("sqlName") or fn.get("sqlfn"),
+                   [re.sub(r"\s*\(.*\)$", "", a.strip()) for a in sig.get("args") or []],
+                   re.sub(r"\s*\(.*\)$", "", (sig.get("ret") or "").strip()))
+
+
+def _mark_collection_sizes(classes: dict, by_name: dict, function_to_class: dict,
+                           parents: dict, by_base: dict) -> int:
+    """Mark ``ooSugar: "size"`` on the member counting the members of a set or a
+    span set, so a binding gives the class its language's size member
+    (``__len__``, ``Count``, ``size()``, ``Len()``, ``length``).
+
+    A count is an accessor whose every SQL signature takes one collection
+    #_collection_members names and answers an ``integer``; it counts the members
+    when, for every collection it is called on, the n-th accessor its name pairs
+    with answers that collection's member. MEOS names the pair ``num<X>s`` and
+    ``<x>N`` (``numValues`` and ``valueN``, ``numSpans`` and ``spanN``), and the
+    n-th accessor is a method of the count's class or of a class below it, since
+    a template's count (``set_num_values`` on Set) is read through the accessor of
+    each instantiation (``intset_value_n`` on IntSet). ``numTimestamps`` on a
+    ``tstzspanset`` pairs with ``timestampN``, which answers a ``timestamptz``, a
+    bound of a span rather than a member, so it is no size. A class carrying no
+    such count inherits the one of its ancestor."""
+    members = _collection_members(by_base)
+    if not members:
+        return 0
+    nth: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for name, fn in by_name.items():
+        cls = function_to_class.get(name, {}).get("class")
+        if cls is None:
+            continue
+        for sql, args, ret in _sql_named_signatures(fn):
+            if sql and len(args) == 2 and args[0] in members and args[1] == "integer":
+                nth.setdefault((sql, args[0]), []).append((cls, ret))
+    marked = 0
+    for cls, spec in classes.items():
+        for method in spec["methods"]:
+            if method["role"] != "accessor" or method.get("ooExclude"):
+                continue
+            sigs = list(_sql_named_signatures(by_name.get(method["function"]) or {}))
+            if not sigs or not all(len(a) == 1 and a[0] in members and r == "integer"
+                                   for _s, a, r in sigs):
+                continue
+            if all(_counts_members(sql, args[0], cls, nth, members, parents)
+                   for sql, args, _r in sigs):
+                method["ooSugar"] = method.get("ooSugar", []) + ["size"]
+                marked += 1
+    return marked
+
+
+def _counts_members(sql: str | None, coll: str, cls: str, nth: dict,
+                    members: dict, parents: dict) -> bool:
+    """Whether the count ``sql`` of `cls` on the collection `coll` pairs with an
+    n-th accessor of `cls` or a class below it answering a member of `coll`, the
+    test #_mark_collection_sizes makes of each signature."""
+    m = re.fullmatch(r"num([A-Z]\w*)s", sql or "")
+    if m is None:
+        return False
+    stem = m.group(1)
+    return any(ret in members[coll] and (owner == cls or cls in _ancestors_of(owner, parents))
+               for owner, ret in nth.get((stem[0].lower() + stem[1:] + "N", coll), []))
 
 
 def _sql_classes_by_signature(fn: dict, at: int, sql_classes: dict) -> list | None:
@@ -1539,6 +1624,12 @@ def attach_object_model(idl: dict, path: Path,
             pairs = _sql_return_instantiations(fn, at, sql_classes)
             if pairs:
                 entry["returnInstantiations"] = pairs
+
+    # The member counting a collection's members, once every class holds all its
+    # methods: the n-th accessor a count pairs with may sit on a class below it.
+    relations = idl.get("typeRelations") or (type_relations(catalog) if catalog else {})
+    _mark_collection_sizes(classes, by_name, function_to_class, parents,
+                           relations.get("byBase") or {})
 
     # Error contract
     errors = dict(model["errors"])

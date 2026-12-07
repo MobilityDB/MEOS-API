@@ -1114,6 +1114,133 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(list(result), sorted(result))
 
 
+class CollectionSizeTests(unittest.TestCase):
+    """The ``size`` sugar of #_mark_collection_sizes: the count of a set's or a
+    span set's members, paired with an n-th accessor answering a member."""
+
+    RELATIONS = {"byBase": {
+        "int4": {"temporal": ["tint"], "set": "intset", "span": "intspan",
+                 "spanset": "intspanset"},
+        "date": {"set": "dateset", "span": "datespan", "spanset": "datespanset"},
+        "timestamptz": {"set": "tstzset", "span": "tstzspan", "spanset": "tstzspanset"},
+        "geometry": {"temporal": ["tgeompoint"], "set": "geomset"},
+        "geography": {"temporal": ["tgeogpoint"], "set": "geogset"}}}
+
+    @staticmethod
+    def _fn(name, ctype, sqlfn, *sigs):
+        """A public function on a receiver of C type `ctype`, called `sqlfn` in
+        SQL by the signatures `sigs`, each ``(args, ret)``."""
+        return {"name": name, "api": "public", "sqlfn": sqlfn,
+                "params": [{"name": "v", "cType": ctype}],
+                "sqlSignatures": [{"args": list(a), "ret": r} for a, r in sigs]}
+
+    def _sized(self, fns, relations=RELATIONS):
+        """The model over `fns` with `relations` as the catalog's typeRelations;
+        answers ``{function: (class, role, ooSugar)}`` over every method."""
+        idl = {"functions": fns}
+        if relations is not None:
+            idl["typeRelations"] = relations
+        om = attach_object_model(idl, MODEL, None)["objectModel"]
+        return {m["function"]: (cls, m["role"], m.get("ooSugar", []))
+                for cls, spec in om["classes"].items() for m in spec["methods"]}
+
+    def _members(self):
+        f = self._fn
+        return [
+            f("set_num_values", "const Set *", "numValues",
+              (["intset"], "integer"), (["geomset"], "integer"),
+              (["geogset"], "integer"), (["tstzset"], "integer")),
+            f("intset_value_n", "const Set *", "valueN", (["intset", "integer"], "integer")),
+            f("geoset_value_n", "const Set *", "valueN",
+              (["geomset", "integer"], "geometry"), (["geogset", "integer"], "geography")),
+            f("tstzset_value_n", "const Set *", "valueN",
+              (["tstzset", "integer"], "timestamptz")),
+            f("spanset_num_spans", "const SpanSet *", "numSpans",
+              (["intspanset"], "integer"), (["tstzspanset"], "integer")),
+            f("spanset_span_n", "const SpanSet *", "spanN",
+              (["intspanset", "integer"], "intspan"),
+              (["tstzspanset", "integer"], "tstzspan"))]
+
+    def _non_members(self):
+        f = self._fn
+        return [
+            # a timestamp and a date are bounds of a span set's spans, not members
+            f("tstzspanset_num_timestamps", "const SpanSet *", "numTimestamps",
+              (["tstzspanset"], "integer")),
+            f("tstzspanset_timestamptz_n", "const SpanSet *", "timestampN",
+              (["tstzspanset", "integer"], "timestamptz")),
+            f("datespanset_num_dates", "const SpanSet *", "numDates",
+              (["datespanset"], "integer")),
+            f("datespanset_date_n", "const SpanSet *", "dateN",
+              (["datespanset", "integer"], "date")),
+            # a temporal value is a function of time, not a collection
+            f("temporal_num_instants", "const Temporal *", "numInstants",
+              (["tint"], "integer")),
+            f("temporal_instant_n", "const Temporal *", "instantN",
+              (["tint", "integer"], "tint")),
+            # a span is continuous and a box no collection, whatever answers an integer
+            f("span_width", "const Span *", "width", (["intspan"], "integer")),
+            f("stbox_srid", "const STBox *", "SRID", (["stbox"], "integer"))]
+
+    def test_the_count_of_a_set_and_of_a_span_set_is_their_size(self):
+        got = self._sized(self._members() + self._non_members())
+        self.assertEqual(got["set_num_values"], ("Set", "accessor", ["size"]))
+        self.assertEqual(got["spanset_num_spans"], ("SpanSet", "accessor", ["size"]))
+        self.assertEqual(sorted(f for f, (_c, _r, s) in got.items() if "size" in s),
+                         ["set_num_values", "spanset_num_spans"])
+
+    def test_a_count_of_bounds_instants_or_no_collection_is_no_size(self):
+        got = self._sized(self._members() + self._non_members())
+        # each refuting count is an accessor, so the rule is what turns it away
+        for fn, cls in (("tstzspanset_num_timestamps", "TsTzSpanSet"),
+                        ("datespanset_num_dates", "DateSpanSet"),
+                        ("temporal_num_instants", "Temporal"),
+                        ("span_width", "Span"), ("stbox_srid", "STBox")):
+            self.assertEqual(got[fn], (cls, "accessor", []), fn)
+
+    def test_a_count_whose_pair_is_missing_for_one_type_is_no_size(self):
+        # set_num_values is called on geomset, which no valueN reaches here
+        fns = [fn for fn in self._members() if fn["name"] != "geoset_value_n"]
+        self.assertEqual(self._sized(fns)["set_num_values"], ("Set", "accessor", []))
+
+    def test_without_the_type_relations_nothing_is_a_size(self):
+        # No typeRelations in the catalog and no source to read them from, as
+        # #test_attaching_without_the_source_says_so_rather_than_emptying attaches
+        saved = {k: os.environ.pop(k, None) for k in ("MOBILITYDB_SRC", "MDB_SRC_ROOT")}
+        try:
+            got = self._sized(self._members(), relations=None)
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+        self.assertEqual(got["set_num_values"], ("Set", "accessor", []))
+        self.assertFalse(any("size" in s for _c, _r, s in got.values()))
+
+    def test_every_set_and_span_set_of_the_catalog_has_one_size(self):
+        idl_path = ROOT / "output" / "meos-idl.json"
+        if not idl_path.exists():
+            self.skipTest(f"{idl_path} not generated; run `python run.py` first")
+        idl = json.loads(idl_path.read_text())
+        om = idl["objectModel"]
+        nodes = {n: s for fam in om["companions"].values() if isinstance(fam, dict)
+                 for n, s in fam.get("nodes", {}).items()}
+        by_type = {s["temptype"][2:].lower(): n for n, s in nodes.items()
+                   if s.get("temptype")}
+        sized = {cls: m["function"] for cls, spec in om["classes"].items()
+                 for m in spec["methods"] if "size" in m.get("ooSugar", [])}
+        expected = {}
+        for rel in idl["typeRelations"]["byBase"].values():
+            expected[rel.get("set")] = "set_num_values"
+            expected[rel.get("spanset")] = "spanset_num_spans"
+        expected.pop(None, None)
+        for sqltype, fn in expected.items():
+            cls = by_type[sqltype]
+            chain = [cls, *nodes[cls]["ancestors"]]
+            self.assertEqual([sized[c] for c in chain if c in sized], [fn], sqltype)
+        # nothing else: no span, box, temporal or value class has a size
+        self.assertEqual(sized, {"Set": "set_num_values", "SpanSet": "spanset_num_spans"})
+
+
 # ---------------------------------------------------------------------------
 # Drift gate: the curated lattice must equal what MEOS actually defines.
 # ---------------------------------------------------------------------------

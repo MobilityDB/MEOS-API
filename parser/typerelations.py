@@ -221,7 +221,14 @@ def attach_type_relations(idl: dict, src_root: Path | None) -> dict:
     catalog = locate_catalog(src_root)
     if catalog is None:
         return idl
+    idl["typeRelations"] = type_relations(catalog)
+    return idl
 
+
+def type_relations(catalog: Path) -> dict:
+    """The ``{"byBase", "predicates"}`` registry #attach_type_relations attaches, read
+    from a located ``meos_catalog.c``, for a pass that needs it before the catalog
+    carries it: the object model reads from it which types are sets and span sets."""
     text = re.sub(r"//.*", "", catalog.read_text(errors="ignore"))
     names = type_names(text)
     rows = catalog_rows(text, "MEOS_RELTYPE_CATALOG")
@@ -278,6 +285,5 @@ def attach_type_relations(idl: dict, src_root: Path | None) -> dict:
             f"{catalog}: no type relation parsed from MEOS_RELTYPE_CATALOG — the catalog's "
             "shape has changed and parser/typerelations.py no longer reads it")
 
-    idl["typeRelations"] = {"byBase": dict(sorted(by_base.items())),
-                            "predicates": type_predicates(text, names)}
-    return idl
+    return {"byBase": dict(sorted(by_base.items())),
+            "predicates": type_predicates(text, names)}
