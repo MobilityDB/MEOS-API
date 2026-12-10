@@ -118,7 +118,9 @@ def _c_types(fns, enc):
     SQL type is paired with most often, an argument pairing with the visible C parameters
     the wrapper reads it from, in the catalog's sqlArgParams order where stated. No routine
     of this tree pairs SQL types with C types; the nearest is #_subtype_parents of
-    parser/codecs.py, which pairs the classes of the object model."""
+    parser/codecs.py, which pairs the classes of the object model. A PostgreSQL scalar
+    (#SQL_SCALAR) takes no MEOS typedef a parameter of that type is declared with:
+    raquet_from_row reads its bigint block as a Quadbin, which bigint is not."""
     seen = defaultdict(lambda: defaultdict(int))
     byvalue = set()
     for f in fns:
@@ -129,14 +131,14 @@ def _c_types(fns, enc):
             for a, p in pairs:
                 if _single_pointer(p['canonical']):
                     seen[a][_base(p['canonical'])] += 1
-                elif p.get('typedef') in enc:
+                elif p.get('typedef') in enc and a not in SQL_SCALAR:
                     seen[a][p['typedef']] += 1
                     byvalue.add(p['typedef'])
             rt = f['returnType']
             rc = rt['canonical']
             if ret and not outs and _single_pointer(rc) and _base(rc) != 'char':
                 seen[ret][_base(rc)] += 1
-            elif ret and not outs and rt.get('typedef') in enc:
+            elif ret and not outs and rt.get('typedef') in enc and ret not in SQL_SCALAR:
                 seen[ret][rt['typedef']] += 1
                 byvalue.add(rt['typedef'])
     ctype = {s: max(c, key=c.get) for s, c in seen.items() if re.fullmatch(r'\w+', s)}
