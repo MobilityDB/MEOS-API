@@ -211,7 +211,13 @@ MEOSAPI_REV="$(git -C "$MEOSAPI" rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git -C "$MEOSAPI" status --porcelain 2>/dev/null)" ]; then
   MEOSAPI_REV="$MEOSAPI_REV-dirty-$(date +%s)"
 fi
-STAMP_KEY="$MDB_COMMIT $FAMILIES libmeos=$BUILD_LIBMEOS meos-api=$MEOSAPI_REV"
+# The MobilityDB checkout is the other source, and an --mdb checkout is used as is: with uncommitted
+# changes its HEAD names none of them, so it never matches a cached key either.
+MDB_REV="$MDB_COMMIT"
+if [ -n "$(git -C "$MDB" status --porcelain 2>/dev/null)" ]; then
+  MDB_REV="$MDB_REV-dirty-$(date +%s)"
+fi
+STAMP_KEY="$MDB_REV $FAMILIES libmeos=$BUILD_LIBMEOS meos-api=$MEOSAPI_REV"
 provision_current=0
 if [ "$FORCE" = 0 ] && [ -f "$CATALOG" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$STAMP_KEY" ]; then
   if [ "$BUILD_LIBMEOS" != "true" ] || [ -f "$LIBMEOS" ]; then provision_current=1; fi
