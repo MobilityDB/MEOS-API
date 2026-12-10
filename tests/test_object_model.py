@@ -631,6 +631,38 @@ class AttachTests(unittest.TestCase):
                          ("TBox", "fromNumspanTstzspan"))
         self.assertEqual(om["functionToClass"]["numspan_tstzspan_to_tbox"]["via"], "fromBase")
 
+    def test_a_constructor_built_of_all_its_arguments_is_its_types(self):
+        # Same harness as #test_a_constructor_whose_first_token_is_no_class_is_no_operator.
+        # cbuffer_timestamptz_to_stbox names one type token per parameter and its SQL
+        # function stbox(cbuffer, timestamptz) is named after the type it returns, so it
+        # is STBox.fromCbufferTimestamptz, as int_timestamptz_to_tbox is
+        # TBox.fromIntTimestamptz, though `cbuffer` is a class prefix
+        # (#_built_of_its_arguments). cbuffer_to_tbox, taking a parameter beside the
+        # buffer it names alone, and cbuffer_to_stbox, a cast, stay the buffer's.
+        def made(name, ret, ctypes, *sigs):
+            fn = self._sql(name, ctypes, *sigs)
+            fn["returnType"] = {"c": ret}
+            fn["sqlfn"] = sigs[0][-1] if sigs else None
+            for s in fn["sqlSignatures"]:
+                s["ret"] = s["args"].pop()
+            return fn
+        om, got = self._made(
+            self._fn("stbox_xmin", "const STBox *"),
+            self._fn("cbuffer_radius", "const Cbuffer *"),
+            made("cbuffer_timestamptz_to_stbox", "STBox *", ("const Cbuffer *", "TimestampTz"),
+                 ("cbuffer", "timestamptz", "stbox")),
+            made("int_timestamptz_to_tbox", "TBox *", ("int", "TimestampTz"),
+                 ("integer", "timestamptz", "tbox")),
+            made("cbuffer_to_tbox", "TBox *", ("const Cbuffer *", "double"),
+                 ("cbuffer", "float", "tbox")),
+            made("cbuffer_to_stbox", "STBox *", ("const Cbuffer *",), ("cbuffer", "stbox")))
+        self.assertEqual({f: (c, m["ooName"], m["role"]) for f, (c, m) in got.items()}, {
+            "cbuffer_timestamptz_to_stbox": ("STBox", "fromCbufferTimestamptz", "constructor"),
+            "int_timestamptz_to_tbox": ("TBox", "fromIntTimestamptz", "constructor")})
+        ftc = om["functionToClass"]
+        self.assertEqual((ftc["cbuffer_to_tbox"]["class"], ftc["cbuffer_to_stbox"]["class"]),
+                         ("CBuffer", "CBuffer"))
+
     def test_a_constructor_of_a_template_builds_its_instantiation(self):
         # Same harness as #test_a_constructor_from_a_base_value_is_named_from_it;
         # the SQL return type says which set int_to_set builds (#_sql_return_class).

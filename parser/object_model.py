@@ -626,6 +626,31 @@ def _ancestors_of(cls: str, parents: dict) -> list:
     return chain
 
 
+def _built_of_its_arguments(fn: dict) -> bool:
+    """Whether a function ``<base>_to_<type>`` builds its answer out of every
+    argument it takes, so it is a constructor of the type it returns, as
+    #_classify_from_base places one, whatever class prefix starts its name.
+
+    Its name states one type token per parameter (``geo_timestamptz_to_stbox``
+    takes a geometry and a timestamp, as ``int_timestamptz_to_tbox`` takes an
+    integer and a timestamp), and each SQL signature is a function of two or
+    more arguments named after the type it returns (``stbox(geometry,
+    timestamptz)``, as ``tbox(integer, timestamptz)``). A conversion taking a
+    parameter names its receiver alone (``tjsonb_to_tint``, SQL ``tint(tjsonb,
+    text)``) and stays its receiver's member. A function of one argument is a
+    cast, which a binding reaches from either side, and keeps its place."""
+    name = fn["name"]
+    if "_to_" not in name:
+        return False
+    head = name.rsplit("_to_", 1)[0]
+    params = fn.get("params") or []
+    sigs = [s for s in fn.get("sqlSignatures") or [] if not s.get("typeSupport")]
+    return (len(params) >= 2 and len(head.split("_")) == len(params) and bool(sigs)
+            and all(len(s.get("args") or []) >= 2
+                    and (s.get("sqlName") or fn.get("sqlfn")) == s.get("ret")
+                    for s in sigs))
+
+
 def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     """The class and entry of a constructor MEOS names ``<base>_to_<type>``.
 
@@ -1491,6 +1516,14 @@ def attach_object_model(idl: dict, path: Path,
 
     for fn in functions:
         name = fn["name"]
+        # A constructor built of all its arguments is placed with the others
+        # MEOS names from what they are built of (#_built_of_its_arguments)
+        if _built_of_its_arguments(fn):
+            function_to_class[name] = {
+                "class": None,
+                "reason": "built of its arguments, a constructor of the type it returns"}
+            unclassified.append(name)
+            continue
         pref, tgt = _classify(name, candidates)
         if tgt is None:
             function_to_class[name] = {
