@@ -31,6 +31,25 @@ if [[ -n "${APT_ARCHIVES:-}" ]]; then
   archive_opts=(-o "Dir::Cache::archives=$APT_ARCHIVES" -o APT::Keep-Downloaded-Packages=true)
 fi
 if [[ "${1:-}" == "update" ]]; then
+  # Some ubuntu-26.04 machines (image 20261207.23.1 on AWS, actions/runner-images#15501) boot with
+  # an empty ubuntu.sources while the mirror list beside it is intact, so the update reads no Ubuntu
+  # repository and every install fails with "Unable to locate package". An empty file is written
+  # again with the two stanzas cloud-init writes on a healthy machine of the same image.
+  sources=/etc/apt/sources.list.d/ubuntu.sources
+  if [[ -f "$sources" && ! -s "$sources" && -s /etc/apt/apt-mirrors.txt ]]; then
+    codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+    echo "::warning::$sources is empty; writing the $codename sources from /etc/apt/apt-mirrors.txt" >&2
+    printf '%s\n' \
+      "Types: deb" "URIs: mirror+file:/etc/apt/apt-mirrors.txt" \
+      "Suites: $codename $codename-updates $codename-backports" \
+      "Components: main universe restricted multiverse" \
+      "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" "" \
+      "Types: deb" "URIs: mirror+file:/etc/apt/apt-mirrors.txt" \
+      "Suites: $codename-security" \
+      "Components: main universe restricted multiverse" \
+      "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" |
+      sudo tee "$sources" >/dev/null
+  fi
   bound="${APT_TIMEOUT_UPDATE:-600}"
 else
   bound="${APT_TIMEOUT:-600}"
