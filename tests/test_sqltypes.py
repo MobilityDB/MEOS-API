@@ -105,6 +105,17 @@ class AttachTests(unittest.TestCase):
         self.assertEqual((st["h3index"]["cType"], st["h3index"]["byValue"]), ("H3Index", True))
         self.assertNotIn("image", st["h3index"])
 
+    def test_scalar_takes_no_typedef(self):
+        """A PostgreSQL scalar takes no MEOS typedef of a parameter it is passed as, where the
+        cell's own SQL type keeps it, as #test_cell_by_value_keeps_no_image reads h3index:
+        raquet_from_row reads its bigint block as a Quadbin, which bigint is not."""
+        cat = self.catalog()
+        cat["functions"].append(fn("cell_from_bigint", "uint64_t", [("uint64_t", "block")],
+                                   [(["bigint"], "h3index")], typedef="H3Index"))
+        st = attach_sql_types(cat)["sqlTypes"]
+        self.assertNotIn("bigint", st)
+        self.assertEqual(st["h3index"]["cType"], "H3Index")
+
     def test_image_through_public_functions_alone(self):
         cat = self.catalog()
         next(f for f in cat["functions"] if f["name"] == "temporal_copy")["api"] = "internal"
