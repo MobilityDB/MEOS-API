@@ -896,7 +896,7 @@ class AttachTests(unittest.TestCase):
              "returnType": {"c": "const char *"},
              "params": [{"name": "pcid", "cType": "uint32_t"}]},
         ]}, MODEL, None)["objectModel"]
-        self.assertEqual(om["classes"]["Pcschema"]["cType"], "PCSCHEMA")
+        self.assertEqual(om["classes"]["PCSchema"]["cType"], "PCSCHEMA")
 
     def test_a_cell_is_a_class_of_its_typedef_passed_by_value(self):
         # The by-value sibling of
@@ -924,7 +924,7 @@ class AttachTests(unittest.TestCase):
             self.assertTrue(om["classes"][cls]["byValue"])
         self.assertEqual({m["function"] for m in om["classes"]["H3Index"]["methods"]},
                          {"h3index_in", "h3index_out", "h3index_as_hexwkb"})
-        self.assertNotIn("byValue", om["classes"].get("Pcschema", {}))
+        self.assertNotIn("byValue", om["classes"].get("PCSchema", {}))
 
     def test_a_type_meos_registers_in_no_enum_still_gets_a_class(self):
         # A pointer to a struct is one thing to a binding whether MEOS
@@ -935,7 +935,7 @@ class AttachTests(unittest.TestCase):
         unregistered = {n for n, s in nodes.items()
                         if s["kind"] == "leaf" and s["temptype"] is None}
         self.assertEqual(unregistered,
-                         {"Pcschema", "Raster", "BandStats", "RTree", "RTreeNNCursor",
+                         {"PCSchema", "Raster", "BandStats", "RTree", "RTreeNNCursor",
                           "SPTree", "SPNNCursor", "MeosArray", "SkipList"})
 
     def test_the_aggregate_state_is_a_class_and_numeric_is_none(self):
@@ -1006,7 +1006,7 @@ class AttachTests(unittest.TestCase):
             {"name": "meos_pc_schema"}, {"name": "meos_pc_schema_ndims"},
         ]}, MODEL, None)["objectModel"]
         names = {m["function"]: m["ooName"]
-                 for m in om["classes"]["Pcschema"]["methods"]}
+                 for m in om["classes"]["PCSchema"]["methods"]}
         self.assertEqual(names, {"meos_pc_schema": "get",
                                  "meos_pc_schema_ndims": "ndims"})
 
