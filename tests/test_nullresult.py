@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.nullresult import attach_null_result, extract_null_results
+from parser.nullresult import attach_null_result, extract_null_results, no_answer
 
 
 def _tree(text, rel="src/temporal/temporal.c"):
@@ -163,18 +163,87 @@ Temporal_at_value(PG_FUNCTION_ARGS)
 }
 """)
         idl = {"functions": [
-            {"name": "temporal_at_value", "mdbC": "Temporal_at_value"},
+            {"name": "temporal_at_value", "mdbC": "Temporal_at_value",
+             "returnType": {"c": "Temporal *", "canonical": "Temporal *"}},
             {"name": "temporal_out", "mdbC": "Temporal_out"},
             {"name": "unwrapped"},
         ]}
-        idl, n = attach_null_result(idl, src)
+        idl, n, unstated = attach_null_result(idl, src)
         self.assertEqual(1, n)
+        self.assertEqual([], unstated)
         self.assertEqual("if (! result)",
                          idl["functions"][0]["shape"]["nullableResult"])
         # A wrapper with no guard, and a function with no wrapper at all, are
         # left without the field rather than given a false one.
         self.assertNotIn("shape", idl["functions"][1])
         self.assertNotIn("shape", idl["functions"][2])
+
+
+def _fn(canonical, outs=()):
+    """A catalog function of the given C return, as #_tree is a wrapper source."""
+    shape = {"outParams": list(outs)} if outs else {}
+    return {"name": "f", "returnType": {"c": canonical, "canonical": canonical},
+            "shape": shape}
+
+
+class NoAnswerTests(unittest.TestCase):
+    """The encoding of an absent answer read from the C return and the guard,
+    in the shape of #GuardTests, which reads the guard itself."""
+
+    def test_a_pointer_answers_null(self):
+        self.assertEqual("null", no_answer(_fn("Temporal *"), "if (! result)"))
+
+    def test_a_bool_beside_an_out_parameter_answers_false(self):
+        self.assertEqual("false", no_answer(_fn("bool", ["value"]), "if (! found)"))
+
+    def test_a_signed_number_read_by_its_sign_answers_negative(self):
+        self.assertEqual("negative", no_answer(_fn("int"), "if (result < 0)"))
+        self.assertEqual("negative", no_answer(_fn("double"), "if (result < 0.0)"))
+        self.assertEqual("negative", no_answer(_fn("int64_t"), "if (none)"))
+
+    def test_an_argument_check_states_no_absence(self):
+        f = _fn("int")
+        self.assertIsNone(no_answer(f, "if (! ensure_has_X(T_TBOX, box->flags))"))
+
+    def test_an_aggregate_state_states_no_absence(self):
+        self.assertIsNone(no_answer(_fn("SkipList *"), "if (! state)"))
+
+    def test_an_empty_array_and_a_tested_value_name_no_encoding(self):
+        """An empty SQL array is checked as #test_an_argument_check_states_no_absence
+        checks an argument; a tested value is no encoding of #no_answer."""
+        self.assertIsNone(no_answer(_fn("Temporal **", ["count"]),
+                                    "if (count == 0) { PG_FREE_IF_COPY(array, 0);"))
+        self.assertIsNone(no_answer(_fn("double"), "if (result == DBL_MAX)"))
+        # 0 is outside the domain of a cell, not of an integer: an SRID 0 is one
+        self.assertIsNone(no_answer(_fn("int32_t"), "if (result == 0)"))
+
+    def test_a_cell_read_as_zero_answers_zero(self):
+        """A cell identifier, as #test_a_pointer_answers_null a pointer."""
+        def cell(typedef):
+            f = _fn("uint64_t")
+            f["returnType"]["typedef"] = typedef
+            return f
+        self.assertEqual("zero", no_answer(cell("H3Index"), "if (cell == (H3Index) 0)"))
+        self.assertEqual("zero", no_answer(cell("Quadbin"), "if (! result)"))
+        self.assertEqual("zero", no_answer(cell("S2CellId"), "if (result == 0)"))
+        self.assertIsNone(no_answer(cell("Quadbin"), "if (result < 0)"))
+
+    def test_an_absence_no_encoding_names_is_listed(self):
+        src = _tree("""
+Datum
+Npoint_position(PG_FUNCTION_ARGS)
+{
+  double result = npoint_position(np);
+  if (result == DBL_MAX)
+    PG_RETURN_NULL();
+  PG_RETURN_FLOAT8(result);
+}
+""")
+        idl = {"functions": [dict(_fn("double"), name="npoint_position",
+                                  mdbC="Npoint_position")]}
+        idl, n, unstated = attach_null_result(idl, src)
+        self.assertEqual((1, ["npoint_position"]), (n, unstated))
+        self.assertNotIn("noAnswer", idl["functions"][0]["shape"])
 
 
 if __name__ == "__main__":

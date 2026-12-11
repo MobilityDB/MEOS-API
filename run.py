@@ -272,8 +272,12 @@ def main():
         # SQL contract. It rides the same @csqlfn chain, so it runs after sqlfn
         # has set `mdbC`. Without it a binding has to invent a convention for
         # absence, and each one invents a different one.
-        idl, nnullres = attach_null_result(idl, MDB_SRC)
-        print(f"      Attached {nnullres} nullable-result guards", file=sys.stderr)
+        idl, nnullres, unstated = attach_null_result(idl, MDB_SRC)
+        nnoans = sum(1 for f in idl["functions"] if "noAnswer" in (f.get("shape") or {}))
+        print(f"      Attached {nnullres} nullable-result guards, {nnoans} no-answer encodings",
+              file=sys.stderr)
+        for name in unstated:
+            print(f"      no encoding states the absence of {name}", file=sys.stderr)
         # Guard: a copy-paste @csqlfn in meos/src can point an ever/always function at
         # the opposite-prefix wrapper (eintersects_* tagged #Aintersects_*), flipping its
         # SQL name and breaking the binding overload dispatch. The parser is faithful, so

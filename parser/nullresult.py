@@ -41,6 +41,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from parser.sqlfn import _CELL_IDS
 from parser.typescope import read_bodies
 
 _RETURN_NULL = re.compile(r"\bPG_RETURN_NULL\s*\(\s*\)")
@@ -129,13 +130,60 @@ def extract_null_results(mdb_src: str | Path) -> dict[str, str]:
     return out
 
 
-def attach_null_result(idl, mdb_src):
-    """Record, per function, the guard under which its SQL answer is absent.
+# A guard that tests an argument, or the state an aggregate carries between
+# rows, states no absence of the answer: MEOS raises on an invalid argument,
+# a transition function always answers its state, and an empty SQL array is
+# answered NULL by the wrapper before MEOS is called.
+_NOT_AN_ABSENCE = re.compile(
+    r"\bensure_\w+\s*\(|^if \(\s*!?\s*state\s*\)|^if \(\s*count\s*==\s*0\s*\)")
+# A guard on a number that reads its sign: the three-valued predicates and the
+# distances answer -1 where they have no answer.
+_NEGATIVE = re.compile(r"^if \(\s*(result|r)\s*<\s*0(\.0)?\s*\)$|^if \(\s*none\s*\)$")
+_SIGNED = {"int", "int8_t", "int16_t", "int32_t", "int64_t", "double", "float"}
+# A guard on a cell identifier that reads it as 0: no grid has a cell 0 (H3 calls
+# it H3_NULL, a quadbin 0 has no header, an S2 cell 0 no trailing bit).
+_ZERO = re.compile(r"^if \(\s*(!\s*\w+|\w+\s*==\s*(\([A-Za-z0-9_]+\)\s*)?0)\s*\)$")
 
-    Returns ``(idl, n)`` with ``n`` the number of functions given the field.
+
+def no_answer(func: dict, guard: str) -> str | None:
+    """How a public MEOS function states that it has no answer.
+
+    ``null`` where it returns a pointer, ``false`` where it returns a ``bool``
+    and writes its value through an out-parameter, ``negative`` where it
+    returns a signed number and answers -1, ``zero`` where it returns a cell
+    identifier of #_CELL_IDS and answers 0, with #meos_errno unset in each
+    case and an error setting it.  ``None`` where the guard states no absence
+    (an argument check, an aggregate's state) or states one no encoding here
+    names.  The return is read as #attach_counted_array_returns reads it, the
+    ``canonical`` member of ``returnType``.
+    """
+    if _NOT_AN_ABSENCE.search(guard):
+        return None
+    ret = (func.get("returnType", {}).get("canonical") or "").replace(
+        "const ", "").strip()
+    outs = (func.get("shape") or {}).get("outParams") or []
+    if ret.endswith("*"):
+        return "null"
+    if ret == "bool" and outs:
+        return "false"
+    if ret in _SIGNED and _NEGATIVE.search(guard):
+        return "negative"
+    if func.get("returnType", {}).get("typedef") in _CELL_IDS and _ZERO.search(guard):
+        return "zero"
+    return None
+
+
+def attach_null_result(idl, mdb_src):
+    """Record, per function, the guard under which its SQL answer is absent,
+    and the encoding #no_answer reads the MEOS function to state it by.
+
+    Returns ``(idl, n, unstated)``: ``n`` the number of functions given
+    ``shape.nullableResult``, ``unstated`` the names of those whose guard
+    states an absence no encoding of #no_answer names.
     """
     guards = extract_null_results(mdb_src)
     n = 0
+    unstated = []
     for f in idl.get("functions", []):
         wrapper = f.get("mdbC")
         if not wrapper:
@@ -143,6 +191,12 @@ def attach_null_result(idl, mdb_src):
         guard = guards.get(wrapper)
         if not guard:
             continue
-        f.setdefault("shape", {})["nullableResult"] = guard
+        shape = f.setdefault("shape", {})
+        shape["nullableResult"] = guard
         n += 1
-    return idl, n
+        enc = no_answer(f, guard)
+        if enc:
+            shape["noAnswer"] = enc
+        elif not _NOT_AN_ABSENCE.search(guard):
+            unstated.append(f["name"])
+    return idl, n, unstated
