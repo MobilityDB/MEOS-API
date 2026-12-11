@@ -151,6 +151,47 @@ NAD_tnumber_tnumber(PG_FUNCTION_ARGS)
                          extract_null_results(src))
 
 
+    def test_an_argument_check_does_not_hide_the_result_guard(self):
+        # A wrapper checking the validity of its arguments answers NULL there
+        # (the shape of NAD_tnumber_tbox); MEOS raises on that case, and the
+        # guard on the result is the one that states absence.
+        src = _tree("""
+Datum
+NAD_tnumber_tbox(PG_FUNCTION_ARGS)
+{
+  Temporal *temp = PG_GETARG_TEMPORAL_P(0);
+  TBox *box = PG_GETARG_TBOX_P(1);
+  if (! ensure_valid_tnumber_tbox(temp, box) ||
+      ! ensure_has_X(T_TBOX, box->flags))
+  {
+    PG_FREE_IF_COPY(temp, 0);
+    PG_RETURN_NULL();
+  }
+  Datum result = nad_tnumber_tbox(temp, box);
+  bool none = datum_eq(result, distance_sentinel(basetype), basetype);
+  PG_FREE_IF_COPY(temp, 0);
+  if (none)
+    PG_RETURN_NULL();
+  PG_RETURN_FLOAT8(distance_double(result, basetype));
+}
+""")
+        self.assertEqual({"NAD_tnumber_tbox": "if (none)"}, extract_null_results(src))
+
+    def test_a_wrapper_checking_only_its_arguments_carries_no_guard(self):
+        src = _tree("""
+Datum
+NAD_intspan_tbox(PG_FUNCTION_ARGS)
+{
+  Span *s = PG_GETARG_SPAN_P(0);
+  TBox *box = PG_GETARG_TBOX_P(1);
+  if (! ensure_has_X(T_TBOX, box->flags))
+    PG_RETURN_NULL();
+  PG_RETURN_FLOAT8(nad_span_tbox(s, box));
+}
+""")
+        self.assertEqual({}, extract_null_results(src))
+
+
 class AttachTests(unittest.TestCase):
     def test_the_field_rides_the_existing_wrapper_link(self):
         src = _tree("""
@@ -200,10 +241,6 @@ class NoAnswerTests(unittest.TestCase):
         self.assertEqual("negative", no_answer(_fn("int"), "if (result < 0)"))
         self.assertEqual("negative", no_answer(_fn("double"), "if (result < 0.0)"))
         self.assertEqual("negative", no_answer(_fn("int64_t"), "if (none)"))
-
-    def test_an_argument_check_states_no_absence(self):
-        f = _fn("int")
-        self.assertIsNone(no_answer(f, "if (! ensure_has_X(T_TBOX, box->flags))"))
 
     def test_an_aggregate_state_states_no_absence(self):
         self.assertIsNone(no_answer(_fn("SkipList *"), "if (! state)"))
