@@ -50,8 +50,10 @@ _IF_OPEN = re.compile(r"\bif\s*\(")
 # argument-null guard, and a shortcut reading the raw argument datums before the
 # MEOS call, such as `if (temporal_slices_share_no_time(PG_GETARG_DATUM(0),
 # PG_GETARG_DATUM(1)))`, whose case the MEOS function answers with its own
-# absence, stated by the guard on its result below.
-_ARGISNULL = re.compile(r"\bPG_ARGISNULL\b|\bPG_GETARG_")
+# absence, stated by the guard on its result below, and a check of the validity
+# of the arguments, such as `if (! ensure_valid_tnumber_tbox(temp, box))` before
+# the `if (none)` of NAD_tnumber_tbox, on which MEOS raises.
+_ARGISNULL = re.compile(r"\bPG_ARGISNULL\b|\bPG_GETARG_|\bensure_\w+\s*\(")
 # How far above a PG_RETURN_NULL its guard may sit.  The guards in the tree are
 # on the line before or, when the condition wraps, two or three lines above; a
 # wider window would start attributing an unrelated earlier `if`.
@@ -130,12 +132,11 @@ def extract_null_results(mdb_src: str | Path) -> dict[str, str]:
     return out
 
 
-# A guard that tests an argument, or the state an aggregate carries between
-# rows, states no absence of the answer: MEOS raises on an invalid argument,
-# a transition function always answers its state, and an empty SQL array is
-# answered NULL by the wrapper before MEOS is called.
+# A guard that tests the state an aggregate carries between rows states no
+# absence of the answer: a transition function always answers its state, and an
+# empty SQL array is answered NULL by the wrapper before MEOS is called.
 _NOT_AN_ABSENCE = re.compile(
-    r"\bensure_\w+\s*\(|^if \(\s*!?\s*state\s*\)|^if \(\s*count\s*==\s*0\s*\)")
+    r"^if \(\s*!?\s*state\s*\)|^if \(\s*count\s*==\s*0\s*\)")
 # A guard on a number that reads its sign: the three-valued predicates and the
 # distances answer -1 where they have no answer.
 _NEGATIVE = re.compile(r"^if \(\s*(result|r)\s*<\s*0(\.0)?\s*\)$|^if \(\s*none\s*\)$")
