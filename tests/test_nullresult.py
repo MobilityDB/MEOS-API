@@ -228,6 +228,12 @@ class NoAnswerTests(unittest.TestCase):
         self.assertEqual("zero", no_answer(cell("S2CellId"), "if (result == 0)"))
         self.assertIsNone(no_answer(cell("Quadbin"), "if (result < 0)"))
 
+    def test_an_srid_read_as_invalid_answers_invalid(self):
+        """An SRID, as #test_a_cell_read_as_zero_answers_zero a cell."""
+        self.assertEqual("invalid", no_answer(_fn("int32_t"),
+                                              "if (result == SRID_INVALID)"))
+        self.assertIsNone(no_answer(_fn("bool"), "if (result == SRID_INVALID)"))
+
     def test_an_absence_no_encoding_names_is_listed(self):
         src = _tree("""
 Datum

@@ -143,6 +143,9 @@ _SIGNED = {"int", "int8_t", "int16_t", "int32_t", "int64_t", "double", "float"}
 # A guard on a cell identifier that reads it as 0: no grid has a cell 0 (H3 calls
 # it H3_NULL, a quadbin 0 has no header, an S2 cell 0 no trailing bit).
 _ZERO = re.compile(r"^if \(\s*(!\s*\w+|\w+\s*==\s*(\([A-Za-z0-9_]+\)\s*)?0)\s*\)$")
+# A guard on an SRID that reads it as SRID_INVALID, the SRID above every reference
+# system that the macro of the same name in the catalog states.
+_INVALID = re.compile(r"^if \(\s*\w+\s*==\s*SRID_INVALID\s*\)$")
 
 
 def no_answer(func: dict, guard: str) -> str | None:
@@ -151,7 +154,8 @@ def no_answer(func: dict, guard: str) -> str | None:
     ``null`` where it returns a pointer, ``false`` where it returns a ``bool``
     and writes its value through an out-parameter, ``negative`` where it
     returns a signed number and answers -1, ``zero`` where it returns a cell
-    identifier of #_CELL_IDS and answers 0, with #meos_errno unset in each
+    identifier of #_CELL_IDS and answers 0, ``invalid`` where it returns an
+    SRID and answers ``SRID_INVALID``, with #meos_errno unset in each
     case and an error setting it.  ``None`` where the guard states no absence
     (an argument check, an aggregate's state) or states one no encoding here
     names.  The return is read as #attach_counted_array_returns reads it, the
@@ -170,6 +174,8 @@ def no_answer(func: dict, guard: str) -> str | None:
         return "negative"
     if func.get("returnType", {}).get("typedef") in _CELL_IDS and _ZERO.search(guard):
         return "zero"
+    if ret in _SIGNED and _INVALID.search(guard):
+        return "invalid"
     return None
 
 
