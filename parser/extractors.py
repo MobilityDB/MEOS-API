@@ -1,3 +1,5 @@
+import ast
+import operator
 import re
 import clang.cindex
 from functools import lru_cache
@@ -406,6 +408,43 @@ def extract_enum(node) -> dict:
     }
 
 
+# The operators an integer constant expression of a public macro is written with,
+# as liblwgeom writes ``SRID_INVALID (999999 + 2)``.
+_INT_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.LShift: operator.lshift, ast.RShift: operator.rshift,
+    ast.BitOr: operator.or_, ast.BitAnd: operator.and_,
+}
+
+
+def integer_value(body: str) -> int | None:
+    """The value of a macro body that is an integer literal, or an expression of
+    integer literals, parentheses and #_INT_OPS; ``None`` for any other body."""
+    try:
+        return int(body.replace(" ", ""), 0)
+    except ValueError:
+        pass
+    try:
+        tree = ast.parse(body.strip(), mode="eval").body
+    except SyntaxError:
+        return None
+
+    def value(node):
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            v = value(node.operand)
+            return None if v is None else -v
+        if isinstance(node, ast.BinOp) and type(node.op) in _INT_OPS:
+            left, right = value(node.left), value(node.right)
+            if left is None or right is None:
+                return None
+            return _INT_OPS[type(node.op)](left, right)
+        return None
+
+    return value(tree)
+
+
 def extract_macro(node) -> dict | None:
     """Extract a public object-like integer ``#define`` macro.
 
@@ -417,18 +456,21 @@ def extract_macro(node) -> dict | None:
     ``WKB_XDR`` to select a WKB variant), but ``enum`` extraction never sees them
     because they are preprocessor definitions.
 
-    Only object-like macros whose body is a single integer literal are
-    extracted (matching the constants a binding can project as a typed
-    constant); function-like macros and expression / string macros are skipped.
+    Only object-like macros whose body is an integer literal, or an expression
+    of integer literals #integer_value evaluates, are extracted (the constants a
+    binding can project as a typed constant); function-like macros and string
+    macros are skipped.
     """
-    tokens = [t.spelling for t in node.get_tokens()]
-    # tokens[0] is the macro name; a function-like macro has "(" immediately after.
-    if len(tokens) < 2 or tokens[1] == "(":
+    toks = list(node.get_tokens())
+    tokens = [t.spelling for t in toks]
+    # tokens[0] is the macro name; a function-like macro has "(" right after it,
+    # with no space between, where an object-like body such as
+    # `SRID_INVALID (999999 + 2)` starts with "(" after a space.
+    if len(tokens) < 2 or (tokens[1] == "(" and
+                           toks[1].extent.start.offset == toks[0].extent.end.offset):
         return None
-    body = "".join(tokens[1:])
-    try:
-        value = int(body, 0)
-    except ValueError:
+    value = integer_value(" ".join(tokens[1:]))
+    if value is None:
         return None
     return {
         "name": node.spelling,
