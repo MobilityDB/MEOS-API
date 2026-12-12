@@ -386,4 +386,4 @@ aggregation types.) Run `python setup.py` to fetch the sources, then
 Discussion MobilityDB#861 (edge-to-cloud portability). Source of truth:
 MobilityDB `meos/src/temporal/meos_catalog.c` (predicates +
 `MEOS_TEMPTYPE_CATALOG`) and `meos/include/meos.h` (`tempSubtype`,
-`errorCode`). Oracle: PyMEOS `pymeos/factory.py`.
+`errorCode`).
