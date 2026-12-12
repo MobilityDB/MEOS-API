@@ -1,0 +1,83 @@
+name: gdal-macos
+
+# Builds the GDAL of build-gdal.sh on the two macOS runners the bindings release for, Apple
+# silicon (macos-15) and Intel (macos-15-intel), so the provision-meos script is known to build
+# there before a binding's macOS job relies on it. PROJ, SQLite, zlib and netCDF come from
+# conda-forge, the one source with both architectures: Homebrew ships no Intel binaries of proj,
+# sqlite, netcdf, hdf5 or gcc. The job then asserts what build-gdal.sh promises: the drivers MEOS
+# names are present and the library loads no GEOS.
+
+on:
+  pull_request:
+    paths:
+      - .github/actions/provision-meos/build-gdal.sh
+      - .github/workflows/gdal-macos.yml
+  push:
+    branches: [master]
+    paths:
+      - .github/actions/provision-meos/build-gdal.sh
+      - .github/workflows/gdal-macos.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: GDAL (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install PROJ, SQLite, zlib and netCDF from conda-forge
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: gdal-deps
+          create-args: >-
+            cmake
+            pkg-config
+            proj
+            sqlite
+            zlib
+            libnetcdf
+          init-shell: bash
+
+      - name: Build GDAL
+        run: |
+          export CMAKE_PREFIX_PATH="$CONDA_PREFIX"
+          bash .github/actions/provision-meos/build-gdal.sh "$RUNNER_TEMP/gdal-prefix"
+
+      - name: Assert the drivers and the absence of GEOS
+        run: |
+          prefix="$RUNNER_TEMP/gdal-prefix"
+          lib="$(ls "$prefix"/lib/libgdal.*.dylib | head -1)"
+          test -n "$lib"
+          echo "$lib"
+          otool -L "$lib"
+          if otool -L "$lib" | grep -i geos; then
+            echo "libgdal links GEOS" >&2
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/drivers.c" <<'EOF'
+          #include <gdal.h>
+          #include <stdio.h>
+          int main(void) {
+            const char *names[] = {"GTiff", "COG", "PNG", "JPEG", "GIF", "netCDF", "MEM", "VRT",
+                                   "GeoJSON", "ESRI Shapefile"};
+            int missing = 0;
+            GDALAllRegister();
+            for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+              int found = GDALGetDriverByName(names[i]) != NULL;
+              printf("%-15s %s\n", names[i], found ? "yes" : "MISSING");
+              missing += !found;
+            }
+            return missing != 0;
+          }
+          EOF
+          cc "$RUNNER_TEMP/drivers.c" -I"$prefix/include" -L"$prefix/lib" -lgdal \
+            -Wl,-rpath,"$prefix/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -o "$RUNNER_TEMP/drivers"
+          "$RUNNER_TEMP/drivers"
