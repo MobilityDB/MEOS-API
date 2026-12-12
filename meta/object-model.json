@@ -2,7 +2,6 @@
   "_comment": "The implicit MEOS object model, made explicit — the single codegen source of truth for the class hierarchy and its methods. MEOS is C: it has no classes. The object model is encoded by convention in (1) the Temporal/TInstant/TSequence/TSequenceSet struct family discriminated by `subtype` (the template axis), (2) the `temptype` discriminator whose base type is the missing template parameter (the type-family axis), and (3) function-name prefixes that bind a function to the class it is a method of (temporal_* = the superclass, late-bound; tnumber_*/tspatial_*/tpoint_*/tgeo_* = abstract families; tbool_*/tint_*/... = exact types). This file makes that lattice explicit so every binding/engine (PyMEOS, JMEOS, MEOS.NET, MobilityDuck, ...) derives the SAME classes and methods from one mapping instead of re-curating it by hand. Curated canonical data verbatim; the parser only adds DERIVED lookups (children, depth, method assignment, reverse indexes) — no class is guessed.",
   "provenance": {
     "discussion": "MobilityDB#861 (edge-to-cloud portability); MEOS-API object-model generalization",
-    "matureModel": "PyMEOS (the most mature hand-built OO model) is used as the parity ORACLE, not the source of truth: it is a strict subset of today's MEOS (it lacks TGeometry/TGeography/TCBuffer/TNPoint/TPose/TRGeometry classes that MEOS now defines).",
     "sourceOfTruth": "MobilityDB meos/src/temporal/meos_catalog.c — the type-family predicate functions and MEOS_TEMPTYPE_CATALOG are the authoritative membership oracle; meos/include/meos.h — the tempSubtype and errorCode enums. The regression test re-derives every membership set from these so this file cannot silently drift.",
     "predicates": {
       "temporal_type": "meos_catalog.c — all temporal types (superclass membership)",
@@ -100,7 +99,7 @@
       "prefixes": [
         "talpha"
       ],
-      "doc": "Non-numeric, non-spatial temporal types (step/discrete interpolation only). A real MEOS grouping (talpha_type) with no user-facing class name in PyMEOS — see corrections."
+      "doc": "Non-numeric, non-spatial temporal types (step/discrete interpolation only). A real MEOS grouping (talpha_type) with no user-facing class name in MEOS — see corrections."
     },
     "TBool": {
       "kind": "leaf",
@@ -1266,7 +1265,7 @@
     "Goal: 100% — every public MEOS function is assigned to exactly one class (or honestly recorded as a free/operator/plumbing function), and the derived lattice is a superset-correct, drift-gated reflection of MEOS."
   ],
   "corrections": {
-    "_comment": "Irregularities found while making the model explicit, surfaced as a durable, reviewable worklist (the user asked for corrections on every irregularity). side=meos|pymeos. These SEED object_model_parity.py; the parity audit may add more. Reporting only — fixes land as separate PRs in those repos by their own sessions.",
+    "_comment": "Irregularities found while making the model explicit, surfaced as a durable, reviewable worklist (the user asked for corrections on every irregularity). side=meos|pymeos. Reporting only — fixes land as separate PRs in those repos by their own sessions.",
     "items": [
       {
         "id": "OM-M1",
@@ -1297,7 +1296,7 @@
         "side": "meos",
         "severity": "modelling",
         "location": "meos/src/temporal/meos_catalog.c talpha_type()",
-        "observed": "talpha_type() = {tbool,ttext}(+internal tdoubleN) is a real intermediate grouping with no user-facing class name; PyMEOS has no TAlpha. The non-number/non-spatial branch is implicit.",
+        "observed": "talpha_type() = {tbool,ttext}(+internal tdoubleN) is a real intermediate grouping with no user-facing class name. The non-number/non-spatial branch is implicit.",
         "suggested": "Adopt TAlpha as the documented abstract class for step-interpolated scalar temporals (parent of TBool/TText); generators expose it as an abstract base."
       },
       {
@@ -1325,73 +1324,17 @@
         "suggested": "Add T_TPCPOINT/T_TPCPATCH to the MeosType enum + MEOS_TEMPTYPE_CATALOG and the tpcpoint_*/tpcpatch_* API; this model derives them automatically once present (TSpatial conditional-guarded leaves). Until then they are honestly out of scope, never fabricated."
       },
       {
-        "id": "OM-P1",
-        "side": "pymeos",
-        "severity": "missing-class",
-        "location": "PyMEOS pymeos/factory.py _TemporalFactory._mapper",
-        "observed": "Only 6 leaf families x 3 subtypes (18 entries): TBool/TInt/TFloat/TText/TGeomPoint/TGeogPoint. Missing the temporal types MEOS now defines: TGeometry, TGeography, TCBuffer, TNPoint, TPose, TRGeometry (x3 subtypes = 18 missing classes).",
-        "suggested": "Generate the full leaf x subtype matrix from this model (codegen) so PyMEOS is a complete, drift-gated reflection of MEOS instead of a hand-maintained subset."
-      },
-      {
-        "id": "OM-P2",
-        "side": "pymeos",
-        "severity": "missing-class",
-        "location": "PyMEOS pymeos/temporal, pymeos/main",
-        "observed": "No TAlpha intermediate; TBool/TText hang directly off Temporal, so the talpha_* method group has no home class.",
-        "suggested": "Introduce TAlpha (abstract, parent of TBool/TText) carrying talpha_* methods."
-      },
-      {
-        "id": "OM-P3",
-        "side": "pymeos",
-        "severity": "code-smell",
-        "location": "PyMEOS pymeos/main/tpoint.py (TGeomPointInst/TGeogPointInst)",
-        "observed": "_make_function = lambda *args: None and _cast_function = lambda x: None are non-functional placeholders to satisfy the abstract template; the real constructor is bypassed.",
-        "suggested": "Wire the real <leaf>inst_make constructor (derivable from the model's subtype-constructor mapping) or restructure the template so the hole is unnecessary."
-      },
-      {
-        "id": "OM-P4",
-        "side": "pymeos",
-        "severity": "type-axis",
-        "location": "PyMEOS pymeos/main/tpoint.py TPoint(Temporal[shp.Point,...])",
-        "observed": "TPoint uses shapely BaseGeometry as the base-type parameter while every other family uses a scalar base — the base-type axis is inconsistent across families.",
-        "suggested": "Align the generic base parameter with the model's cBaseType (GEOMETRY/GEOGRAPHY) and a consistent wrapper type."
-      },
-      {
-        "id": "OM-P5",
-        "side": "pymeos",
-        "severity": "naming",
-        "location": "PyMEOS pymeos/main/tpoint.py bearing()",
-        "observed": "bearing() dispatches to bearing_tpoint_point/bearing_tpoint_tpoint — method placed on TPoint but the C name is not a tpoint_* prefix; ad-hoc vs the consistent tpoint_azimuth.",
-        "suggested": "Record bearing_* under functionToClass as an operator/free function with a curated canonical home (TPoint), so every binding places it identically instead of per-binding ad hoc."
-      },
-      {
         "id": "OM-P6",
         "side": "pymeos",
         "severity": "missing-class",
         "location": "PyMEOS pymeos/factory.py _CollectionFactory._mapper",
-        "observed": "Collection factory lacks BigIntSet/Span/SpanSet and NPointSet/PoseSet/CBufferSet though MEOS defines those collection types.",
+        "observed": "The collection factory maps 15 collection types; BigIntSet, BigIntSpan, BigIntSpanSet, CBufferSet, NPointSet, PoseSet, H3IndexSet, QuadbinSet and S2CellSet are generated classes it does not map, so a function answering one of them has no class to wrap the answer in.",
         "suggested": "Generate the full Collection hierarchy from companions.Collection so closed-algebra returns are typeable on every binding."
-      },
-      {
-        "id": "OM-P7",
-        "side": "pymeos",
-        "severity": "missing-class",
-        "location": "PyMEOS pymeos/main, pymeos/temporal",
-        "observed": "No abstract spatial intermediates: PyMEOS has TPoint but no TSpatial and no TGeo. Per the manual Figure 7.1 the tree is TSpatial -> TGeo -> {TGeometry, TGeography, TPoint -> {TGeomPoint, TGeogPoint}} with TCBuffer/TNPoint/TPose/TRGeometry under TSpatial; the tspatial_*/tgeo_* method groups have no home class.",
-        "suggested": "Introduce TSpatial (abstract, parent of TGeo/TCBuffer/TNPoint/TPose/TRGeometry) and make TGeo the abstract parent of TGeometry/TGeography/TPoint (matching the manual + tgeo_type_all), so tspatial_*/tgeo_* bind to a class."
-      },
-      {
-        "id": "OM-P8",
-        "side": "pymeos",
-        "severity": "missing-class",
-        "location": "PyMEOS pymeos/main, pymeos/temporal",
-        "observed": "No TCellIndex intermediate and no temporal cell classes: the tcellindex_* method group (tcellindex_get_resolution, tcellindex_cell_to_parent, tcellindex_cell_to_point, ...) has no home class, and TH3Index, TQuadbin and TS2Cell, which tcellindex_type admits, have none either.",
-        "suggested": "Introduce TCellIndex (abstract, parent of TH3Index/TQuadbin/TS2Cell, under TSpatial) carrying tcellindex_* methods, generated from this model."
       }
     ]
   },
   "dispatch": {
-    "_comment": "Canonical argument->backing dispatch for OO members whose editorial routing is not derivable from the C-name token model. Transcribed VERBATIM (AST-extracted 1:1 from the hand-written pymeos tpoint/tfloat/tint/tbool/ttext oracle) from the PyMEOS cross-repo handoff RFC #94 (tools/oo_codegen/RFC-dispatch-metadata.md): geo.at/geo.distance from section 3, the complete extended set from section 7. Do not re-derive (section 6) - the prose recipe produced 5 verified errors. geo is single-block (TGeomPoint/TGeogPoint disambiguated at runtime via geodeticFromSelf); temporal is per-concrete dispatch.temporal.{tfloat,tint,tbool,ttext}.<member> (adopted structural contract; no <t>/<base> placeholders). scalarType = the exact isinstance test for a py:scalar entry. Consumed by every binding's faithful OO codegen for equivalence by construction.",
+    "_comment": "Canonical argument->backing dispatch for OO members whose editorial routing is not derivable from the C-name token model. Transcribed VERBATIM (AST-extracted 1:1 from the hand-written pymeos tpoint/tfloat/tint/tbool/ttext oracle) from the accepted dispatch RFC, PyMEOS pull request #94 (tools/oo_codegen/RFC-dispatch-metadata.md on its branch docs/rfc-dispatch-metadata): geo.at/geo.distance from section 3, the complete extended set from section 7. Do not re-derive (section 6) - the prose recipe produced 5 verified errors. geo is single-block (TGeomPoint/TGeogPoint disambiguated at runtime via geodeticFromSelf); temporal is per-concrete dispatch.temporal.{tfloat,tint,tbool,ttext}.<member> (adopted structural contract; no <t>/<base> placeholders). scalarType = the exact isinstance test for a py:scalar entry. Consumed by every binding's faithful OO codegen for equivalence by construction.",
     "argTransformVocabulary": [
       "geoToGserialized",
       "stboxToGeo",

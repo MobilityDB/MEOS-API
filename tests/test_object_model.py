@@ -111,7 +111,7 @@ class ModelFileTests(unittest.TestCase):
             self.assertIn(c["side"], ("meos", "pymeos"))
             for k in ("location", "observed", "suggested"):
                 self.assertTrue(c[k].strip(), c["id"])
-        self.assertIn("OM-P7", ids)         # abstract spatial intermediates
+        self.assertIn("OM-P6", ids)         # the collections PyMEOS does not map
 
     def test_matches_manual_figure_7_1(self):
         # The MobilityDB manual Ch.7 Figure 7.1 is authoritative for the
