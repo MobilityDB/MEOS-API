@@ -21,6 +21,9 @@
 #
 # Environment:
 #   CMAKE_BUILD_PARALLEL_LEVEL   build jobs (default: the number of processors)
+#   CMAKE_PREFIX_PATH            where PROJ, SQLite, zlib and netCDF are found when the
+#                                system does not install them (a conda-forge environment on
+#                                macOS)
 set -euo pipefail
 
 PREFIX="${1:?usage: build-gdal.sh <prefix>}"
@@ -32,7 +35,12 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 curl -fsSL --retry 3 --max-time 600 -o "$WORK/gdal.tar.gz" "$URL"
-echo "$SHA256  $WORK/gdal.tar.gz" | sha256sum -c -
+# sha256sum on Linux, shasum on macOS: the same check, by whichever the runner has.
+if command -v sha256sum >/dev/null; then
+  echo "$SHA256  $WORK/gdal.tar.gz" | sha256sum -c -
+else
+  echo "$SHA256  $WORK/gdal.tar.gz" | shasum -a 256 -c -
+fi
 tar xzf "$WORK/gdal.tar.gz" -C "$WORK"
 
 # GDAL's CheckCXXCompilerFlag passes backslashes to a macro, which CMake 4 reports unless
@@ -71,5 +79,5 @@ cmake -S "$WORK/gdal-$VERSION" -B "$WORK/build" \
   -DGDAL_USE_NETCDF=ON \
   -DGDAL_USE_ZLIB=ON \
   -DGDAL_USE_ZLIB_INTERNAL=OFF
-cmake --build "$WORK/build" -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+cmake --build "$WORK/build" -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(getconf _NPROCESSORS_ONLN)}"
 cmake --install "$WORK/build"
