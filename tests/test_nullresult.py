@@ -18,7 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.nullresult import attach_null_result, extract_null_results, no_answer
+from parser.nullresult import (attach_null_result, extract_null_results, no_answer,
+                               no_answer_test)
 
 
 def _tree(text, rel="src/temporal/temporal.c"):
@@ -287,6 +288,61 @@ Npoint_position(PG_FUNCTION_ARGS)
         idl, n, unstated = attach_null_result(idl, src)
         self.assertEqual((1, ["npoint_position"]), (n, unstated))
         self.assertNotIn("noAnswer", idl["functions"][0]["shape"])
+
+
+class NoAnswerTestTests(unittest.TestCase):
+    """The comparison a binding reads an absent scalar answer by, its value
+    evaluated, as #NoAnswerTests reads the encoding."""
+
+    MACROS = {"SRID_INVALID": 1000001, "SRID_UNKNOWN": 0}
+
+    def test_each_scalar_encoding_states_a_comparison_and_a_value(self):
+        self.assertEqual({"op": "<", "value": 0}, no_answer_test("negative", self.MACROS))
+        self.assertEqual({"op": "==", "value": 0}, no_answer_test("zero", self.MACROS))
+        self.assertEqual({"op": "==", "value": 1000001},
+                         no_answer_test("invalid", self.MACROS))
+
+    def test_a_pointer_and_a_bool_state_no_comparison(self):
+        self.assertIsNone(no_answer_test("null", self.MACROS))
+        self.assertIsNone(no_answer_test("false", self.MACROS))
+
+    def test_an_absent_macro_states_no_test(self):
+        """The source-tree headers, which state no SRID_INVALID."""
+        self.assertIsNone(no_answer_test("invalid", {}))
+        self.assertEqual({"op": "<", "value": 0}, no_answer_test("negative", {}))
+
+    def test_the_test_rides_beside_the_encoding(self):
+        src = _tree("""
+Datum
+Pointcloud_schema_srid(PG_FUNCTION_ARGS)
+{
+  int32_t result = meos_pc_schema_srid(pcid);
+  if (result == SRID_INVALID)
+    PG_RETURN_NULL();
+  PG_RETURN_INT32(result);
+}
+
+Datum
+Nad_tgeo_tgeo(PG_FUNCTION_ARGS)
+{
+  double result = nad_tgeo_tgeo(temp1, temp2);
+  if (result < 0.0)
+    PG_RETURN_NULL();
+  PG_RETURN_FLOAT8(result);
+}
+""")
+        idl = {"macros": [{"name": "SRID_INVALID", "value": 1000001}],
+               "functions": [
+                   dict(_fn("int32_t"), name="meos_pc_schema_srid",
+                        mdbC="Pointcloud_schema_srid"),
+                   dict(_fn("double"), name="nad_tgeo_tgeo", mdbC="Nad_tgeo_tgeo")]}
+        idl, n, unstated = attach_null_result(idl, src)
+        self.assertEqual((2, []), (n, unstated))
+        srid, nad = (f["shape"] for f in idl["functions"])
+        self.assertEqual(("invalid", {"op": "==", "value": 1000001}),
+                         (srid["noAnswer"], srid["noAnswerTest"]))
+        self.assertEqual(("negative", {"op": "<", "value": 0}),
+                         (nad["noAnswer"], nad["noAnswerTest"]))
 
 
 if __name__ == "__main__":

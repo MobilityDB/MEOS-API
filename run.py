@@ -278,6 +278,11 @@ def main():
               file=sys.stderr)
         for name in unstated:
             print(f"      no encoding states the absence of {name}", file=sys.stderr)
+        for f in idl["functions"]:
+            shape = f.get("shape") or {}
+            if shape.get("noAnswer") not in (None, "null", "false") and "noAnswerTest" not in shape:
+                print(f"      no macro states the value of the {shape['noAnswer']} answer of {f['name']}",
+                      file=sys.stderr)
         # Guard: a copy-paste @csqlfn in meos/src can point an ever/always function at
         # the opposite-prefix wrapper (eintersects_* tagged #Aintersects_*), flipping its
         # SQL name and breaking the binding overload dispatch. The parser is faithful, so
