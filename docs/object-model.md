@@ -336,60 +336,6 @@ Base-type
 arithmetic and comparisons (`add_int32_int32`, `eq_date_timestamp`) have no
 class to belong to and stay unclassified.
 
-## Dispatch metadata
-
-For 4 of the 6 temporal-type families the per-member argument→backing
-routing is mechanically derivable from the `<member>_<type>_<arg>` C-name
-token model, so faithful codegen needs nothing more than
-`functionToClass`. The **`geo`** (`TGeomPoint`/`TGeogPoint`) and
-**`temporal`** (`TFloat`/`TInt`/`TBool`/`TText`) families encode *editorial*
-dispatch decisions that are absent from the C signatures (e.g. a Python
-`Point` vs `BaseGeometry` split routing to *different* backings; scalar
-arguments passed **by value** with a per-member cast; `IntSet`→`FloatSet`
-coercion via the superclass). `objectModel.dispatch` makes that routing a
-**catalog fact**, transcribed verbatim from the accepted dispatch RFC,
-PyMEOS pull request #94 (`tools/oo_codegen/RFC-dispatch-metadata.md` on
-its branch `docs/rfc-dispatch-metadata`), §3, extracted from the
-hand-written PyMEOS classes of its time; never re-derived, so every binding's faithful
-generator emits geo/temporal with equivalence by construction instead of
-per-binding editorial guesses.
-
-`dispatch.geo` is **single-block** (`dispatch.geo.<member>`; `TGeomPoint`
-vs `TGeogPoint` is disambiguated at runtime by `geodeticFromSelf`).
-`dispatch.temporal` is **per concrete type** —
-`dispatch.temporal.{tfloat,tint,tbool,ttext}.<member>` — fully resolved
-(no `<t>`/`<base>` placeholders), because the editorial routing differs
-per type (e.g. `tint` coerces Float→Int, the opposite of `tfloat`;
-`tint.temporal_equal` takes the value uncast while `tfloat` casts;
-`tbool` exposes only `temporal_equal/not_equal`/`at`/`minus`).
-
-Each member has an ordered `dispatch` table (`py` type token → `fn`
-backing; optional `argTransform`/`extraArgs`/`coerce`+`via`/
-`geodeticFromSelf`; a `py:"scalar"` entry carries `scalarType`, the exact
-`isinstance` test, e.g. `"float"`, `"int|float"`, `"bool"`, `"str"`),
-plus `fallback` and `result`. The `py` token may be `"scalar"`,
-`"self"`, a class name, or `"list[str]"`
-(`isinstance(o, list) and isinstance(o[0], str)`). The tables are
-transcribed verbatim from the RFC (§3 and the complete extended §7) —
-never derived.
-
-### argTransform vocabulary
-
-`argTransform` is a **closed, named** vocabulary — each binding maps every
-name to its own idiom; the set is finite because the editorial decisions
-are finite:
-
-| Name | Meaning (PyMEOS idiom shown) |
-|---|---|
-| `geoToGserialized` | shapely geometry → GSERIALIZED (`geo_to_gserialized($o, <geodetic>)`) |
-| `stboxToGeo` | STBox → geometry (`stbox_to_geo($o._inner)`) |
-| `scalarCast` | scalar cast to the block's concrete base (`float($o)` for `tfloat`, `int($o)` for `tint`) |
-| `scalarValue` | scalar passed by value as-is (`$o`) |
-| `textsetMake` | `list[str]` → text set (`textset_make($o)`) |
-| `innerPtr` | pass the wrapped C pointer (`$o._inner`) |
-| `geodeticFromSelf` | the only runtime-self primitive (PyMEOS → `isinstance(self, TGeogPoint)`) |
-| `coerce`+`via:super` | Python-side type coercion then delegate to the superclass method |
-
 ## The error contract
 
 MEOS has a single raise mechanism:
