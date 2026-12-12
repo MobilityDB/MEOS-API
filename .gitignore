@@ -9,8 +9,6 @@ output/
 # Fetched MobilityDB sources
 _mobilitydb/
 meos/
-# PyMEOS, the object-model parity oracle, where CI checks it out
-_pymeos/
 
 # The prefix tools/provision-meos.sh installs libmeos and the MEOS headers
 # into. The suite now runs against a built one, so a developer has it locally;

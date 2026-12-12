@@ -117,12 +117,7 @@ python run.py /path/to/custom/include
 
 The object-model step also derives the per-function error contract by
 scanning the MobilityDB C sources (`_mobilitydb/meos/src`, fetched by
-`setup.py`). To audit the derived lattice against the most mature
-hand-built model (PyMEOS):
-
-```bash
-python object_model_parity.py   # -> output/meos-object-model-parity.json
-```
+`setup.py`).
 
 ## Output format
 

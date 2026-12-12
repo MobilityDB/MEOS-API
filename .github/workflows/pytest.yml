@@ -43,15 +43,6 @@ jobs:
       - name: Install pytest
         run: pip install pytest
 
-      # PyMEOS is the object-model parity oracle. The audit reads its
-      # factory.py and degrades to `oracle-unavailable` without it, so the two
-      # parity gates assert nothing until it is on disk.
-      - name: Check out the PyMEOS oracle
-        uses: actions/checkout@v5
-        with:
-          repository: MobilityDB/PyMEOS
-          path: _pymeos
-
       # The action wrote output/meos-idl.json at the repo root, exactly where
       # the suite loads it from; assert the advertised path and run the tests.
       #
@@ -66,7 +57,6 @@ jobs:
       #                     decodes, invokes and round-trips against it.
       #   MEOS_INCLUDE_DIR  the installed headers; the vendored-provenance test
       #                     splits them by owner.
-      #   PYMEOS_FACTORY    the parity oracle checked out above.
       #
       # Each is asserted before the run, so a moved path fails the job here
       # rather than turning into a silent skip.
@@ -75,14 +65,12 @@ jobs:
           MDB_SRC_ROOT: ${{ steps.provision.outputs.mobilitydb-src }}
           MEOS_LIBRARY_PATH: ${{ steps.provision.outputs.libmeos-prefix }}/lib/libmeos.so
           MEOS_INCLUDE_DIR: ${{ steps.provision.outputs.libmeos-prefix }}/include
-          PYMEOS_FACTORY: ${{ github.workspace }}/_pymeos/pymeos/factory.py
         run: |
           set -o pipefail
           test -s "${{ steps.provision.outputs.catalog-path }}"
           test -f "$MDB_SRC_ROOT/meos/src/temporal/meos_catalog.c"
           test -f "$MEOS_LIBRARY_PATH"
           test -f "$MEOS_INCLUDE_DIR/meos.h"
-          test -f "$PYMEOS_FACTORY"
           python3 -m pytest tests/ -v -rs | tee "$RUNNER_TEMP/pytest.log"
 
       # A skipped test is indistinguishable from a passing one in the job's

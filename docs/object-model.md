@@ -24,8 +24,8 @@ in three places:
    types, `tinstant_*`/`tsequence_*`/`tsequenceset_*` are the template
    subtypes.
 
-The most mature hand-built model (PyMEOS) is used as a parity **oracle**,
-not the source of truth — it is a strict subset of today's MEOS.
+Every binding projects its classes from this model: PyMEOS generates its
+whole temporal lattice from `objectModel`.
 
 ## The lattice
 
@@ -347,9 +347,10 @@ dispatch decisions that are absent from the C signatures (e.g. a Python
 `Point` vs `BaseGeometry` split routing to *different* backings; scalar
 arguments passed **by value** with a per-member cast; `IntSet`→`FloatSet`
 coercion via the superclass). `objectModel.dispatch` makes that routing a
-**catalog fact**, transcribed verbatim from the PyMEOS cross-repo handoff
-RFC #94 §3 (the source of truth — extracted from PyMEOS's working
-hand-written oracle; never re-derived), so every binding's faithful
+**catalog fact**, transcribed verbatim from the accepted dispatch RFC,
+PyMEOS pull request #94 (`tools/oo_codegen/RFC-dispatch-metadata.md` on
+its branch `docs/rfc-dispatch-metadata`), §3, extracted from the
+hand-written PyMEOS classes of its time; never re-derived, so every binding's faithful
 generator emits geo/temporal with equivalence by construction instead of
 per-binding editorial guesses.
 
@@ -369,8 +370,8 @@ backing; optional `argTransform`/`extraArgs`/`coerce`+`via`/
 plus `fallback` and `result`. The `py` token may be `"scalar"`,
 `"self"`, a class name, or `"list[str]"`
 (`isinstance(o, list) and isinstance(o[0], str)`). The tables are
-transcribed verbatim from the hand-written oracle (RFC #94 §3 + the
-complete extended §7) — never derived.
+transcribed verbatim from the RFC (§3 and the complete extended §7) —
+never derived.
 
 ### argTransform vocabulary
 
@@ -402,21 +403,6 @@ indirection level through the `ensure_*` argument guards (tagged
 no-op and `errors.status = "source-unavailable"` — an honest signal,
 never a fabricated empty set.
 
-## Parity audit
-
-`object_model_parity.py` is the object-model analogue of
-`portable_parity.py`. It parses the PyMEOS factory (the oracle, never
-hard-coded) and writes `output/meos-object-model-parity.json`: every
-structural divergence (classes/abstracts/collections MEOS defines that
-PyMEOS lacks) as a worklist entry. A divergence already explained by a
-curated `corrections` item is `known`; an unexplained one is
-`needs-correction`. `tests/test_object_model_parity.py` gates
-**0 `needs-correction`** (every divergence has a stated correction) and
-that nothing is silently dropped — the analogue of the portable
-0-unbacked gate. If the oracle is absent the audit degrades to
-`oracle-unavailable` (curated corrections still carried, no fabricated
-verdict).
-
 ## Irregularities (corrections worklist)
 
 Making the implicit model explicit surfaces irregularities in *both*
@@ -435,9 +421,9 @@ in `objectModel.corrections` as a durable, reviewable worklist
   `TPoint`; the model is the superset and adds `TPoint` under `TGeo`.
 - **OM-M7** `tpcpoint`/`tpcpatch` are planned but absent from master
   MEOS and the figure — out of the drift-gated SoT until MEOS adds them.
-- **OM-P1/P6/P7** PyMEOS lacks the `TGeometry/TGeography/TCBuffer/
-  TNPoint/TPose/TRGeometry` leaves, the full Collection hierarchy, and
-  the `TSpatial`/`TGeo` abstract intermediates that MEOS defines.
+- **OM-P6** PyMEOS's collection factory maps 15 collection types and
+  leaves out the BigInt, CBuffer, NPoint, Pose and cell collections that
+  its generated classes define.
 
 Reporting only — the fixes land as separate PRs in those repos by their
 own sessions.
