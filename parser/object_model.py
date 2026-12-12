@@ -1696,7 +1696,6 @@ def attach_object_model(idl: dict, path: Path,
         "scope": model["scope"],
         "notes": model["notes"],
         "corrections": model["corrections"],
-        "dispatch": model.get("dispatch", {}),
         "classes": classes,
         "functionToClass": function_to_class,
         "summary": {
