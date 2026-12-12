@@ -180,6 +180,36 @@ def no_answer(func: dict, guard: str) -> str | None:
     return None
 
 
+# The comparison each scalar encoding of #no_answer reads its result by, with
+# the value either a number or the name of the macro whose value it is.
+_NO_ANSWER_TESTS = {
+    "negative": ("<", 0),
+    "zero": ("==", 0),
+    "invalid": ("==", "SRID_INVALID"),
+}
+
+
+def no_answer_test(enc: str, macros: dict) -> dict | None:
+    """The test a binding applies to a result of encoding ``enc`` to read it
+    as no answer: ``{"op": "<" | "==", "value": <int>}``, the value evaluated,
+    a macro's taken from ``macros`` (name to value, as #extract_macro states
+    them), so a binding compares and decodes no label.  ``None`` for ``null``
+    and ``false``, which a binding reads off the pointer or the ``bool`` it
+    returns, and where the macro of an encoding is absent: the source-tree
+    headers state no ``SRID_INVALID``, which MobilityDB's CMake splices into
+    the installed ``meos_geo.h`` alone.
+    """
+    test = _NO_ANSWER_TESTS.get(enc)
+    if test is None:
+        return None
+    op, value = test
+    if isinstance(value, str):
+        if value not in macros:
+            return None
+        value = macros[value]
+    return {"op": op, "value": value}
+
+
 def attach_null_result(idl, mdb_src):
     """Record, per function, the guard under which its SQL answer is absent,
     and the encoding #no_answer reads the MEOS function to state it by.
@@ -189,6 +219,7 @@ def attach_null_result(idl, mdb_src):
     states an absence no encoding of #no_answer names.
     """
     guards = extract_null_results(mdb_src)
+    macros = {m["name"]: m["value"] for m in idl.get("macros", [])}
     n = 0
     unstated = []
     for f in idl.get("functions", []):
@@ -204,6 +235,9 @@ def attach_null_result(idl, mdb_src):
         enc = no_answer(f, guard)
         if enc:
             shape["noAnswer"] = enc
+            test = no_answer_test(enc, macros)
+            if test:
+                shape["noAnswerTest"] = test
         elif not _NOT_AN_ABSENCE.search(guard):
             unstated.append(f["name"])
     return idl, n, unstated
