@@ -367,9 +367,6 @@ in `objectModel.corrections` as a durable, reviewable worklist
   `TPoint`; the model is the superset and adds `TPoint` under `TGeo`.
 - **OM-M7** `tpcpoint`/`tpcpatch` are planned but absent from master
   MEOS and the figure — out of the drift-gated SoT until MEOS adds them.
-- **OM-P6** PyMEOS's collection factory maps 15 collection types and
-  leaves out the BigInt, CBuffer, NPoint, Pose and cell collections that
-  its generated classes define.
 
 Reporting only — the fixes land as separate PRs in those repos by their
 own sessions.

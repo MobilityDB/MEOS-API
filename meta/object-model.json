@@ -1246,7 +1246,7 @@
       "pose",
       "rgeo"
     ],
-    "note": "cbuffer / npoint / pose / rgeo are FULL user-facing temporal types and ARE in scope — full leaf classes like every other type, never deferred or excluded from any parity headline. The companion Box and Collection hierarchies are in scope because the closed algebra requires them to type method returns/arguments. Where the parity oracle (PyMEOS) lacks a class that MEOS defines, that is incomplete work in the oracle to close (a gap with a stated correction), never an accepted exclusion of the MEOS class.",
+    "note": "cbuffer / npoint / pose / rgeo are FULL user-facing temporal types and ARE in scope — full leaf classes like every other type, never deferred or excluded from any parity headline. The companion Box and Collection hierarchies are in scope because the closed algebra requires them to type method returns/arguments. Where a binding lacks a class that MEOS defines, that is incomplete work in the binding to close, never an accepted exclusion of the MEOS class.",
     "hostTypes": {
       "types": ["DateADT", "TimeADT", "TimeTzADT", "Timestamp", "TimestampTz", "Interval"],
       "ruling": "The owner, 2026-11-12 (MobilityDB #3353, IO-B23): \"time types should be using their native language (e.g. Python) ones\".",
@@ -1322,14 +1322,6 @@
         "location": "MEOS catalog (MeosType enum) + manual Figure 7.1",
         "observed": "tpcpoint (temporal point-cloud point) and tpcpatch (temporal point-cloud patch) are absent from master MEOS (0 hits in meos/include, meos/src, doc/*.xml) and from Figure 7.1. They are planned spatial leaf types not yet in the drift-gated source of truth.",
         "suggested": "Add T_TPCPOINT/T_TPCPATCH to the MeosType enum + MEOS_TEMPTYPE_CATALOG and the tpcpoint_*/tpcpatch_* API; this model derives them automatically once present (TSpatial conditional-guarded leaves). Until then they are honestly out of scope, never fabricated."
-      },
-      {
-        "id": "OM-P6",
-        "side": "pymeos",
-        "severity": "missing-class",
-        "location": "PyMEOS pymeos/factory.py _CollectionFactory._mapper",
-        "observed": "The collection factory maps 15 collection types; BigIntSet, BigIntSpan, BigIntSpanSet, CBufferSet, NPointSet, PoseSet, H3IndexSet, QuadbinSet and S2CellSet are generated classes it does not map, so a function answering one of them has no class to wrap the answer in.",
-        "suggested": "Generate the full Collection hierarchy from companions.Collection so closed-algebra returns are typeable on every binding."
       }
     ]
   }
