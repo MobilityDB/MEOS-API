@@ -259,7 +259,8 @@ def state_type_encodings(idl, model=None):
         enc = _encoding(f["name"], _DECODERS)
         if enc and "*" in p0c and ("*" in retc or ret.get("typedef")):
             if enc in _BYTE_ENCODINGS:
-                aux = _byte_reader_aux(f) if _base(p0c) == "uint8_t" else None
+                aux = (_byte_reader_aux(f)
+                       if _base(p0.get("canonical") or p0c) == "uint8_t" else None)
             else:
                 aux = _trailing(f) if _base(p0c) in _STRING_PTR_BASES else None
             if aux is not None:
@@ -272,8 +273,8 @@ def state_type_encodings(idl, model=None):
         enc = _encoding(f["name"], _ENCODERS)
         if (enc and retc.count("*") == 1
                 and (p0c.count("*") == 1 or (p0.get("typedef") and "*" not in p0c))
-                and _base(retc) in ({"uint8_t"} if enc in _BYTE_ENCODINGS
-                                    else _STRING_PTR_BASES)):
+                and (_base(ret.get("canonical") or retc) == "uint8_t"
+                     if enc in _BYTE_ENCODINGS else _base(retc) in _STRING_PTR_BASES)):
             aux = _trailing(f)
             if aux is not None:
                 add(encoders, _cls(p0), f, aux, enc,
@@ -452,9 +453,10 @@ def _byte_codec(cls, fns):
     uint8_t *, size_t)`` and the writer ``uint8_t *f(T, uint8_t, size_t *)``, the shapes
     #build_type_encodings of parser/enrich.py reads for a structure."""
     dec = [f["name"] for f in fns if f["returnType"].get("typedef") == cls
-           and [_base(p["cType"]) for p in f.get("params") or []] == ["uint8_t", "size_t"]]
+           and [_base(p.get("canonical") or p["cType"]) for p in f.get("params") or []]
+           == ["uint8_t", "size_t"]]
     enc = [f["name"] for f in fns if (f.get("params") or [{}])[0].get("typedef") == cls
-           and _base(f["returnType"].get("c")) == "uint8_t"
+           and _base(f["returnType"].get("canonical") or f["returnType"].get("c")) == "uint8_t"
            and len(f.get("params") or []) == 3]
     if len(dec) == 1 and len(enc) == 1:
         return {"decoder": dec[0], "encoder": enc[0]}
