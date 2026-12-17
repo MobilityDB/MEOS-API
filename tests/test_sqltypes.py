@@ -148,10 +148,11 @@ class ElementTests(unittest.TestCase):
         ], "typeEncodings": {}}
 
     def test_element_of_an_integer_array(self):
-        """integer[] is an int array, read and written by the core io functions of int32_t, as
-        #AttachTests.test_c_type_codec_and_image reads a value type's codec."""
+        """integer[] is read and written by the core io functions of int32_t, as
+        #AttachTests.test_c_type_codec_and_image reads a value type's codec, and its element is the
+        int32_t they read and write, although the array opposite integer[] is declared over int."""
         e = attach_sql_types(self.catalog())["sqlTypes"]["integer"]["element"]
-        self.assertEqual((e["cType"], e["byValue"]), ("int", True))
+        self.assertEqual((e["cType"], e["byValue"]), ("int32_t", True))
         self.assertEqual((e["codec"]["decoder"], e["codec"]["encoder"]), ("int32_in", "int32_out"))
         self.assertEqual(e["codec"]["encoderAux"], [])
 
@@ -186,7 +187,7 @@ class ContractTests(unittest.TestCase):
         """Each SQL scalar whose array a signature passes or answers states the C element of the
         array and the core reader and writer of that element, over the generated catalog as
         #ContractTests.test_geometry_and_geography_keep_their_srid reads it."""
-        want = {"integer": ("int", "int32_in", "int32_out"), "bigint": ("int64_t", "int64_in", "int64_out"),
+        want = {"integer": ("int32_t", "int32_in", "int32_out"), "bigint": ("int64_t", "int64_in", "int64_out"),
                 "boolean": ("bool", "bool_in", "bool_out"), "float": ("double", "float8_in", "float8_out"),
                 "date": ("DateADT", "date_in", "date_out"),
                 "timestamptz": ("TimestampTz", "timestamptz_in", "timestamptz_out"),
