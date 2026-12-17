@@ -262,6 +262,27 @@ class CodecTests(unittest.TestCase):
         self.assertEqual((c["in"], c["out"]), (None, None))
         self.assertEqual(errors, [])
 
+    def test_the_wkb_bytes_are_read_by_their_width_whatever_their_name(self):
+        """A header spelling the bytes by PostgreSQL's name, ``const uint8 *``, states
+        the same codec as one spelling them ``const uint8_t *``: both read uint8_t, as
+        #test_the_wkb_bytes_reader_states_their_length reads the second."""
+        reader = fn("cbuffer_from_wkb", "Cbuffer *",
+                    [("const uint8_t *", "wkb"), ("size_t", "size")],
+                    [sig("cbufferFromBinary", ["bytea"], "cbuffer"),
+                     sig("cbufferFromEWKB", ["bytea"], "cbuffer")])
+        writer = fn("cbuffer_as_wkb", "uint8_t *",
+                    [(self.CB, "cb"), ("uint8_t", "variant"), ("size_t *", "size_out")],
+                    [sig("asBinary", ["cbuffer", "text"], "bytea")],
+                    shape={"outParams": ["size_out"]})
+        reader["params"][0]["cType"] = "const uint8 *"
+        writer["returnType"]["c"] = "uint8 *"
+        writer["params"][1]["cType"] = "uint8"
+        c, errors = self._cbuffer([reader, writer])
+        self.assertEqual(c["decoders"], {"wkb": "cbuffer_from_wkb",
+                                         "ewkb": "cbuffer_from_wkb"})
+        self.assertEqual(c["encoders"], {"wkb": "cbuffer_as_wkb"})
+        self.assertEqual(errors, [])
+
     def test_a_writer_of_some_types_of_a_class_is_no_codec_of_the_class(self):
         """A function serving some of the SQL types of a class is stated for those
         alone, as ``tspatial_as_ewkt`` writes no ``tint``."""
