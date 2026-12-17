@@ -17,6 +17,10 @@ once, keyed by SQL type, so no binding derives it again:
   the trailing inputs each takes by name (``decoderAux``, ``encoderAux``).
 - ``image``: the copy and the size of the block the C type is laid in, the catalog's
   ``typeEncodings[C].image``, for a type carried in a codec and not by value.
+- ``element``: for a SQL scalar whose array a signature passes or answers, the text ``codec``
+  of an element of the array (#_text_codec) and its ``cType``, the C type that codec reads and
+  writes: integer's element is the int32_t of int32_in and int32_out, whatever C type an array
+  opposite integer[] is declared over, since an array of indices or counts is a plain int one.
 
 The rules are those of JMEOS's ``SqlModel`` (``tools/codegen_jvm.py``: ``_align``, ``_codecs``
 and its image), stated here over the public functions, which every binding may call; it reads
@@ -270,9 +274,11 @@ def attach_sql_types(idl):
                         and (im.get('size') in callable_ or isinstance(im.get('sizeBytes'), int)):
                     entry['image'] = im
         out[sql] = entry
+    byname = {f['name']: f for f in fns}
     for sql, el in sorted(_array_elements(fns).items()):
         codec = _text_codec(el, fns, enc, callable_)
         if codec:
-            out.setdefault(sql, {})['element'] = {'cType': el, 'byValue': '*' not in el, 'codec': codec}
+            ct = _norm_c(byname[codec['decoder']]['returnType']['canonical'])
+            out.setdefault(sql, {})['element'] = {'cType': ct, 'byValue': '*' not in ct, 'codec': codec}
     idl['sqlTypes'] = out
     return idl
