@@ -69,6 +69,10 @@ _CANON_ALIAS = {
     "int64_t": {"long", "longint", "longlong"},
 }
 
+# The PostgreSQL width names #_TYPE_MAP maps onto their <stdint.h> type: a slot spelled
+# with one keeps it as its c-field, the <stdint.h> name being its `canonical`.
+_WIDTH_NAMES = {name for name, std in _TYPE_MAP.items() if std == name + "_t"}
+
 _NAMES = "|".join(sorted(_TYPE_MAP, key=len, reverse=True))
 # optional const, a recoverable base, optional pointer stars, optional identifier
 _DECL_RE = re.compile(
@@ -164,8 +168,11 @@ def recover_collapsed_types(idl, headers_dir):
         # the name the header declares, which #normalize_canonical states as the slot's
         # `typedef` when it names a type of its own
         slot["_declared"] = _base_name(original)
-        rewrote = slot.get(key) != recovered
-        slot[key] = recovered
+        # A fixed-width integer keeps the header's spelling in the c-field (`int64`), its
+        # <stdint.h> name going to `canonical` alone, as libclang states an `int32` slot.
+        spelled = original if _base_name(original) in _WIDTH_NAMES else recovered
+        rewrote = slot.get(key) != spelled
+        slot[key] = spelled
         canon = _nospace(slot.get("canonical"))
         if canon in recoverable or canon in _CANON_ALIAS.get(_nospace(recovered), ()):
             rewrote = rewrote or slot.get("canonical") != recovered
