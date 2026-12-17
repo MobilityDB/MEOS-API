@@ -235,8 +235,8 @@ class TypeRecoverTests(unittest.TestCase):
 
     def test_genuine_int_left_untouched(self):
         # ``int`` is not a recoverable base name.
-        self.assertEqual(self._ret("intspan_width"), "int")   # genuine scalar int
-        self.assertEqual(self._ret("tint_values"), "int *")   # genuine int array
+        self.assertEqual(self._ret("temporal_num_instants"), "int")       # genuine scalar int
+        self.assertEqual(self._ret("edwithin_tgeoarr_tgeoarr"), "int *")  # genuine int array
 
     # ---- the class: no typedef reads as a platform integer ------------------
 
