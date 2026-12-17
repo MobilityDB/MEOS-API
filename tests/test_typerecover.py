@@ -119,23 +119,28 @@ class TypeRecoverTests(unittest.TestCase):
         self.assertEqual(self._ret("temporal_eq"), "bool")          # scalar
         self.assertEqual(self._ret("tbool_values"), "bool *")       # pointer return
         self.assertEqual(self._ret("temporal_timestamps"), "TimestampTz *")
-        self.assertEqual(self._ret("bigintset_values"), "int64_t *")
+        self.assertEqual(self._ret("bigintset_values"), "int64 *")
+        self.assertEqual(self.by_name["bigintset_values"]["returnType"]["canonical"],
+                         "int64_t *")
         self.assertEqual(self._ret("th3index_values"), "uint64_t *")
 
     def test_uint64_recovered(self):
         # The bare PG ``uint64`` typedef collapses to ``int`` and must recover
-        # to ``uint64_t`` (like ``int64`` -> ``int64_t``), else 64-bit values
-        # (hash seeds, quadbin cells) truncate to 32 bits in generated
-        # bindings. These ``*_hash_extended`` functions use the bare ``uint64``
-        # typedef (not the H3Index/Quadbin aliases), so they recover only when
-        # the ``uint64`` map entry is present — a guard against dropping it.
-        self.assertEqual(self._ret("set_hash_extended"), "uint64_t")
-        self.assertEqual(self._ret("span_hash_extended"), "uint64_t")
-        self.assertIn("uint64_t", self._param_ctypes("set_hash_extended"))
+        # to the header's ``uint64``, canonical ``uint64_t`` (like ``int64``),
+        # else 64-bit values (hash seeds, quadbin cells) truncate to 32 bits in
+        # generated bindings. These ``*_hash_extended`` functions use the bare
+        # ``uint64`` typedef (not the H3Index/Quadbin aliases), so they recover
+        # only when the ``uint64`` map entry is present — a guard against
+        # dropping it.
+        for name in ("set_hash_extended", "span_hash_extended"):
+            rt = self.by_name[name]["returnType"]
+            self.assertEqual(rt["c"], "uint64", name)
+            self.assertEqual(rt["canonical"], "uint64_t", name)
+        self.assertIn("uint64", self._param_ctypes("set_hash_extended"))
 
     def test_uint32_recovered(self):
         # The bare PG ``uint32`` typedef collapses to ``int`` and must recover
-        # to ``uint32_t`` (like ``uint64`` -> ``uint64_t``), else the unsigned
+        # to the header's ``uint32`` (like ``uint64``), else the unsigned
         # 32-bit hash return renders as a signed ``int`` in every generated
         # binding (values >= 2**31 flip sign). Every MEOS ``*_hash`` returns the
         # bare ``uint32`` typedef, so they recover only when the ``uint32`` map
@@ -143,10 +148,30 @@ class TypeRecoverTests(unittest.TestCase):
         # recurrently-lost ``uint64`` entry above.
         for name in ("set_hash", "span_hash", "spanset_hash",
                      "tbox_hash", "temporal_hash"):
-            self.assertEqual(self._ret(name), "uint32_t", name)
+            self.assertEqual(self._ret(name), "uint32", name)
         # Genuine ``int`` returns (e.g. numValues) must stay untouched: the
         # recovery only fires where the header text spells ``uint32``.
         self.assertEqual(self._ret("set_num_values"), "int")
+
+    def test_a_width_name_keeps_its_spelling_and_states_its_standard_type(self):
+        # A slot the header spells with a PostgreSQL width name keeps it as its
+        # c-field, as an ``int32`` slot does, and states the <stdint.h> type as
+        # its ``canonical``: a binding reads the width from ``canonical`` alone.
+        import re
+        width = re.compile(r"^(const )?(u?int(?:8|16|32|64))( \*+)?$")
+        seen, wrong = 0, []
+        for f in self.by_name.values():
+            for t in [f["returnType"]] + f.get("params", []):
+                c = t.get("c") or t.get("cType") or ""
+                m = width.match(c)
+                if not m:
+                    continue
+                seen += 1
+                want = f"{m.group(1) or ''}{m.group(2)}_t{m.group(3) or ''}"
+                if t.get("canonical") != want:
+                    wrong.append((f["name"], c, t.get("canonical")))
+        self.assertGreater(seen, 0, "no slot spelled with a width name")
+        self.assertEqual(wrong, [], f"width names without their standard type: {wrong[:5]}")
 
     def test_uint32_canonical_normalized(self):
         # A uint32_t slot's fully-resolved ``canonical`` is the platform builtin
@@ -156,7 +181,7 @@ class TypeRecoverTests(unittest.TestCase):
         # of dropping it -- the uint32 sibling of the uint64 canonical guard below.
         for name in ("temporal_hash", "set_hash", "span_hash", "tbox_hash"):
             rt = self.by_name[name]["returnType"]
-            self.assertEqual(rt["c"], "uint32_t", f"{name} c")
+            self.assertEqual(rt["c"], "uint32", f"{name} c")
             self.assertEqual(rt["canonical"], "uint32_t", f"{name} canonical")
         # No uint32 typedef slot is left as the platform "unsigned int" (genuine
         # ``unsigned int`` params such as PG ``Oid`` keep cType "unsigned int").
