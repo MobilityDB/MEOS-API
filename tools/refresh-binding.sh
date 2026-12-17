@@ -114,7 +114,7 @@ WORK_DIR="$(cd "$WORK_DIR" && pwd)"
 # Read the binding's last-leg description; apply defaults, then let CLI flags override.
 ENGINE=""; BUILD_DIR="."; BUILD_LIBMEOS="true"; MDB_REF="master"
 FAMILIES="-DALL=ON"; CATALOG_DEST="tools/meos-idl.json"; JMEOS_COORDS=""; BUILD_CMD=""
-GENERATOR_DEST=""; DEPENDS=""; WARN_PATHS=""
+GENERATOR_DEST=""; DEPENDS=""
 # shellcheck source=/dev/null
 . "$BINDING/tools/refresh.conf"
 [ -n "$BUILD_CMD" ] || { echo "refresh.conf: BUILD_CMD is required" >&2; exit 2; }
@@ -130,8 +130,13 @@ resolve_repo() {  # name url ref existing_path -> echoes absolute path
   fi
   dir="$WORK_DIR/$name"
   if [ -d "$dir/.git" ]; then
+    # The clone is the refresh's own, and the files an earlier refresh generated into it (a
+    # DEPENDS binding's pymeos_cffi/functions.py) are its output: the ref is checked out over
+    # them and what they added is removed, so the clone holds the ref as the fresh clone of
+    # #resolve_repo below does
     git -C "$dir" fetch --quiet "$url" "$ref"
-    git -C "$dir" checkout --quiet FETCH_HEAD
+    git -C "$dir" checkout --quiet --force FETCH_HEAD
+    git -C "$dir" clean --quiet -fdx
   else
     # --branch takes a branch or a tag, so a pinned binding's commit SHA falls through to a
     # full clone -- which lands on the default branch and must still be moved onto the ref.
