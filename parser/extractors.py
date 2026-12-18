@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from parser.families import all_families, header_family, headers_dir, subdir_family
+from parser.nullable import _TAG as _NULLABLE
 
 
 def _canonical_spelling(ty) -> str:
@@ -354,7 +355,8 @@ def extract_struct(node) -> dict:
     alignment clang gives the record. A structure only declared (`struct NumericData;`)
     has no size nor alignment and states neither, as #extract_enum states a value's
     `doc` only where the value carries one. A field states `sqlName` only where its
-    comment carries `@sqlname` (#_sql_name)."""
+    comment carries `@sqlname` (#_sql_name), and `nullable` only where it carries
+    `@nullable`."""
     size = node.type.get_size()
     return {
         "name": node.spelling,
@@ -372,6 +374,9 @@ def extract_struct(node) -> dict:
                 "canonical": _canonical_c_spelling(f.type),
                 "offset_bits": node.type.get_offset(f.spelling),
                 **({"sqlName": n} if (n := _sql_name(f.raw_comment)) else {}),
+                # a field its comment tags @nullable may hold NULL, read by the pattern a
+                # @param entry is read by (#_TAG of parser/nullable.py)
+                **({"nullable": True} if _NULLABLE.search(f.raw_comment or "") else {}),
             }
             for f in node.get_children()
             if f.kind == clang.cindex.CursorKind.FIELD_DECL
