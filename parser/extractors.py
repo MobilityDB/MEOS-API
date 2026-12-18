@@ -353,7 +353,8 @@ def extract_struct(node) -> dict:
     `STBox`) is that many bytes, at an address a multiple of `alignBytes`, the
     alignment clang gives the record. A structure only declared (`struct NumericData;`)
     has no size nor alignment and states neither, as #extract_enum states a value's
-    `doc` only where the value carries one."""
+    `doc` only where the value carries one. A field states `sqlName` only where its
+    comment carries `@sqlname` (#_sql_name)."""
     size = node.type.get_size()
     return {
         "name": node.spelling,
@@ -370,11 +371,25 @@ def extract_struct(node) -> dict:
                 # spelled as #extract_callback spells a parameter's
                 "canonical": _canonical_c_spelling(f.type),
                 "offset_bits": node.type.get_offset(f.spelling),
+                **({"sqlName": n} if (n := _sql_name(f.raw_comment)) else {}),
             }
             for f in node.get_children()
             if f.kind == clang.cindex.CursorKind.FIELD_DECL
         ],
     }
+
+
+# The name a field has in SQL, ending its comment: `/**< ... @sqlname dim_no */`.
+_SQLNAME = re.compile(r"@sqlname\s+([A-Za-z_]\w*)")
+
+
+def _sql_name(raw: str | None) -> str | None:
+    """The name `@sqlname` gives a structure's field in SQL, or `None` when its comment
+    states none: a struct whose values cross into SQL as rows states the name of each
+    column there (the fields of `PCDimensionSpec` are those of `pointcloud_dimensions`),
+    and a binding builds the keys of its structured value from it."""
+    m = _SQLNAME.search(raw or "")
+    return m.group(1) if m else None
 
 
 def _comment_text(raw: str) -> str:
