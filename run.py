@@ -599,7 +599,7 @@ def main():
     # State every cast MobilityDB declares and the public MEOS function it calls, so an
     # engine binding registers the casts of the SQL surface instead of writing them by hand.
     if SQL_SRC.exists():
-        idl, ncast, ncastfn = attach_sql_casts(idl, SQL_SRC)
+        idl, ncast, ncastfn = attach_sql_casts(idl, SQL_SRC, MEOS_SRC)
         print(f"      SQL casts: {ncast} ({ncastfn} through a public MEOS function)", file=sys.stderr)
     idl_path = OUTPUT_DIR / "meos-idl.json"
     with open(idl_path, "w") as f:

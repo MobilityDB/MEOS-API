@@ -120,6 +120,70 @@ class SqlCastTests(unittest.TestCase):
         self.assertEqual(keys, sorted(keys))
 
 
+TEXT_CASTS = """
+CREATE FUNCTION tintFromText(text)
+  RETURNS tint
+  AS 'MODULE_PATHNAME', 'Temporal_from_text'
+  LANGUAGE C IMMUTABLE STRICT PARALLEL SAFE;
+CREATE CAST (text AS tint) WITH FUNCTION tintFromText(text);
+CREATE FUNCTION tjsonbFromText(text)
+  RETURNS tjsonb
+  AS 'MODULE_PATHNAME', 'Temporal_from_text'
+  LANGUAGE C IMMUTABLE STRICT PARALLEL SAFE;
+CREATE CAST (text AS tjsonb) WITH FUNCTION tjsonbFromText(text);
+"""
+
+TEXT_READERS = """
+/**
+ * @brief Return a temporal integer from its text
+ * @csqlfn #Temporal_in(), #Temporal_from_text()
+ */
+Temporal *
+tint_in(const char *str)
+{
+}
+
+/**
+ * @brief Return a temporal JSONB from its text
+ * @csqlfn #Temporal_in(), #Temporal_from_text()
+ */
+Temporal *
+tjsonb_in(const char *str)
+{
+}
+"""
+
+
+class SqlCastWrapperTests(unittest.TestCase):
+    """A cast through a wrapper a function states in its @csqlfn after its first one."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "sql").mkdir()
+        (root / "sql" / "casts.in.sql").write_text(TEXT_CASTS)
+        (root / "src").mkdir()
+        (root / "src" / "readers.c").write_text(TEXT_READERS)
+
+        def reader(name, sqlname):
+            f = fn(name, "Temporal_in", [])
+            f["sqlSignatures"] = [{"sqlName": sqlname, "args": ["text"]}]
+            return f
+
+        idl = {"functions": [reader("tint_in", "tintFromText"), reader("tjsonb_in", "tjsonbFromText")]}
+        self.idl, _, _ = attach_sql_casts(idl, root / "sql", root / "src")
+        self.casts = {(c["source"], c["target"]): c for c in self.idl["sqlCasts"]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_the_wrapper_of_the_csqlfn(self):
+        self.assertEqual(self.casts[("text", "tjsonb")]["function"], "tjsonb_in")
+
+    def test_told_apart_by_the_sql_name(self):
+        self.assertEqual(self.casts[("text", "tint")]["function"], "tint_in")
+
+
 @unittest.skipUnless(IDL.exists(), "output/meos-idl.json not generated")
 class SqlCastContractTests(unittest.TestCase):
     """The casts of the generated catalog."""
