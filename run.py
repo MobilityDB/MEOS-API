@@ -35,6 +35,7 @@ from parser.sqlcasts import attach_sql_casts
 from parser.sqltypes import attach_sql_types
 from parser.sqlfn import (attach_sqlfn_map, attach_aggfn_map, attach_row_sources,
                           attach_array_shapes, attach_claims_fit, attach_input_shapes,
+                          attach_declared_signatures,
                           attach_sqlaggfn_map, lint_container_family_csqlfn,
                           lint_ea_sqlfn, lint_positional_sqlfn,
                           lint_sqlfn_case_collisions, state_deployed_sqlfn)
@@ -493,6 +494,11 @@ def main():
         # and the C parameters a wrapper fills from a two-dimensional array it takes
         idl, ninputs = attach_input_shapes(idl)
         print(f"      SQL signatures stating the layout of an array they take: {ninputs}",
+              file=sys.stderr)
+        # and the signature a @sqlfn's C declaration gives when MobilityDB creates no SQL
+        # function of the name
+        idl, ndeclared = attach_declared_signatures(idl)
+        print(f"      SQL signatures read from the C declaration: {ndeclared}",
               file=sys.stderr)
 
     # State each SQL function composed over the functions of another type, its casts,

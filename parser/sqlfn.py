@@ -693,6 +693,82 @@ def attach_input_shapes(idl, declared=None):
     return idl, n
 
 
+# The SQL type of a by-value C parameter of a signature #attach_declared_signatures derives:
+# a MEOS base type of #C_BASE_TYPES in PostgreSQL's spelling (#SQL_ALIASES), `uint32`
+# read as `integer`, as the 19 SQL signatures of a `uint32` parameter read it (PostgreSQL
+# has no unsigned type), and a C string as `text`. A type with two SQL types (GSERIALIZED is
+# a geometry or a geography) has none here, so a function taking it states no signature.
+_DECLARED_SQL = {**{c: SQL_ALIASES.get(m, m) for c, m in C_BASE_TYPES.items()
+                    if isinstance(m, str)},
+                 "uint32": "integer", "char": "text"}
+
+
+def _declared_arg(param, arrays, structs):
+    """(SQL type, input layout) of `param` of a function no SQL signature states, as
+    #attach_declared_signatures reads it, or None when its C type has no one SQL type."""
+    base, stars = _c_base(param["canonical"])
+    if param["name"] in arrays:
+        struct = structs.get(base)
+        if stars != 1 or not struct or not struct.get("fields") \
+                or not all(fl.get("sqlName") for fl in struct["fields"]):
+            return None
+        return f"{base}[]", {"values": param["name"], "count": arrays[param["name"]]}
+    if base == "char" and stars == 1:
+        return "text", None
+    if stars:
+        return None
+    return (_DECLARED_SQL[base], None) if base in _DECLARED_SQL else None
+
+
+def attach_declared_signatures(idl):
+    """(idl, number of signatures derived) once each public function whose `@sqlfn` names a
+    SQL function MobilityDB does not create states the signature its C declaration gives,
+    marked `fromDeclaration`. MobilityDB registers a point cloud schema by inserting its
+    rows, so pointCloudSchemaRegister, the `@sqlfn` of meos_pc_schema_register_dims, has no
+    SQL signature to read; its parameters are `integer`, `integer`, `text` and the rows of
+    its dimensions.
+
+    A by-value parameter takes the SQL type #_DECLARED_SQL gives its C type. An array of
+    `shape.inputArrays` whose element is a structure each field of which states its
+    `sqlName` is one argument, an array of that structure, its layout stated as
+    `inputShape`, as #attach_input_shapes states it: `values` the C array, `count` the
+    parameter of its length, which is no argument of its own. A function with an out
+    parameter, or a parameter or return of no one SQL type, states none."""
+    structs = {s["name"]: s for s in idl.get("structs") or ()}
+    n = 0
+    for f in idl["functions"]:
+        if f.get("api") != "public" or not f.get("sqlfn") or f.get("sqlSignatures"):
+            continue
+        shape = f.get("shape") or {}
+        if shape.get("outParams"):
+            continue
+        arrays = {a["param"]: a["lengthFrom"]["name"] for a in shape.get("inputArrays") or ()
+                  if (a.get("lengthFrom") or {}).get("kind") == "param"}
+        counts = set(arrays.values())
+        ret = _c_base(f["returnType"]["canonical"])
+        ret_sql = "void" if ret == ("void", 0) else \
+            (_DECLARED_SQL.get(ret[0]) if not ret[1] else None)
+        args, layout = [], {}
+        for p in f.get("params") or ():
+            if p["name"] in counts:
+                continue
+            typed = _declared_arg(p, arrays, structs)
+            if typed is None:
+                break
+            if typed[1]:
+                layout[str(len(args))] = typed[1]
+            args.append(typed[0])
+        else:
+            if ret_sql is None:
+                continue
+            sig = {"args": args, "ret": ret_sql, "fromDeclaration": True}
+            if layout:
+                sig["inputShape"] = layout
+            f["sqlSignatures"] = [sig]
+            n += 1
+    return idl, n
+
+
 def _c_base(ctype):
     """A C type without `const`, `struct` and its pointer levels, with the
     `<stdint.h>` spellings read as MEOS's own (`int64_t` is `int64`), and the number of
