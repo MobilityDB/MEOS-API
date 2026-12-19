@@ -21,6 +21,7 @@ when the object model also names a member ``e<Stem>`` or ``a<Stem>``: ``tEqual``
 This adds one field to entries the catalog already holds, as #attach_enum_text of
 parser/enumtext.py adds ``text`` to an enumeration.
 """
+
 from __future__ import annotations
 
 import re

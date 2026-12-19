@@ -8,6 +8,7 @@ never an override.
 
 Plain unittest, no pytest dependency; synthetic sources via a temp dir.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,8 +91,7 @@ tjsonb_object_field(const Temporal *temp, const text *key)
             meos.mkdir()
             (meos / "j.c").write_text(src)
             direct = _meos_direct_sql(str(meos))
-        self.assertEqual(direct.get("tjsonb_object_field"),
-                         ("tjsonbObjectField", "->"))
+        self.assertEqual(direct.get("tjsonb_object_field"), ("tjsonbObjectField", "->"))
 
     def test_direct_map_needs_sqlfn_and_skips_csqlfn_blocks(self):
         with tempfile.TemporaryDirectory() as d:

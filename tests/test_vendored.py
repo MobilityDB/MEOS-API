@@ -5,6 +5,7 @@ Runs without libclang or pytest:  python3 tests/test_vendored.py
 A hermetic fixture exercises the classification; a source check asserts it against
 the installed headers when they are available (skipped, never fabricated, when not).
 """
+
 import os
 import sys
 import tempfile
@@ -50,7 +51,6 @@ extern int pc_patch_sort(void);
 
 
 class VendoredMarkerTest(unittest.TestCase):
-
     def setUp(self):
         _vendored_cache.clear()
 
@@ -81,7 +81,6 @@ class VendoredMarkerTest(unittest.TestCase):
 
 
 class VendoredSourceTest(unittest.TestCase):
-
     def test_installed_headers_split_by_provenance(self):
         inc = os.environ.get("MEOS_INCLUDE_DIR")
         if not inc or not Path(inc, "meos.h").exists():

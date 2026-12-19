@@ -11,9 +11,10 @@ layer (a SQL function declared without ``STRICT`` + the wrapper's ``PG_ARGISNULL
 guards).
 
 The extractor walks the MEOS sources, pairs each Doxygen block with the function
-it documents, and records the params whose description carries the tag.  The result feeds ``shape.nullable`` in the IDL so every binding can guard the
-param.
+it documents, and records the params whose description carries the tag.  The
+result feeds ``shape.nullable`` in the IDL so every binding can guard the param.
 """
+
 from __future__ import annotations
 
 import re
@@ -27,15 +28,17 @@ from parser.outparam import _FUNC, doxygen_sources
 # One @param entry: capture the direction, the (possibly comma-separated) names and
 # the description, which runs to the next line opening a Doxygen command.
 _PARAM = re.compile(
-    r'@param\[(?P<dir>[^\]]*)\]\s+(?P<names>\w+(?:\s*,\s*\w+)*)\s+(?P<desc>.*?)'
-    r'(?=\n\s*\*\s*@|\*/|\Z)', re.S)
+    r"@param\[(?P<dir>[^\]]*)\]\s+(?P<names>\w+(?:\s*,\s*\w+)*)\s+(?P<desc>.*?)"
+    r"(?=\n\s*\*\s*@|\*/|\Z)",
+    re.S,
+)
 # The @nullable tag inside a @param description, of an input or of an output a
 # caller may pass as NULL to skip it. A line opening with @nullable ends the
 # description before it, so the tag is read only where it qualifies one entry.
-_TAG = re.compile(r'(?<![\w@])@nullable\b')
+_TAG = re.compile(r"(?<![\w@])@nullable\b")
 # The @freed and @borrowed tags of a @param entry, read by #attach_ownership of
 # parser/ownership.py and removed, as @nullable is, from the description a binding shows.
-_FREED_TAG = re.compile(r'(?<![\w@])@(?:freed|borrowed)\b')
+_FREED_TAG = re.compile(r"(?<![\w@])@(?:freed|borrowed)\b")
 
 
 def extract_nullable(meos_root: str | Path) -> dict[str, list[str]]:
@@ -91,7 +94,7 @@ def merge_nullable(idl: dict, meos_root: str | Path) -> tuple[dict, int]:
 
 # The @brief of a Doxygen block: its text runs to the next line opening a command, to a
 # blank comment line, or to the end of the block, as #_PARAM reads a @param entry.
-_BRIEF = re.compile(r'@brief\s+(?P<text>.*?)(?=\n\s*\*\s*@|\n\s*\*\s*\n|\*/|\Z)', re.S)
+_BRIEF = re.compile(r"@brief\s+(?P<text>.*?)(?=\n\s*\*\s*@|\n\s*\*\s*\n|\*/|\Z)", re.S)
 
 
 def extract_briefs(meos_root: str | Path) -> dict[str, str]:
@@ -105,8 +108,7 @@ def extract_briefs(meos_root: str | Path) -> dict[str, str]:
             bm = _BRIEF.search(m.group("doc"))
             if not bm:
                 continue
-            text = " ".join(ln.strip().lstrip("*").strip()
-                            for ln in bm.group("text").splitlines())
+            text = " ".join(ln.strip().lstrip("*").strip() for ln in bm.group("text").splitlines())
             text = " ".join(text.split())
             if text:
                 out.setdefault(m.group("name"), text)

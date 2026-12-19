@@ -9,6 +9,7 @@ name and the argument types it is called with.
 The catalog is synthetic and the SQL sits in a temp dir, as #CompositionTests of
 tests/test_compositions.py arranges them. Plain unittest, no pytest dependency.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,27 +18,30 @@ from parser.aggregates import attach_aggregates
 
 
 def _fn(name, sqlfn, sigs, api="public"):
-    return {"name": name, "sqlfn": sqlfn, "api": api,
-            "sqlSignatures": [{"sqlName": sqlfn, **s} for s in sigs]}
+    return {"name": name, "sqlfn": sqlfn, "api": api, "sqlSignatures": [{"sqlName": sqlfn, **s} for s in sigs]}
 
 
 FUNCTIONS = [
-    _fn("temporal_tcount_transfn", "tCountTransition",
-        [{"args": ["internal", "tgeompoint"], "ret": "internal"}]),
-    _fn("temporal_tcount_combinefn", "tcount_combinefn",
-        [{"args": ["internal", "internal"], "ret": "internal"}]),
-    _fn("temporal_tagg_finalfn", "tCount",
-        [{"args": ["internal"], "ret": "tint", "sqlName": "tint_tagg_finalfn"},
-         {"args": ["internal"], "ret": "tfloat", "sqlName": "tfloat_tagg_finalfn"}]),
-    _fn("tnumber_wavg_transfn", "wavg_transfn",
-        [{"args": ["internal", "tfloat", "interval"], "ret": "internal"}]),
-    _fn("tspatial_extent_transfn", "stbox_extent_transfn",
-        [{"args": ["stbox", "tgeompoint"], "ret": "stbox"}]),
-    _fn("set_union_finalfn", "floatset_union_finalfn",
-        [{"args": ["internal"], "ret": "floatset"}]),
+    _fn("temporal_tcount_transfn", "tCountTransition", [{"args": ["internal", "tgeompoint"], "ret": "internal"}]),
+    _fn("temporal_tcount_combinefn", "tcount_combinefn", [{"args": ["internal", "internal"], "ret": "internal"}]),
+    _fn(
+        "temporal_tagg_finalfn",
+        "tCount",
+        [
+            {"args": ["internal"], "ret": "tint", "sqlName": "tint_tagg_finalfn"},
+            {"args": ["internal"], "ret": "tfloat", "sqlName": "tfloat_tagg_finalfn"},
+        ],
+    ),
+    _fn("tnumber_wavg_transfn", "wavg_transfn", [{"args": ["internal", "tfloat", "interval"], "ret": "internal"}]),
+    _fn("tspatial_extent_transfn", "stbox_extent_transfn", [{"args": ["stbox", "tgeompoint"], "ret": "stbox"}]),
+    _fn("set_union_finalfn", "floatset_union_finalfn", [{"args": ["internal"], "ret": "floatset"}]),
     # the transition of an aggregate whose MEOS function is internal
-    _fn("temporal_app_tinst_transfn", "appendInstantTransition",
-        [{"args": ["tfloat", "tfloat"], "ret": "tfloat"}], api="internal"),
+    _fn(
+        "temporal_app_tinst_transfn",
+        "appendInstantTransition",
+        [{"args": ["tfloat", "tfloat"], "ret": "tfloat"}],
+        api="internal",
+    ),
 ]
 
 DECLARED = """
@@ -65,7 +69,9 @@ CREATE FUNCTION temporal_append_finalfn(tfloat)
   RETURNS tfloat AS 'MODULE_PATHNAME', 'Temporal_append_finalfn' LANGUAGE C;
 """
 
-AGGREGATES = DECLARED + """
+AGGREGATES = (
+    DECLARED
+    + """
 CREATE AGGREGATE tCount(tgeompoint) (
   SFUNC = tCountTransition,
   STYPE = internal,
@@ -99,6 +105,7 @@ CREATE AGGREGATE appendInstantAgg(tfloat) (
   PARALLEL = safe
 );
 """
+)
 
 
 class AggregateTests(unittest.TestCase):
@@ -124,12 +131,9 @@ class AggregateTests(unittest.TestCase):
         e = self._entries()[("tCount", ("tgeompoint",))]
         self.assertEqual(e["ret"], "tint")
         self.assertEqual(e["stype"], "internal")
-        self.assertEqual(e["transition"],
-                         {"sqlName": "tCountTransition", "meos": "temporal_tcount_transfn"})
-        self.assertEqual(e["combine"],
-                         {"sqlName": "tcount_combinefn", "meos": "temporal_tcount_combinefn"})
-        self.assertEqual(e["final"],
-                         {"sqlName": "tint_tagg_finalfn", "meos": "temporal_tagg_finalfn"})
+        self.assertEqual(e["transition"], {"sqlName": "tCountTransition", "meos": "temporal_tcount_transfn"})
+        self.assertEqual(e["combine"], {"sqlName": "tcount_combinefn", "meos": "temporal_tcount_combinefn"})
+        self.assertEqual(e["final"], {"sqlName": "tint_tagg_finalfn", "meos": "temporal_tagg_finalfn"})
 
     def test_a_role_over_postgresql_memory_names_no_meos_function(self):
         e = self._entries()[("tCount", ("tgeompoint",))]
@@ -169,32 +173,40 @@ class AggregateTests(unittest.TestCase):
     def test_an_aggregate_mobilitydb_deprecates_is_left_out(self):
         # MobilityDB keeps a renamed aggregate under its old name for the users of the
         # earlier release, and says so in its comment; a binding projects the new name only.
-        idl, _ = self._attach(AGGREGATES + """
+        idl, _ = self._attach(
+            AGGREGATES
+            + """
 COMMENT ON AGGREGATE wAvg(tfloat, interval) IS
   'Deprecated, removed in MobilityDB 1.5: use another(tfloat, interval)';
-""")
+"""
+        )
         names = {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]}
         self.assertNotIn(("wAvg", ("tfloat", "interval")), names)
         self.assertIn(("tCount", ("tgeompoint",)), names)
 
     def test_a_comment_stating_no_deprecation_keeps_the_aggregate(self):
-        idl, _ = self._attach(AGGREGATES + """
+        idl, _ = self._attach(
+            AGGREGATES
+            + """
 COMMENT ON AGGREGATE wAvg(tfloat, interval) IS 'Weighted average of a temporal float';
-""")
-        self.assertIn(("wAvg", ("tfloat", "interval")),
-                      {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
+"""
+        )
+        self.assertIn(("wAvg", ("tfloat", "interval")), {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
 
     def test_a_deprecation_leaves_out_only_the_types_it_names(self):
         # spanUnion is deprecated over the span sets and stays over the spans.
-        idl, _ = self._attach(AGGREGATES + """
+        idl, _ = self._attach(
+            AGGREGATES
+            + """
 COMMENT ON AGGREGATE extent(tfloat) IS 'Deprecated, removed in MobilityDB 1.5: use x';
-""")
-        self.assertIn(("extent", ("tgeompoint",)),
-                      {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
+"""
+        )
+        self.assertIn(("extent", ("tgeompoint",)), {(e["sqlName"], tuple(e["args"])) for e in idl["aggregates"]})
 
     def test_a_role_two_public_functions_carry_stops_the_catalog(self):
-        twin = _fn("tgeompoint_tcount_transfn", "tCountTransition",
-                   [{"args": ["internal", "tgeompoint"], "ret": "internal"}])
+        twin = _fn(
+            "tgeompoint_tcount_transfn", "tCountTransition", [{"args": ["internal", "tgeompoint"], "ret": "internal"}]
+        )
         with self.assertRaises(ValueError) as cm:
             self._attach(AGGREGATES, FUNCTIONS + [twin])
         self.assertIn("tCount(tgeompoint)", str(cm.exception))

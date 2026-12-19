@@ -21,6 +21,7 @@ collection type of a value-domain result — ``SpanSet<float>`` is ``floatspanse
 — with no hand-coding: every binding is a projection of the catalog, so the
 mapping belongs in the catalog rather than in each generator.
 """
+
 import os
 import re
 from pathlib import Path
@@ -29,33 +30,32 @@ from pathlib import Path
 # name of the type; the name is the first string of the row in both forms.
 _NAME_RE = re.compile(r'\[\s*(T_\w+)\s*\]\s*=\s*\{?\s*"([^"]+)"')
 _CAMEL_RE = re.compile(r'\[\s*(T_\w+)\s*\]\s*=\s*\{\s*"[^"]+"\s*,\s*"([^"]+)"')
-_ROW_RE = re.compile(r'\[\s*(T_\w+)\s*\]\s*=\s*\{(.*?)\}', re.S)
-_FIELD_RE = re.compile(r'\.\s*(\w+)\s*=\s*(T_\w+)')
+_ROW_RE = re.compile(r"\[\s*(T_\w+)\s*\]\s*=\s*\{(.*?)\}", re.S)
+_FIELD_RE = re.compile(r"\.\s*(\w+)\s*=\s*(T_\w+)")
 # A release line older than the type-indexed catalog (stable-1.3) states each relation as
 # its own table of {outer, inner} pairs headed by the relation's two names,
 # `/* settype   basetype */`, which together are the field the type-indexed entry names.
-_PAIR_TABLE_RE = re.compile(r'_CATALOG\s*\[\]\s*=\s*\{\s*/\*\s*(\w+)\s+(\w+)\s*\*/(.*?)\n\};',
-                            re.S)
-_PAIR_RE = re.compile(r'\{\s*(T_\w+)\s*,\s*(T_\w+)\s*\}')
+_PAIR_TABLE_RE = re.compile(r"_CATALOG\s*\[\]\s*=\s*\{\s*/\*\s*(\w+)\s+(\w+)\s*\*/(.*?)\n\};", re.S)
+_PAIR_RE = re.compile(r"\{\s*(T_\w+)\s*,\s*(T_\w+)\s*\}")
 
 #: The spelling of the parameter type of a membership predicate, `temporal_type(MeosType
 #: type)`: `meosType` on a release line older than the rename (stable-1.3).
-MEOSTYPE_PARAM = r'(?:MeosType|meosType)'
+MEOSTYPE_PARAM = r"(?:MeosType|meosType)"
 
 #: The relation field of ``reltype_catalog_struct`` naming each role, and the field naming
 #: its inverse. The catalog records both directions — a relation and its inverse are read
 #: from the entry of each of the two types — so either field alone yields the same pair.
 _RELATIONS = (
     # role,      forward field (on the left type), inverse field (on the right type)
-    ("set",     "basetype_settype",     "settype_basetype"),
-    ("span",    "basetype_spantype",    "spantype_basetype"),
+    ("set", "basetype_settype", "settype_basetype"),
+    ("span", "basetype_spantype", "spantype_basetype"),
     ("spanset", "spantype_spansettype", "spansettype_spantype"),
 )
 
 
 def type_names(text: str) -> dict:
     """The ``MeosType`` enum-name to public-name map from ``MEOS_TYPE_NAMES``."""
-    m = re.search(r'MEOS_TYPE_NAMES\s*\[\]\s*=\s*\{(.*?)\};', text, re.S)
+    m = re.search(r"MEOS_TYPE_NAMES\s*\[\]\s*=\s*\{(.*?)\};", text, re.S)
     return dict(_NAME_RE.findall(m.group(1))) if m else {}
 
 
@@ -64,7 +64,7 @@ def type_camel_names(text: str) -> dict:
     binding gives the class of the type, as #type_names reads the name: the second string of
     a row. A type no binding names (`NULL`), and a catalog whose rows hold the name alone,
     give none."""
-    m = re.search(r'MEOS_TYPE_NAMES\s*\[\]\s*=\s*\{(.*?)\};', text, re.S)
+    m = re.search(r"MEOS_TYPE_NAMES\s*\[\]\s*=\s*\{(.*?)\};", text, re.S)
     return dict(_CAMEL_RE.findall(m.group(1))) if m else {}
 
 
@@ -77,16 +77,15 @@ def catalog_rows(text: str, array: str) -> list:
     the array that lists every type in ``MeosType`` order there. A pair table names its
     relation in its header comment, so ``text`` keeps its block comments.
     """
-    m = re.search(re.escape(array) + r'\s*\[\]\s*=\s*\{(.*?)\};', text, re.S)
+    m = re.search(re.escape(array) + r"\s*\[\]\s*=\s*\{(.*?)\};", text, re.S)
     if m:
-        return [(t, dict((f, v) for f, v in _FIELD_RE.findall(body)))
-                for t, body in _ROW_RE.findall(m.group(1))]
+        return [(t, dict((f, v) for f, v in _FIELD_RE.findall(body))) for t, body in _ROW_RE.findall(m.group(1))]
     if array != "MEOS_RELTYPE_CATALOG":
         return []
     rows = {}
     for outer_role, inner_role, pairs in _PAIR_TABLE_RE.findall(text):
         for outer, inner in _PAIR_RE.findall(pairs):
-            rows.setdefault(outer, {})["%s_%s" % (outer_role, inner_role)] = inner
+            rows.setdefault(outer, {})[f"{outer_role}_{inner_role}"] = inner
     order = {t: i for i, t in enumerate(type_names(text))}
     return sorted(rows.items(), key=lambda row: order.get(row[0], len(order)))
 
@@ -99,9 +98,11 @@ def temptype_basetypes(cat_src: str) -> dict:
     — the drift gate checking the lattice's leaves — reads the catalog through
     the same parser rather than matching the array's shape a second time.
     """
-    return {t: fields["temptype_basetype"]
-            for t, fields in catalog_rows(cat_src, "MEOS_RELTYPE_CATALOG")
-            if "temptype_basetype" in fields}
+    return {
+        t: fields["temptype_basetype"]
+        for t, fields in catalog_rows(cat_src, "MEOS_RELTYPE_CATALOG")
+        if "temptype_basetype" in fields
+    }
 
 
 def bbox_types(cat_src: str) -> list:
@@ -145,8 +146,8 @@ def locate_catalog(src_root: Path | None) -> Path | None:
     return locate_temporal_source(src_root, "meos_catalog.c")
 
 
-_PREDICATE_RE = re.compile(r'\nbool\s*\n(\w+)\(' + MEOSTYPE_PARAM + r' type\)\s*\{(.*?)\n\}', re.S)
-_TERM_RE = re.compile(r'^(?:type\s*==\s*(T_\w+)|(\w+)\(\s*type\s*\))$')
+_PREDICATE_RE = re.compile(r"\nbool\s*\n(\w+)\(" + MEOSTYPE_PARAM + r" type\)\s*\{(.*?)\n\}", re.S)
+_TERM_RE = re.compile(r"^(?:type\s*==\s*(T_\w+)|(\w+)\(\s*type\s*\))$")
 
 
 def type_predicates(text: str, names: dict) -> dict:
@@ -163,19 +164,19 @@ def type_predicates(text: str, names: dict) -> dict:
     """
     bodies = {}
     for name, body in _PREDICATE_RE.findall(text):
-        body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
+        body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
         # A family guard (`#if POINTCLOUD` ... `#endif`) admits its members in the build with
         # every family, which is the build the catalog describes; an alternative (`#else`) is
         # not a membership the catalog can state.
-        if re.search(r'^\s*#\s*(else|elif)\b', body, re.M):
+        if re.search(r"^\s*#\s*(else|elif)\b", body, re.M):
             continue
-        body = re.sub(r'^\s*#\s*(if|ifdef|ifndef|endif)\b.*$', '', body, flags=re.M)
-        m = (re.fullmatch(r'\s*return\s*\(?(.*?)\)?\s*;\s*', body, re.S)
-             or re.fullmatch(r'\s*bool\s+(\w+)\s*=\s*\(?(.*?)\)?\s*;\s*return\s+\1\s*;\s*',
-                             body, re.S))
+        body = re.sub(r"^\s*#\s*(if|ifdef|ifndef|endif)\b.*$", "", body, flags=re.M)
+        m = re.fullmatch(r"\s*return\s*\(?(.*?)\)?\s*;\s*", body, re.S) or re.fullmatch(
+            r"\s*bool\s+(\w+)\s*=\s*\(?(.*?)\)?\s*;\s*return\s+\1\s*;\s*", body, re.S
+        )
         if not m:
             continue
-        terms = [t.strip() for t in re.split(r'\|\|', m.group(m.lastindex))]
+        terms = [t.strip() for t in re.split(r"\|\|", m.group(m.lastindex))]
         parsed = [_TERM_RE.match(t) for t in terms]
         if all(parsed):
             bodies[name] = [(p.group(1), p.group(2)) for p in parsed]
@@ -273,8 +274,7 @@ def type_relations(catalog: Path) -> dict:
         temporals = [names[t] for t in temp_of_base.get(base, ()) if names.get(t) is not None]
         if temporals:
             record["temporal"] = temporals
-        for role, mapping in (("set", set_of_base), ("span", span_of_base),
-                              ("spanset", spanset_of_base)):
+        for role, mapping in (("set", set_of_base), ("span", span_of_base), ("spanset", spanset_of_base)):
             inst = mapping.get(base)
             if inst is not None and names.get(inst) is not None:
                 record[role] = names[inst]
@@ -283,7 +283,7 @@ def type_relations(catalog: Path) -> dict:
     if not by_base:
         raise ValueError(
             f"{catalog}: no type relation parsed from MEOS_RELTYPE_CATALOG — the catalog's "
-            "shape has changed and parser/typerelations.py no longer reads it")
+            "shape has changed and parser/typerelations.py no longer reads it"
+        )
 
-    return {"byBase": dict(sorted(by_base.items())),
-            "predicates": type_predicates(text, names)}
+    return {"byBase": dict(sorted(by_base.items())), "predicates": type_predicates(text, names)}

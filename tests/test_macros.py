@@ -9,6 +9,7 @@ variant with ``WKB_EXTENDED`` / ``WKB_NDR`` / ``WKB_XDR``.
 
 The IDL is generated, not committed; run ``python run.py`` first.
 """
+
 import json
 import unittest
 from pathlib import Path
@@ -63,6 +64,7 @@ class IntegerValueTests(unittest.TestCase):
 
     def test_literals_and_literal_expressions(self):
         from parser.extractors import integer_value
+
         self.assertEqual(0x80, integer_value("0x80"))
         self.assertEqual(1000001, integer_value("( 999999 + 2 )"))
         self.assertEqual(-1, integer_value("( - 1 )"))
@@ -70,6 +72,7 @@ class IntegerValueTests(unittest.TestCase):
 
     def test_other_bodies_are_not_integers(self):
         from parser.extractors import integer_value
+
         for body in ('"text"', "1.5", "OTHER + 1", "__declspec ( dllexport )"):
             self.assertIsNone(integer_value(body), body)
 

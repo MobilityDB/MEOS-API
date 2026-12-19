@@ -17,8 +17,7 @@ Pure `dict` → `dict`; no libclang and no MEOS runtime. Deterministic
 import re
 
 _QUAL_RE = re.compile(r"\b(const|volatile|struct|union|enum)\b")
-_PRIM = {"integer": "integer", "number": "number",
-         "boolean": "boolean", "string": "string"}
+_PRIM = {"integer": "integer", "number": "number", "boolean": "boolean", "string": "string"}
 
 
 def _clean_type(c_type: str) -> str:
@@ -42,30 +41,23 @@ def _param_schema(p: dict, enums: list) -> dict:
                 s["enum"] = vals
             return s
         return {"type": _PRIM.get(p.get("json", "string"), "string")}
-    if p["kind"] == "array":               # builder (Elem **, count)
-        return {"type": "array",
-                "items": _param_schema(p["element"], enums)}
+    if p["kind"] == "array":  # builder (Elem **, count)
+        return {"type": "array", "items": _param_schema(p["element"], enums)}
     # serialized
     t = _clean_type(p["cType"])
     encs = ", ".join(p.get("encodings", [])) or "text"
     return {
         "type": "string",
         "title": t,
-        "description": (
-            f"A MEOS {t} value, serialized as {encs} "
-            f"(e.g. WKT / MF-JSON / HexWKB)."
-        ),
+        "description": (f"A MEOS {t} value, serialized as {encs} (e.g. WKT / MF-JSON / HexWKB)."),
     }
 
 
 def _describe(fn: dict) -> str:
     doc = fn.get("doc")
-    text = doc.strip() if doc else (
-        f"MEOS {fn['category']} operation `{fn['name']}`."
-    )
+    text = doc.strip() if doc else (f"MEOS {fn['category']} operation `{fn['name']}`.")
     if any(p["kind"] == "serialized" for p in fn["wire"]["params"]):
-        text += (" Spatiotemporal arguments are passed as serialized strings "
-                 "(text/WKT, MF-JSON, or HexWKB).")
+        text += " Spatiotemporal arguments are passed as serialized strings (text/WKT, MF-JSON, or HexWKB)."
     return text
 
 
@@ -120,8 +112,7 @@ def _tool(fn: dict, enums: list) -> dict:
     if wire["result"]["kind"] == "serialized":
         tool["x-meos"]["encode"] = wire["result"]["encode"]
 
-    decode = {p["name"]: p["decode"] for p in wire["params"]
-              if p["kind"] == "serialized"}
+    decode = {p["name"]: p["decode"] for p in wire["params"] if p["kind"] == "serialized"}
     if decode:
         tool["x-meos"]["decode"] = decode
     return tool
@@ -130,8 +121,7 @@ def _tool(fn: dict, enums: list) -> dict:
 def build_mcp(catalog: dict, *, server_name: str = "meos") -> dict:
     """Build an MCP tool manifest from an enriched catalog."""
     functions = sorted(
-        (f for f in catalog.get("functions", [])
-         if f.get("network", {}).get("exposable")),
+        (f for f in catalog.get("functions", []) if f.get("network", {}).get("exposable")),
         key=lambda f: f["name"],
     )
     enums = catalog.get("enums", [])

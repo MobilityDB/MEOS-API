@@ -7,6 +7,7 @@ wrong: a brace inside a string literal, and case labels that fall through in a
 group. A source check asserts the live MobilityDB tree when it is available
 (skipped, never fabricated, when it is not).
 """
+
 import os
 import sys
 import tempfile
@@ -92,7 +93,6 @@ temptype_as_mfjson_sb(stringbuffer_t *sb, MeosType temptype)
 
 
 class TemporalTypesParseTest(unittest.TestCase):
-
     def _attach(self, catalog=_CATALOG, type_out=_TYPE_OUT):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "temporal"
@@ -103,12 +103,28 @@ class TemporalTypesParseTest(unittest.TestCase):
 
     def test_every_temporal_type_carries_its_base_box_and_classes(self):
         types = self._attach()
-        self.assertEqual(types["tfloat"], {
-            "base": "float8", "bbox": "tbox", "mfjson": "MovingFloat",
-            "number": True, "spatial": False, "linear": True})
-        self.assertEqual(types["tgeompoint"], {
-            "base": "geometry", "bbox": "stbox", "mfjson": "MovingPoint",
-            "number": False, "spatial": True, "linear": True})
+        self.assertEqual(
+            types["tfloat"],
+            {
+                "base": "float8",
+                "bbox": "tbox",
+                "mfjson": "MovingFloat",
+                "number": True,
+                "spatial": False,
+                "linear": True,
+            },
+        )
+        self.assertEqual(
+            types["tgeompoint"],
+            {
+                "base": "geometry",
+                "bbox": "stbox",
+                "mfjson": "MovingPoint",
+                "number": False,
+                "spatial": True,
+                "linear": True,
+            },
+        )
 
     def test_a_type_the_mfjson_switch_does_not_name_carries_no_token(self):
         # asMFJSON has no form for it, which is a fact about the type rather than a
@@ -150,12 +166,14 @@ class TemporalTypesParseTest(unittest.TestCase):
         # #test_a_renamed_predicate_raises, for a name a release line gives the predicate:
         # stable-1.3 names the linear one temptype_continuous, which decides the same class,
         # while a name no release line gives it still raises.
-        older = _CATALOG.replace("temptype_supports_linear(MeosType type)",
-                                 "temptype_continuous(MeosType type)")
+        older = _CATALOG.replace("temptype_supports_linear(MeosType type)", "temptype_continuous(MeosType type)")
         self.assertEqual(self._attach(catalog=older), self._attach())
         with self.assertRaises(ValueError):
-            self._attach(catalog=_CATALOG.replace("temptype_supports_linear(MeosType type)",
-                                                  "temptype_linear_kind(MeosType type)"))
+            self._attach(
+                catalog=_CATALOG.replace(
+                    "temptype_supports_linear(MeosType type)", "temptype_linear_kind(MeosType type)"
+                )
+            )
 
     def test_pair_tables_give_each_type_its_base(self):
         # #test_every_temporal_type_carries_its_base_box_and_classes on a release line that
@@ -163,15 +181,18 @@ class TemporalTypesParseTest(unittest.TestCase):
         # (stable-1.3), and no bounding box: the same bases, and no bbox key.
         start = _CATALOG.index("static const reltype_catalog_struct")
         end = _CATALOG.index("/* A comment naming")
-        pairs = _CATALOG[:start] + (
-            "static const temptype_catalog_struct MEOS_TEMPTYPE_CATALOG[] =\n{\n"
-            "  /* temptype    basetype */\n"
-            "  {T_TDOUBLE2,   T_DOUBLE2},\n  {T_TFLOAT,     T_FLOAT8},\n"
-            "  {T_TGEOMPOINT, T_GEOMETRY},\n  {T_TGEOMETRY,  T_GEOMETRY},\n};\n"
-        ) + _CATALOG[end:]
+        pairs = (
+            _CATALOG[:start]
+            + (
+                "static const temptype_catalog_struct MEOS_TEMPTYPE_CATALOG[] =\n{\n"
+                "  /* temptype    basetype */\n"
+                "  {T_TDOUBLE2,   T_DOUBLE2},\n  {T_TFLOAT,     T_FLOAT8},\n"
+                "  {T_TGEOMPOINT, T_GEOMETRY},\n  {T_TGEOMETRY,  T_GEOMETRY},\n};\n"
+            )
+            + _CATALOG[end:]
+        )
         types = self._attach(catalog=pairs)
-        expected = {name: {k: v for k, v in record.items() if k != "bbox"}
-                    for name, record in self._attach().items()}
+        expected = {name: {k: v for k, v in record.items() if k != "bbox"} for name, record in self._attach().items()}
         self.assertEqual(types, expected)
 
     def test_a_lost_mfjson_switch_raises(self):
@@ -189,7 +210,6 @@ class TemporalTypesParseTest(unittest.TestCase):
 
 
 class TemporalTypesSourceTest(unittest.TestCase):
-
     def test_the_live_registry_names_every_type_and_its_token(self):
         src = find_mobilitydb_src()
         if src is None and locate_temporal_source(None, "meos_catalog.c") is None:

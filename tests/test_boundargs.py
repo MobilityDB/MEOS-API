@@ -7,20 +7,28 @@ input-side sibling of ``shape.outParams``.
 
 Plain unittest, no pytest dependency; writes a tiny synthetic wrapper tree.
 """
+
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from parser.boundargs import (_notnull_default, _sql_arg_params, attach_call_literals,
-                              attach_null_default_binds,
-                              attach_type_derived_args,
-                              extract_call_literals,
-                              extract_wrappers, merge_boundargs, merge_sql_arg_params,
-                              resolve_bound_names, strip_call_literals)
+from parser.boundargs import (
+    _notnull_default,
+    _sql_arg_params,
+    attach_call_literals,
+    attach_null_default_binds,
+    attach_type_derived_args,
+    extract_call_literals,
+    extract_wrappers,
+    merge_boundargs,
+    merge_sql_arg_params,
+    resolve_bound_names,
+    strip_call_literals,
+)
 
 # A synthetic MobilityDB wrapper source (mobilitydb/src/**/*.c shape).
-SAMPLE = '''
+SAMPLE = """
 /**
  * @sqlfn valueAtTimestamp()
  */
@@ -86,32 +94,50 @@ Foo_from_array(PG_FUNCTION_ARGS)
   Temporal *result = foo_from_array(arr, count);
   PG_RETURN_TEMPORAL_P(result);
 }
-'''
+"""
 
 
 def _idl():
-    return {"functions": [
-        {"name": "temporal_value_at_timestamptz", "mdbC": "Temporal_value_at_timestamptz",
-         "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}, {"name": "result"}]},
-        {"name": "temporal_before_timestamptz", "mdbC": "Temporal_before_timestamptz",
-         "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}]},
-        {"name": "span_from_hexwkb", "mdbC": "Span_from_hexwkb",
-         "params": [{"name": "hexwkb"}]},
-        {"name": "temporal_append_tinstant", "mdbC": "Temporal_append_tinstant",
-         "params": [{"name": "temp"}, {"name": "inst"}, {"name": "interp"},
-                    {"name": "maxdist"}, {"name": "maxt"}, {"name": "expand"}]},
-        # a function with no wrapper mapping -> untouched
-        {"name": "orphan_fn", "params": [{"name": "x"}]},
-        # a per-base-type collapse sibling: SHARES the wrapper (mdbC) with the generic
-        # but the wrapper never calls it by name -> inherits {strict:true} by param name
-        {"name": "tbool_value_at_timestamptz", "mdbC": "Temporal_value_at_timestamptz",
-         "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}, {"name": "value"}]},
-        # `count` is a declared local filled by reference (`temparr_extract(array, &count)`),
-        # so the `=`-assignment heuristic does not see it; it is classified by its
-        # @param documentation instead of drifting.
-        {"name": "foo_from_array", "mdbC": "Foo_from_array",
-         "params": [{"name": "arr"}, {"name": "count"}]},
-    ]}
+    return {
+        "functions": [
+            {
+                "name": "temporal_value_at_timestamptz",
+                "mdbC": "Temporal_value_at_timestamptz",
+                "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}, {"name": "result"}],
+            },
+            {
+                "name": "temporal_before_timestamptz",
+                "mdbC": "Temporal_before_timestamptz",
+                "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}],
+            },
+            {"name": "span_from_hexwkb", "mdbC": "Span_from_hexwkb", "params": [{"name": "hexwkb"}]},
+            {
+                "name": "temporal_append_tinstant",
+                "mdbC": "Temporal_append_tinstant",
+                "params": [
+                    {"name": "temp"},
+                    {"name": "inst"},
+                    {"name": "interp"},
+                    {"name": "maxdist"},
+                    {"name": "maxt"},
+                    {"name": "expand"},
+                ],
+            },
+            # a function with no wrapper mapping -> untouched
+            {"name": "orphan_fn", "params": [{"name": "x"}]},
+            # a per-base-type collapse sibling: SHARES the wrapper (mdbC) with the generic
+            # but the wrapper never calls it by name -> inherits {strict:true} by param name
+            {
+                "name": "tbool_value_at_timestamptz",
+                "mdbC": "Temporal_value_at_timestamptz",
+                "params": [{"name": "temp"}, {"name": "t"}, {"name": "strict"}, {"name": "value"}],
+            },
+            # `count` is a declared local filled by reference (`temparr_extract(array, &count)`),
+            # so the `=`-assignment heuristic does not see it; it is classified by its
+            # @param documentation instead of drifting.
+            {"name": "foo_from_array", "mdbC": "Foo_from_array", "params": [{"name": "arr"}, {"name": "count"}]},
+        ]
+    }
 
 
 DELEGATING = """
@@ -155,9 +181,15 @@ class DelegatingWrapperTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _idl(self, wrapper):
-        return {"functions": [
-            {"name": "jsonb_field", "mdbC": wrapper,
-             "params": [{"name": "temp"}, {"name": "key"}, {"name": "astext"}]}]}
+        return {
+            "functions": [
+                {
+                    "name": "jsonb_field",
+                    "mdbC": wrapper,
+                    "params": [{"name": "temp"}, {"name": "key"}, {"name": "astext"}],
+                }
+            ]
+        }
 
     def test_literal_behind_the_helper_parameter_is_captured(self):
         idl, n, drift = merge_boundargs(self._idl("Jsonb_field"), self.tmp.name)
@@ -256,43 +288,48 @@ class SpecializedHelperTests(unittest.TestCase):
 
     @staticmethod
     def _box(wrapper):
-        return {"functions": [
-            {"name": "box_make", "mdbC": wrapper,
-             "params": [{"name": n} for n in
-                        ("hasx", "srid", "xmin", "xmax", "zmin", "s")]}]}
+        return {
+            "functions": [
+                {
+                    "name": "box_make",
+                    "mdbC": wrapper,
+                    "params": [{"name": n} for n in ("hasx", "srid", "xmin", "xmax", "zmin", "s")],
+                }
+            ]
+        }
 
     def test_constants_the_flags_leave_unread_are_bound(self):
         # per signature, as #test_signature_omitting_the_argument_carries_the_default
         # reads a default the call leaves the local at
         idl = self._box("Box_constructor_x")
-        idl["functions"][0]["sqlSignatures"] = [
-            {"args": ["float", "float", "integer"], "ret": "box"}]
+        idl["functions"][0]["sqlSignatures"] = [{"args": ["float", "float", "integer"], "ret": "box"}]
         idl, _, _ = merge_boundargs(idl, self.tmp.name)
-        self.assertEqual(idl["functions"][0]["shape"]["boundArgs"],
-                         {"hasx": "true", "zmin": "0", "s": "NULL"})
+        self.assertEqual(idl["functions"][0]["shape"]["boundArgs"], {"hasx": "true", "zmin": "0", "s": "NULL"})
 
     def test_a_running_index_states_the_argument_order(self):
         idl, n = merge_sql_arg_params(self._box("Box_constructor_x"), self.tmp.name)
-        self.assertEqual(idl["functions"][0]["shape"]["sqlArgParams"],
-                         ["xmin", "xmax", "srid"])
+        self.assertEqual(idl["functions"][0]["shape"]["sqlArgParams"], ["xmin", "xmax", "srid"])
         self.assertEqual(n, 1)
 
     def test_a_branch_reading_one_argument_either_way_keeps_the_order(self):
         idl, _ = merge_sql_arg_params(self._box("Box_constructor_xt"), self.tmp.name)
-        self.assertEqual(idl["functions"][0]["shape"]["sqlArgParams"],
-                         ["xmin", "xmax", "s", "srid"])
+        self.assertEqual(idl["functions"][0]["shape"]["sqlArgParams"], ["xmin", "xmax", "s", "srid"])
 
     def test_the_function_a_pointer_parameter_receives_is_read(self):
         idl, _, _ = merge_boundargs(
-            {"functions": [{"name": "raster_tpi", "mdbC": "Raster_tpi",
-                            "params": [{"name": "rast"}, {"name": "band"},
-                                       {"name": "customextent"},
-                                       {"name": "pixeltype"}],
-                            "sqlSignatures": [{"args": ["raster", "integer", "text"],
-                                               "ret": "raster"}]}]},
-            self.tmp.name)
-        self.assertEqual(idl["functions"][0]["shape"]["boundArgs"],
-                         {"customextent": "NULL"})
+            {
+                "functions": [
+                    {
+                        "name": "raster_tpi",
+                        "mdbC": "Raster_tpi",
+                        "params": [{"name": "rast"}, {"name": "band"}, {"name": "customextent"}, {"name": "pixeltype"}],
+                        "sqlSignatures": [{"args": ["raster", "integer", "text"], "ret": "raster"}],
+                    }
+                ]
+            },
+            self.tmp.name,
+        )
+        self.assertEqual(idl["functions"][0]["shape"]["boundArgs"], {"customextent": "NULL"})
 
 
 PG_TWIN = """
@@ -356,21 +393,24 @@ class PgTwinTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _idl(self, name, wrapper):
-        return {"functions": [
-            {"name": name, "mdbC": wrapper,
-             "params": [{"name": "jb"}, {"name": "jp"}, {"name": "vars"},
-                        {"name": "silent"}, {"name": "tz"}]}]}
+        return {
+            "functions": [
+                {
+                    "name": name,
+                    "mdbC": wrapper,
+                    "params": [{"name": "jb"}, {"name": "jp"}, {"name": "vars"}, {"name": "silent"}, {"name": "tz"}],
+                }
+            ]
+        }
 
     def test_the_twin_binds_the_literal_of_each_wrapper(self):
         for wrapper, tz in (("Jsonb_path_exists", "false"), ("Jsonb_path_exists_tz", "true")):
-            idl, _, drift = merge_boundargs(self._idl("jsonb_path_exists", wrapper),
-                                            self.tmp.name)
+            idl, _, drift = merge_boundargs(self._idl("jsonb_path_exists", wrapper), self.tmp.name)
             self.assertEqual(idl["functions"][0]["shape"]["boundArgs"], {"tz": tz})
             self.assertEqual(drift, [])
 
     def test_a_callee_that_is_not_the_twin_binds_nothing(self):
-        idl, _, _ = merge_boundargs(self._idl("jsonb_path_match", "Jsonb_path_match"),
-                                    self.tmp.name)
+        idl, _, _ = merge_boundargs(self._idl("jsonb_path_match", "Jsonb_path_match"), self.tmp.name)
         self.assertNotIn("boundArgs", idl["functions"][0].get("shape") or {})
 
 
@@ -387,8 +427,7 @@ class BoundArgsTests(unittest.TestCase):
     def test_extract_wrappers_finds_bodies(self):
         w = extract_wrappers(self.tmp.name)
         self.assertIn("Temporal_value_at_timestamptz", w)
-        self.assertIn("temporal_value_at_timestamptz(temp, t, true, &result)",
-                      w["Temporal_value_at_timestamptz"])
+        self.assertIn("temporal_value_at_timestamptz(temp, t, true, &result)", w["Temporal_value_at_timestamptz"])
 
     def test_hidden_literal_is_captured(self):
         idl, n, drift = merge_boundargs(_idl(), self.tmp.name)
@@ -411,8 +450,7 @@ class BoundArgsTests(unittest.TestCase):
     def test_multiple_literals_including_null_and_number(self):
         idl, n, drift = merge_boundargs(_idl(), self.tmp.name)
         app = idl["functions"][3]
-        self.assertEqual(app["shape"]["boundArgs"],
-                         {"maxdist": "0.0", "maxt": "NULL", "expand": "false"})
+        self.assertEqual(app["shape"]["boundArgs"], {"maxdist": "0.0", "maxt": "NULL", "expand": "false"})
         # `interp` (a derived enum local) is not recorded as a literal
         self.assertNotIn("interp", app["shape"]["boundArgs"])
 
@@ -434,8 +472,7 @@ class BoundArgsTests(unittest.TestCase):
     def test_documented_param_is_not_drift(self):
         # `count` (declared, filled via &count) is a documented @param -> caller-derived,
         # skipped systematically: no boundArg, no drift.
-        idl, n, drift = merge_boundargs(_idl(), self.tmp.name,
-                                        {"foo_from_array": {"arr", "count"}})
+        idl, n, drift = merge_boundargs(_idl(), self.tmp.name, {"foo_from_array": {"arr", "count"}})
         self.assertFalse([d for d in drift if d[0] == "foo_from_array"])
         foo = next(f for f in idl["functions"] if f["name"] == "foo_from_array")
         self.assertNotIn("shape", foo)
@@ -447,7 +484,7 @@ class BoundArgsTests(unittest.TestCase):
         self.assertIn(("foo_from_array", "count", "unclassified-arg: count"), drift)
 
 
-SIBLING_WRAPPERS = '''
+SIBLING_WRAPPERS = """
 Datum
 Concat_jsonb_jsonbset(PG_FUNCTION_ARGS)
 {
@@ -481,9 +518,9 @@ Round_right(PG_FUNCTION_ARGS)
   Set *result = set_round_to(s, 6);
   PG_RETURN_SET_P(result);
 }
-'''
+"""
 
-SIBLING_SQL = '''
+SIBLING_SQL = """
 CREATE FUNCTION setConcat(jsonb, jsonbset)
   RETURNS jsonbset
   AS 'MODULE_PATHNAME', 'Concat_jsonb_jsonbset'
@@ -500,9 +537,9 @@ CREATE FUNCTION roundRight(floatset)
   RETURNS floatset
   AS 'MODULE_PATHNAME', 'Round_right'
   LANGUAGE C IMMUTABLE STRICT;
-'''
+"""
 
-SIBLING_MEOS = '''
+SIBLING_MEOS = """
 /**
  * @brief Concatenate a JSONB value to every element of a JSONB set
  * @csqlfn #Concat_jsonb_jsonbset() #Concat_jsonbset_jsonb()
@@ -522,7 +559,7 @@ set_round_to(const Set *s, int maxdd)
 {
   return NULL;
 }
-'''
+"""
 
 
 DERIVED = r"""
@@ -576,14 +613,16 @@ Temporal_tcount_transfn(PG_FUNCTION_ARGS)
 
 def _derived_idl():
     def fn(name, wrapper, params, nullable):
-        return {"name": name, "mdbC": wrapper, "params": [{"name": p} for p in params],
-                "shape": {"nullable": nullable}}
-    return {"functions": [
-        fn("temporal_as_mfjson", "Temporal_as_mfjson", ["temp", "option", "srs"], ["srs"]),
-        fn("tgeo_space_boxes", "Tgeo_space_boxes", ["temp", "sorigin"], ["sorigin"]),
-        fn("raster_clip", "Raster_clip", ["rast", "bands", "nbands"], ["bands"]),
-        fn("temporal_tcount_transfn", "Temporal_tcount_transfn", ["state", "temp"],
-           ["state"])]}
+        return {"name": name, "mdbC": wrapper, "params": [{"name": p} for p in params], "shape": {"nullable": nullable}}
+
+    return {
+        "functions": [
+            fn("temporal_as_mfjson", "Temporal_as_mfjson", ["temp", "option", "srs"], ["srs"]),
+            fn("tgeo_space_boxes", "Tgeo_space_boxes", ["temp", "sorigin"], ["sorigin"]),
+            fn("raster_clip", "Raster_clip", ["rast", "bands", "nbands"], ["bands"]),
+            fn("temporal_tcount_transfn", "Temporal_tcount_transfn", ["state", "temp"], ["state"]),
+        ]
+    }
 
 
 class HostDerivedNullableTests(unittest.TestCase):
@@ -597,8 +636,7 @@ class HostDerivedNullableTests(unittest.TestCase):
         src.mkdir()
         (src / "derived.c").write_text(DERIVED)
         self.idl, _, _ = merge_boundargs(_derived_idl(), self.tmp.name)
-        self.bound = {f["name"]: (f.get("shape") or {}).get("boundArgs")
-                      for f in self.idl["functions"]}
+        self.bound = {f["name"]: (f.get("shape") or {}).get("boundArgs") for f in self.idl["functions"]}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -622,9 +660,11 @@ class SiblingWrapperTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for sub, name, text in (("src", "concat.c", SIBLING_WRAPPERS),
-                                ("sql", "concat.in.sql", SIBLING_SQL),
-                                ("meos", "concat_meos.c", SIBLING_MEOS)):
+        for sub, name, text in (
+            ("src", "concat.c", SIBLING_WRAPPERS),
+            ("sql", "concat.in.sql", SIBLING_SQL),
+            ("meos", "concat_meos.c", SIBLING_MEOS),
+        ):
             (root / sub).mkdir()
             (root / sub / name).write_text(text)
 
@@ -633,25 +673,38 @@ class SiblingWrapperTests(unittest.TestCase):
 
     def _merge(self):
         root = Path(self.tmp.name)
-        idl = {"functions": [
-            {"name": "concat_jsonbset_jsonb", "mdbC": "Concat_jsonb_jsonbset",
-             "sqlfn": "setConcat",
-             "params": [{"name": "s"}, {"name": "jb"}, {"name": "invert"}],
-             "sqlSignatures": [{"args": ["jsonb", "jsonbset"], "ret": "jsonbset"},
-                               {"args": ["jsonbset", "jsonb"], "ret": "jsonbset"}]},
-            {"name": "set_round_to", "mdbC": "Round_left", "sqlfn": "roundLeft",
-             "params": [{"name": "s"}, {"name": "maxdd"}],
-             "sqlSignatures": [{"args": ["floatset"], "ret": "floatset"},
-                               {"args": ["floatset"], "ret": "floatset",
-                                "sqlName": "roundRight"}]}]}
-        return merge_boundargs(idl, root / "src", sql_src=root / "sql",
-                               meos_src=root / "meos")
+        idl = {
+            "functions": [
+                {
+                    "name": "concat_jsonbset_jsonb",
+                    "mdbC": "Concat_jsonb_jsonbset",
+                    "sqlfn": "setConcat",
+                    "params": [{"name": "s"}, {"name": "jb"}, {"name": "invert"}],
+                    "sqlSignatures": [
+                        {"args": ["jsonb", "jsonbset"], "ret": "jsonbset"},
+                        {"args": ["jsonbset", "jsonb"], "ret": "jsonbset"},
+                    ],
+                },
+                {
+                    "name": "set_round_to",
+                    "mdbC": "Round_left",
+                    "sqlfn": "roundLeft",
+                    "params": [{"name": "s"}, {"name": "maxdd"}],
+                    "sqlSignatures": [
+                        {"args": ["floatset"], "ret": "floatset"},
+                        {"args": ["floatset"], "ret": "floatset", "sqlName": "roundRight"},
+                    ],
+                },
+            ]
+        }
+        return merge_boundargs(idl, root / "src", sql_src=root / "sql", meos_src=root / "meos")
 
     def test_each_signature_carries_its_own_wrappers_literal(self):
         idl, n, drift = self._merge()
         concat = idl["functions"][0]
-        self.assertEqual([s.get("boundArgs") for s in concat["sqlSignatures"]],
-                         [{"invert": "INVERT"}, {"invert": "INVERT_NO"}])
+        self.assertEqual(
+            [s.get("boundArgs") for s in concat["sqlSignatures"]], [{"invert": "INVERT"}, {"invert": "INVERT_NO"}]
+        )
         self.assertNotIn("boundArgs", concat.get("shape", {}))
 
     def test_wrappers_that_agree_keep_the_function_level_map(self):
@@ -662,14 +715,20 @@ class SiblingWrapperTests(unittest.TestCase):
         self.assertEqual(n, 3)
 
     def test_without_the_sources_only_the_primary_wrapper_is_read(self):
-        idl = {"functions": [
-            {"name": "concat_jsonbset_jsonb", "mdbC": "Concat_jsonb_jsonbset",
-             "params": [{"name": "s"}, {"name": "jb"}, {"name": "invert"}]}]}
+        idl = {
+            "functions": [
+                {
+                    "name": "concat_jsonbset_jsonb",
+                    "mdbC": "Concat_jsonb_jsonbset",
+                    "params": [{"name": "s"}, {"name": "jb"}, {"name": "invert"}],
+                }
+            ]
+        }
         idl, n, drift = merge_boundargs(idl, Path(self.tmp.name) / "src")
         self.assertEqual(idl["functions"][0]["shape"]["boundArgs"], {"invert": "INVERT"})
 
 
-GENERIC_WRAPPERS = '''
+GENERIC_WRAPPERS = """
 Datum
 Numset_shift(PG_FUNCTION_ARGS)
 {
@@ -687,9 +746,9 @@ Numset_round(PG_FUNCTION_ARGS)
   Set *result = numset_round_any(s, 3);
   PG_RETURN_SET_P(result);
 }
-'''
+"""
 
-GENERIC_MEOS = '''
+GENERIC_MEOS = """
 /**
  * @brief Return a number set shifted and/or scaled
  */
@@ -708,7 +767,7 @@ numset_round_any(const Set *s, int ndigits)
 {
   return NULL;
 }
-'''
+"""
 
 
 class GenericTwinTests(unittest.TestCase):
@@ -717,8 +776,7 @@ class GenericTwinTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for sub, name, text in (("src", "set.c", GENERIC_WRAPPERS),
-                                ("meos", "set.c", GENERIC_MEOS)):
+        for sub, name, text in (("src", "set.c", GENERIC_WRAPPERS), ("meos", "set.c", GENERIC_MEOS)):
             (root / sub).mkdir()
             (root / sub / name).write_text(text)
 
@@ -726,14 +784,15 @@ class GenericTwinTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _idl(self):
-        shift = [{"name": "s"}, {"name": "shift"}, {"name": "width"},
-                 {"name": "hasshift"}, {"name": "haswidth"}]
-        return {"functions": [
-            {"name": "intset_shift_scale", "mdbC": "Numset_shift", "params": shift},
-            {"name": "floatset_shift_scale", "mdbC": "Numset_shift", "params": shift},
-            # the callee's parameters are not this member's, so it is not its generic
-            {"name": "floatset_round", "mdbC": "Numset_round",
-             "params": [{"name": "s"}, {"name": "maxdd"}]}]}
+        shift = [{"name": "s"}, {"name": "shift"}, {"name": "width"}, {"name": "hasshift"}, {"name": "haswidth"}]
+        return {
+            "functions": [
+                {"name": "intset_shift_scale", "mdbC": "Numset_shift", "params": shift},
+                {"name": "floatset_shift_scale", "mdbC": "Numset_shift", "params": shift},
+                # the callee's parameters are not this member's, so it is not its generic
+                {"name": "floatset_round", "mdbC": "Numset_round", "params": [{"name": "s"}, {"name": "maxdd"}]},
+            ]
+        }
 
     def test_the_generics_literals_bind_every_member_by_name(self):
         root = Path(self.tmp.name)
@@ -752,7 +811,7 @@ class GenericTwinTests(unittest.TestCase):
         self.assertNotIn("boundArgs", idl["functions"][0].get("shape", {}))
 
 
-GUARDED_WRAPPERS = '''
+GUARDED_WRAPPERS = """
 Datum
 Tspatial_as_text_common(FunctionCallInfo fcinfo, bool extended)
 {
@@ -829,7 +888,7 @@ Union_tpcbox_tpcbox(PG_FUNCTION_ARGS)
   TPCBox *result = union_tpcbox_tpcbox(a, b, /* strict */ false);
   PG_RETURN_TPCBOX_P(result);
 }
-'''
+"""
 
 
 class GuardedDefaultTests(unittest.TestCase):
@@ -849,53 +908,75 @@ class GuardedDefaultTests(unittest.TestCase):
 
     def test_signature_omitting_the_argument_carries_the_default(self):
         idl, n, drift = self._merge(
-            {"name": "tspatial_as_ewkt", "mdbC": "Tspatial_as_ewkt",
-             "params": [{"name": "temp"}, {"name": "maxdd"}],
-             "sqlSignatures": [{"args": ["tgeompoint", "integer"], "ret": "text"},
-                               {"args": ["th3index"], "ret": "text"}]})
+            {
+                "name": "tspatial_as_ewkt",
+                "mdbC": "Tspatial_as_ewkt",
+                "params": [{"name": "temp"}, {"name": "maxdd"}],
+                "sqlSignatures": [
+                    {"args": ["tgeompoint", "integer"], "ret": "text"},
+                    {"args": ["th3index"], "ret": "text"},
+                ],
+            }
+        )
         f = idl["functions"][0]
-        self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]],
-                         [None, {"maxdd": "OUT_DEFAULT_DECIMAL_DIGITS"}])
+        self.assertEqual(
+            [s.get("boundArgs") for s in f["sqlSignatures"]], [None, {"maxdd": "OUT_DEFAULT_DECIMAL_DIGITS"}]
+        )
         self.assertNotIn("boundArgs", f.get("shape", {}))
         self.assertEqual((n, drift), (1, []))
 
     def test_every_signature_omitting_it_keeps_the_function_level_map(self):
         idl, n, _ = self._merge(
-            {"name": "tspatial_as_ewkt", "mdbC": "Tspatial_as_ewkt",
-             "params": [{"name": "temp"}, {"name": "maxdd"}],
-             "sqlSignatures": [{"args": ["th3index"], "ret": "text"},
-                               {"args": ["tquadbin"], "ret": "text"}]})
+            {
+                "name": "tspatial_as_ewkt",
+                "mdbC": "Tspatial_as_ewkt",
+                "params": [{"name": "temp"}, {"name": "maxdd"}],
+                "sqlSignatures": [{"args": ["th3index"], "ret": "text"}, {"args": ["tquadbin"], "ret": "text"}],
+            }
+        )
         f = idl["functions"][0]
         self.assertEqual(f["shape"]["boundArgs"], {"maxdd": "OUT_DEFAULT_DECIMAL_DIGITS"})
         self.assertFalse([s for s in f["sqlSignatures"] if "boundArgs" in s])
 
     def test_every_signature_stating_it_binds_nothing(self):
         idl, n, _ = self._merge(
-            {"name": "tspatial_as_ewkt", "mdbC": "Tspatial_as_ewkt",
-             "params": [{"name": "temp"}, {"name": "maxdd"}],
-             "sqlSignatures": [{"args": ["tgeompoint", "integer"], "ret": "text"}]})
+            {
+                "name": "tspatial_as_ewkt",
+                "mdbC": "Tspatial_as_ewkt",
+                "params": [{"name": "temp"}, {"name": "maxdd"}],
+                "sqlSignatures": [{"args": ["tgeompoint", "integer"], "ret": "text"}],
+            }
+        )
         f = idl["functions"][0]
         self.assertNotIn("shape", f)
         self.assertEqual(n, 0)
 
     def test_guarded_block_and_null_initializer(self):
         idl, _, _ = self._merge(
-            {"name": "tgeo_scale", "mdbC": "Tgeo_scale",
-             "params": [{"name": "temp"}, {"name": "scale"}, {"name": "sorigin"}],
-             "sqlSignatures": [{"args": ["tgeometry", "float"], "ret": "tgeometry"},
-                               {"args": ["tgeometry", "float", "geometry"],
-                                "ret": "tgeometry"}]})
+            {
+                "name": "tgeo_scale",
+                "mdbC": "Tgeo_scale",
+                "params": [{"name": "temp"}, {"name": "scale"}, {"name": "sorigin"}],
+                "sqlSignatures": [
+                    {"args": ["tgeometry", "float"], "ret": "tgeometry"},
+                    {"args": ["tgeometry", "float", "geometry"], "ret": "tgeometry"},
+                ],
+            }
+        )
         f = idl["functions"][0]
-        self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]],
-                         [{"sorigin": "NULL"}, None])
+        self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]], [{"sorigin": "NULL"}, None])
 
     def test_assignment_outside_the_guard_is_not_a_default(self):
         # the else branch assigns LINEAR when the argument is omitted, so STEP is not what
         # the call reads
         idl, n, _ = self._merge(
-            {"name": "tgeo_interp", "mdbC": "Tgeo_interp",
-             "params": [{"name": "temp"}, {"name": "interp"}],
-             "sqlSignatures": [{"args": ["tgeompoint"], "ret": "tgeompoint"}]})
+            {
+                "name": "tgeo_interp",
+                "mdbC": "Tgeo_interp",
+                "params": [{"name": "temp"}, {"name": "interp"}],
+                "sqlSignatures": [{"args": ["tgeompoint"], "ret": "tgeompoint"}],
+            }
+        )
         self.assertNotIn("shape", idl["functions"][0])
         self.assertEqual(n, 0)
 
@@ -903,37 +984,51 @@ class GuardedDefaultTests(unittest.TestCase):
         # #test_signature_omitting_the_argument_carries_the_default for the wrapper's own
         # ternary, which reads as an inlined helper's does
         idl, _, _ = self._merge(
-            {"name": "tpoint_tfloat_to_geomeas", "mdbC": "Tpoint_to_geomeas",
-             "params": [{"name": "tpoint"}, {"name": "measure"}, {"name": "segmentize"},
-                        {"name": "result"}],
-             "sqlSignatures": [{"args": ["tgeompoint"], "ret": "geometry"},
-                               {"args": ["tgeompoint", "boolean"], "ret": "geometry"}]})
+            {
+                "name": "tpoint_tfloat_to_geomeas",
+                "mdbC": "Tpoint_to_geomeas",
+                "params": [{"name": "tpoint"}, {"name": "measure"}, {"name": "segmentize"}, {"name": "result"}],
+                "sqlSignatures": [
+                    {"args": ["tgeompoint"], "ret": "geometry"},
+                    {"args": ["tgeompoint", "boolean"], "ret": "geometry"},
+                ],
+            }
+        )
         f = idl["functions"][0]
-        self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]],
-                         [{"measure": "NULL", "segmentize": "false"},
-                          {"measure": "NULL"}])
+        self.assertEqual(
+            [s.get("boundArgs") for s in f["sqlSignatures"]],
+            [{"measure": "NULL", "segmentize": "false"}, {"measure": "NULL"}],
+        )
 
     def test_literal_behind_a_comment_naming_its_parameter_is_bound(self):
         # #test_literal_behind_the_helper_parameter_is_captured for a literal the wrapper
         # writes behind a comment
         idl, n, _ = self._merge(
-            {"name": "union_tpcbox_tpcbox", "mdbC": "Union_tpcbox_tpcbox",
-             "params": [{"name": "box1"}, {"name": "box2"}, {"name": "strict"}],
-             "sqlSignatures": [{"args": ["tpcbox", "tpcbox"], "ret": "tpcbox"}]})
+            {
+                "name": "union_tpcbox_tpcbox",
+                "mdbC": "Union_tpcbox_tpcbox",
+                "params": [{"name": "box1"}, {"name": "box2"}, {"name": "strict"}],
+                "sqlSignatures": [{"args": ["tpcbox", "tpcbox"], "ret": "tpcbox"}],
+            }
+        )
         self.assertEqual(idl["functions"][0]["shape"]["boundArgs"], {"strict": "false"})
         self.assertEqual(n, 1)
 
     def test_computed_initializer_is_not_a_default(self):
         idl, n, _ = self._merge(
-            {"name": "tgeo_union", "mdbC": "Tgeo_union",
-             "params": [{"name": "temp"}, {"name": "unary_union"}],
-             "sqlSignatures": [{"args": ["tgeompoint"], "ret": "geometry"}]})
+            {
+                "name": "tgeo_union",
+                "mdbC": "Tgeo_union",
+                "params": [{"name": "temp"}, {"name": "unary_union"}],
+                "sqlSignatures": [{"args": ["tgeompoint"], "ret": "geometry"}],
+            }
+        )
         self.assertNotIn("shape", idl["functions"][0])
         self.assertEqual(n, 0)
 
 
 # Tgeo_space_split and Tgeo_split_start as mobilitydb/src/geo/tgeo_tile.c states them
-HELPER_INIT_WRAPPERS = '''
+HELPER_INIT_WRAPPERS = """
 static void
 Tgeo_split_start(FunctionCallInfo fcinfo, FuncCallContext *funcctx,
   const Temporal *temp, double xsize, double ysize, double zsize,
@@ -988,9 +1083,9 @@ Tgeo_other_split(PG_FUNCTION_ARGS)
   Other_start(fcinfo, temp, size);
   PG_RETURN_VOID();
 }
-'''
+"""
 
-HELPER_INIT_MEOS = '''
+HELPER_INIT_MEOS = """
 /**
  * @brief Return the state of a split of a temporal value over a grid
  */
@@ -1010,7 +1105,7 @@ other_init(const Temporal *value, double step)
 {
   return NULL;
 }
-'''
+"""
 
 
 class HelperInitTests(unittest.TestCase):
@@ -1021,8 +1116,7 @@ class HelperInitTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for sub, name, text in (("src", "tile.c", HELPER_INIT_WRAPPERS),
-                                ("meos", "tile.c", HELPER_INIT_MEOS)):
+        for sub, name, text in (("src", "tile.c", HELPER_INIT_WRAPPERS), ("meos", "tile.c", HELPER_INIT_MEOS)):
             (root / sub).mkdir()
             (root / sub / name).write_text(text)
 
@@ -1030,32 +1124,60 @@ class HelperInitTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _split(self):
-        return {"name": "tgeo_space_split", "mdbC": "Tgeo_space_split",
-                "params": [{"name": n} for n in (
-                    "temp", "xsize", "ysize", "zsize", "sorigin", "bitmatrix",
-                    "border_inc", "space_bins", "count")],
-                "sqlSignatures": [
-                    {"args": ["tgeompoint", "float", "float", "float", "geometry",
-                              "boolean", "boolean"], "ret": "point_tpoint"},
-                    {"args": ["tgeompoint", "float", "geometry", "boolean", "boolean"],
-                     "ret": "point_tpoint"},
-                    {"args": ["tgeompoint", "float", "float", "geometry", "boolean",
-                              "boolean"], "ret": "point_tpoint"}]}
+        return {
+            "name": "tgeo_space_split",
+            "mdbC": "Tgeo_space_split",
+            "params": [
+                {"name": n}
+                for n in (
+                    "temp",
+                    "xsize",
+                    "ysize",
+                    "zsize",
+                    "sorigin",
+                    "bitmatrix",
+                    "border_inc",
+                    "space_bins",
+                    "count",
+                )
+            ],
+            "sqlSignatures": [
+                {
+                    "args": ["tgeompoint", "float", "float", "float", "geometry", "boolean", "boolean"],
+                    "ret": "point_tpoint",
+                },
+                {"args": ["tgeompoint", "float", "geometry", "boolean", "boolean"], "ret": "point_tpoint"},
+                {"args": ["tgeompoint", "float", "float", "geometry", "boolean", "boolean"], "ret": "point_tpoint"},
+            ],
+        }
 
     def _merge(self, func, meos=True):
         root = Path(self.tmp.name)
         # the @param names run.py reads from the MEOS sources (parser.outparam)
-        documented = {"tgeo_space_time_split_init": {
-            "temp", "xsize", "ysize", "zsize", "duration", "sorigin", "torigin",
-            "bitmatrix", "border_inc", "ntiles"}}
-        return merge_boundargs({"functions": [func]}, root / "src", documented,
-                               meos_src=root / "meos" if meos else None)
+        documented = {
+            "tgeo_space_time_split_init": {
+                "temp",
+                "xsize",
+                "ysize",
+                "zsize",
+                "duration",
+                "sorigin",
+                "torigin",
+                "bitmatrix",
+                "border_inc",
+                "ntiles",
+            }
+        }
+        return merge_boundargs(
+            {"functions": [func]}, root / "src", documented, meos_src=root / "meos" if meos else None
+        )
 
     def test_each_short_form_binds_the_sizes_it_omits(self):
         idl, n, drift = self._merge(self._split())
         f = idl["functions"][0]
-        self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]],
-                         [None, {"ysize": "0", "zsize": "0"}, {"zsize": "0"}])
+        self.assertEqual(
+            [s.get("boundArgs") for s in f["sqlSignatures"]], [None, {"ysize": "0", "zsize": "0"}, {"zsize": "0"}]
+        )
         self.assertNotIn("boundArgs", f.get("shape", {}))
         self.assertEqual((n, drift), (3, []))
 
@@ -1067,9 +1189,13 @@ class HelperInitTests(unittest.TestCase):
 
     def test_an_initialiser_sharing_no_parameter_name_binds_nothing(self):
         idl, n, _ = self._merge(
-            {"name": "tgeo_other_split", "mdbC": "Tgeo_other_split",
-             "params": [{"name": "temp"}, {"name": "width"}],
-             "sqlSignatures": [{"args": ["tgeompoint"], "ret": "tgeompoint"}]})
+            {
+                "name": "tgeo_other_split",
+                "mdbC": "Tgeo_other_split",
+                "params": [{"name": "temp"}, {"name": "width"}],
+                "sqlSignatures": [{"args": ["tgeompoint"], "ret": "tgeompoint"}],
+            }
+        )
         f = idl["functions"][0]
         self.assertFalse([s for s in f["sqlSignatures"] if "boundArgs" in s])
         self.assertNotIn("boundArgs", f.get("shape", {}))
@@ -1088,7 +1214,8 @@ class BoundNameValueTests(unittest.TestCase):
         # The family of a recorded macro comes from MobilityDB's ALL list, read from the
         # checkout MDB_SRC_ROOT names, as provisioning exports it.
         (Path(self.tmp.name) / "CMakeLists.txt").write_text(
-            "if(ALL)\n  foreach(_family H3 POINTCLOUD)\n  endforeach()\nendif()\n")
+            "if(ALL)\n  foreach(_family H3 POINTCLOUD)\n  endforeach()\nendif()\n"
+        )
         self._root = os.environ.get("MDB_SRC_ROOT")
         os.environ["MDB_SRC_ROOT"] = self.tmp.name
         self._clear_family_caches()
@@ -1099,7 +1226,8 @@ class BoundNameValueTests(unittest.TestCase):
             "#define REST_MINUS      false\n"
             "#define OUT_DEFAULT_DECIMAL_DIGITS 15   /* digits */\n"
             "#define SHADOWED 1\n"
-            "#define GUARDED(x) (x)\n")
+            "#define GUARDED(x) (x)\n"
+        )
         (inc / "other.h").write_text("#define SHADOWED 2\n")
 
     def tearDown(self):
@@ -1114,22 +1242,40 @@ class BoundNameValueTests(unittest.TestCase):
     def _clear_family_caches():
         from parser.extractors import _guard_families
         from parser.families import all_families, header_family, subdir_family
+
         for cached in (all_families, subdir_family, header_family, _guard_families):
             cached.cache_clear()
 
     def _resolve(self):
-        idl = {"macros": [{"name": "WKB_NDR", "value": 8}],
-               "enums": [{"name": "interpType", "values": [{"name": "LINEAR", "value": 3}]}],
-               "functions": [
-                   {"name": "temporal_restrict_value", "params": [],
+        idl = {
+            "macros": [{"name": "WKB_NDR", "value": 8}],
+            "enums": [{"name": "interpType", "values": [{"name": "LINEAR", "value": 3}]}],
+            "functions": [
+                {
+                    "name": "temporal_restrict_value",
+                    "params": [],
                     "sqlSignatures": [
                         {"args": ["tint", "integer"], "boundArgs": {"atfunc": "REST_AT"}},
-                        {"args": ["tint", "integer"], "boundArgs": {"atfunc": "REST_MINUS"}}]},
-                   {"name": "tbox_out", "params": [],
-                    "shape": {"boundArgs": {
-                        "maxdd": "OUT_DEFAULT_DECIMAL_DIGITS", "variant": "WKB_NDR",
-                        "interp": "LINEAR", "s": "NULL", "x": "SHADOWED", "y": "GUARDED",
-                        "z": "MISSING"}}}]}
+                        {"args": ["tint", "integer"], "boundArgs": {"atfunc": "REST_MINUS"}},
+                    ],
+                },
+                {
+                    "name": "tbox_out",
+                    "params": [],
+                    "shape": {
+                        "boundArgs": {
+                            "maxdd": "OUT_DEFAULT_DECIMAL_DIGITS",
+                            "variant": "WKB_NDR",
+                            "interp": "LINEAR",
+                            "s": "NULL",
+                            "x": "SHADOWED",
+                            "y": "GUARDED",
+                            "z": "MISSING",
+                        }
+                    },
+                },
+            ],
+        }
         return resolve_bound_names(idl, Path(self.tmp.name) / "include")
 
     def test_names_gain_their_values(self):
@@ -1171,11 +1317,13 @@ class CallLiteralTests(unittest.TestCase):
             "  geog_in(s, tm);\n"
             "  geo_set_srid(g, 0);\n"
             "  geo_set_srid(g, SRID_UNKNOWN);\n"
-            "}\n")
+            "}\n"
+        )
         self.functions = [
             {"name": "geom_in", "params": [{"name": "str"}, {"name": "typmod"}]},
             {"name": "geog_in", "params": [{"name": "str"}, {"name": "typmod"}]},
-            {"name": "geo_set_srid", "params": [{"name": "gs"}, {"name": "srid"}]}]
+            {"name": "geo_set_srid", "params": [{"name": "gs"}, {"name": "srid"}]},
+        ]
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -1194,8 +1342,7 @@ class CallLiteralTests(unittest.TestCase):
         self.assertEqual(idl["functions"][0]["params"][1]["_callLiteral"], "-1")
         self.assertNotIn("_callLiteral", idl["functions"][2]["params"][1])
         strip_call_literals(idl)
-        self.assertFalse(any("_callLiteral" in p for f in idl["functions"]
-                             for p in f["params"]))
+        self.assertFalse(any("_callLiteral" in p for f in idl["functions"] for p in f["params"]))
 
 
 # The sequence constructor reads the instants, the interpolation and the two inclusions, as
@@ -1217,8 +1364,10 @@ CONSTRUCTOR = """
   TSequence *result = tsequence_make(instants, count, lower_inc, upper_inc,
     interp, NORMALIZE);
 """
-TSEQUENCE_MAKE = {"name": "tsequence_make", "params": [
-    {"name": n} for n in ("instants", "count", "lower_inc", "upper_inc", "interp", "normalize")]}
+TSEQUENCE_MAKE = {
+    "name": "tsequence_make",
+    "params": [{"name": n} for n in ("instants", "count", "lower_inc", "upper_inc", "interp", "normalize")],
+}
 # A commuted wrapper passes its arguments in the other order.
 COMMUTED = """
   GSERIALIZED *gs = PG_GETARG_GSERIALIZED_P(0);
@@ -1265,42 +1414,42 @@ BYTES_LAST = """
   Raster *result = raster_make(width, PG_GETARG_INT32(2), pixeltype,
     (const uint8_t *) VARDATA_ANY(pixels), (size_t) VARSIZE_ANY_EXHDR(pixels));
 """
-RASTER_MAKE = {"name": "raster_make", "params": [
-    {"name": n} for n in ("width", "height", "pixeltype", "pixels", "size")],
-    "shape": {"inputArrays": [{"param": "pixels",
-                               "lengthFrom": {"kind": "param", "name": "size"}}]}}
+RASTER_MAKE = {
+    "name": "raster_make",
+    "params": [{"name": n} for n in ("width", "height", "pixeltype", "pixels", "size")],
+    "shape": {"inputArrays": [{"param": "pixels", "lengthFrom": {"kind": "param", "name": "size"}}]},
+}
 
 
 class SqlArgParamsTests(unittest.TestCase):
     """#_sql_arg_params of parser/boundargs.py over synthetic wrapper bodies."""
 
     def test_the_constructor_reads_its_arguments_in_another_order(self):
-        self.assertEqual(_sql_arg_params(CONSTRUCTOR, TSEQUENCE_MAKE),
-                         ["instants", "interp", "lower_inc", "upper_inc"])
+        self.assertEqual(_sql_arg_params(CONSTRUCTOR, TSEQUENCE_MAKE), ["instants", "interp", "lower_inc", "upper_inc"])
 
     def test_a_commuted_wrapper_reads_the_second_parameter_first(self):
         self.assertEqual(_sql_arg_params(COMMUTED, TDISTANCE), ["gs", "temp"])
 
     def test_the_c_order_is_not_stated(self):
         body = COMMUTED.replace("tdistance_tgeo_geo(temp, gs)", "tdistance_tgeo_geo(gs, temp)")
-        self.assertIsNone(_sql_arg_params(body, {"name": "tdistance_tgeo_geo",
-                                                  "params": [{"name": "gs"}, {"name": "temp"}]}))
+        self.assertIsNone(
+            _sql_arg_params(body, {"name": "tdistance_tgeo_geo", "params": [{"name": "gs"}, {"name": "temp"}]})
+        )
 
     def test_a_shared_kernel_states_the_order(self):
         """#test_a_commuted_wrapper_reads_the_second_parameter_first, through a kernel."""
-        self.assertEqual(_sql_arg_params(KERNEL_WRAPPER, DISTANCE_SET_INT, KERNEL_PUBLIC),
-                         ["i", "s"])
+        self.assertEqual(_sql_arg_params(KERNEL_WRAPPER, DISTANCE_SET_INT, KERNEL_PUBLIC), ["i", "s"])
 
     def test_a_condition_is_not_the_kernel(self):
         """#test_a_shared_kernel_states_the_order where both bodies open an `if` before the
         kernel call: the condition is no call, so the kernel is nad_tnumber_tbox."""
-        self.assertEqual(_sql_arg_params(GUARDED_WRAPPER, NAD_TINT_TBOX, GUARDED_PUBLIC),
-                         ["box", "temp"])
+        self.assertEqual(_sql_arg_params(GUARDED_WRAPPER, NAD_TINT_TBOX, GUARDED_PUBLIC), ["box", "temp"])
 
     def test_a_shared_kernel_in_the_c_order_is_not_stated(self):
         """#test_the_c_order_is_not_stated, through a kernel."""
         body = KERNEL_WRAPPER.replace("PG_GETARG_DATUM(0)", "PG_GETARG_DATUM(1)").replace(
-            "PG_GETARG_SET_P(1)", "PG_GETARG_SET_P(0)")
+            "PG_GETARG_SET_P(1)", "PG_GETARG_SET_P(0)"
+        )
         self.assertIsNone(_sql_arg_params(body, DISTANCE_SET_INT, KERNEL_PUBLIC))
 
     def test_without_the_public_body_nothing_is_stated(self):
@@ -1310,8 +1459,7 @@ class SqlArgParamsTests(unittest.TestCase):
     def test_an_expression_argument_carries_what_its_local_carries(self):
         """A bytea read first and passed last, as an expression over its local, with its
         length beside it: the length travels with its array and carries no argument."""
-        self.assertEqual(_sql_arg_params(BYTES_LAST, RASTER_MAKE),
-                         ["pixels", "width", "height", "pixeltype"])
+        self.assertEqual(_sql_arg_params(BYTES_LAST, RASTER_MAKE), ["pixels", "width", "height", "pixeltype"])
 
     def test_an_expression_reading_two_arguments_carries_none(self):
         """#test_an_expression_argument_carries_what_its_local_carries where the expression
@@ -1330,11 +1478,13 @@ class SqlArgParamsContractTests(unittest.TestCase):
         if not IDL.exists():
             self.skipTest(f"{IDL} not generated; run `python run.py` first")
         import json
+
         self.fns = {f["name"]: f for f in json.loads(IDL.read_text())["functions"]}
 
     def test_the_sequence_constructor_reads_the_interpolation_second(self):
-        self.assertEqual(self.fns["tsequence_make"]["shape"]["sqlArgParams"],
-                         ["instants", "interp", "lower_inc", "upper_inc"])
+        self.assertEqual(
+            self.fns["tsequence_make"]["shape"]["sqlArgParams"], ["instants", "interp", "lower_inc", "upper_inc"]
+        )
 
     def test_the_number_first_reads_through_the_shared_kernel(self):
         """#test_the_sequence_constructor_reads_the_interpolation_second, for
@@ -1347,7 +1497,7 @@ class SqlArgParamsContractTests(unittest.TestCase):
 # The interpolation two wrappers take from the class of a temporal type, of the call's
 # argument 1 and of its return, where the call carries none (Temporal_append_tinstant,
 # Tsequenceset_constructor_gaps).
-TYPE_DERIVED = '''
+TYPE_DERIVED = """
 PGDLLEXPORT Datum Temporal_append_tinstant(PG_FUNCTION_ARGS);
 PG_FUNCTION_INFO_V1(Temporal_append_tinstant);
 Datum
@@ -1388,7 +1538,7 @@ Tsequenceset_constructor_gaps(PG_FUNCTION_ARGS)
   TSequenceSet *result = tsequenceset_make_gaps(instants, count, interp, maxt, maxdist);
   PG_RETURN_TSEQUENCESET_P(result);
 }
-'''
+"""
 
 
 class TypeDerivedArgTests(unittest.TestCase):
@@ -1409,24 +1559,31 @@ class TypeDerivedArgTests(unittest.TestCase):
     def _idl():
         def sig(name, args, ret):
             return {"sqlName": name, "args": args, "ret": ret}
+
         return {
             "temporalTypes": {"tfloat": {"linear": True}, "tint": {"linear": False}},
             "functions": [
-                {"name": "temporal_append_tinstant", "mdbC": "Temporal_append_tinstant",
-                 "params": [{"name": n} for n in
-                            ("temp", "inst", "interp", "maxdist", "maxt", "expand")],
-                 "sqlSignatures": [sig("appendInstant", ["tfloat", "tfloat"], "tfloat"),
-                                   sig("appendInstant", ["tint", "tint"], "tint"),
-                                   sig("appendInstant", ["tfloat", "tfloat", "text"],
-                                       "tfloat")]},
-                {"name": "tsequenceset_make_gaps", "mdbC": "Tsequenceset_constructor_gaps",
-                 "params": [{"name": n} for n in
-                            ("instants", "count", "interp", "maxt", "maxdist")],
-                 "sqlSignatures": [sig("tintSeqSetGaps", ["tint[]", "interval", "float"],
-                                       "tint"),
-                                   sig("tfloatSeqSetGaps",
-                                       ["tfloat[]", "interval", "float", "text"],
-                                       "tfloat")]}]}
+                {
+                    "name": "temporal_append_tinstant",
+                    "mdbC": "Temporal_append_tinstant",
+                    "params": [{"name": n} for n in ("temp", "inst", "interp", "maxdist", "maxt", "expand")],
+                    "sqlSignatures": [
+                        sig("appendInstant", ["tfloat", "tfloat"], "tfloat"),
+                        sig("appendInstant", ["tint", "tint"], "tint"),
+                        sig("appendInstant", ["tfloat", "tfloat", "text"], "tfloat"),
+                    ],
+                },
+                {
+                    "name": "tsequenceset_make_gaps",
+                    "mdbC": "Tsequenceset_constructor_gaps",
+                    "params": [{"name": n} for n in ("instants", "count", "interp", "maxt", "maxdist")],
+                    "sqlSignatures": [
+                        sig("tintSeqSetGaps", ["tint[]", "interval", "float"], "tint"),
+                        sig("tfloatSeqSetGaps", ["tfloat[]", "interval", "float", "text"], "tfloat"),
+                    ],
+                },
+            ],
+        }
 
     def test_the_class_of_the_argument_type_is_bound(self):
         idl, n = attach_type_derived_args(self._idl(), self.tmp.name)
@@ -1436,8 +1593,7 @@ class TypeDerivedArgTests(unittest.TestCase):
 
     def test_the_class_of_the_return_type_is_bound(self):
         idl, _ = attach_type_derived_args(self._idl(), self.tmp.name)
-        self.assertEqual(idl["functions"][1]["sqlSignatures"][0]["boundArgs"],
-                         {"interp": "STEP"})
+        self.assertEqual(idl["functions"][1]["sqlSignatures"][0]["boundArgs"], {"interp": "STEP"})
 
     def test_a_signature_carrying_the_interpolation_binds_none(self):
         idl, n = attach_type_derived_args(self._idl(), self.tmp.name)
@@ -1451,7 +1607,7 @@ class NullDefaultBindTests(unittest.TestCase):
     NULL default, read from the wrapper of #TypeDerivedArgTests, and only for a CREATE
     FUNCTION that is not STRICT."""
 
-    SQL = '''
+    SQL = """
 CREATE FUNCTION tintSeqSetGaps(tint[], maxt interval DEFAULT NULL,
     maxdist float DEFAULT NULL)
   RETURNS tint
@@ -1462,7 +1618,7 @@ CREATE FUNCTION tfloatSeqSetGaps(tfloat[], maxt interval DEFAULT NULL,
   RETURNS tfloat
   AS 'MODULE_PATHNAME', 'Tsequenceset_constructor_gaps'
   LANGUAGE C IMMUTABLE STRICT PARALLEL SAFE;
-'''
+"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1477,32 +1633,40 @@ CREATE FUNCTION tfloatSeqSetGaps(tfloat[], maxt interval DEFAULT NULL,
 
     def _idl(self):
         def sig(name, t):
-            return {"sqlName": name, "args": [t + "[]", "interval", "float"], "ret": t,
-                    "argDefaults": [None, "NULL", "NULL"]}
+            return {
+                "sqlName": name,
+                "args": [t + "[]", "interval", "float"],
+                "ret": t,
+                "argDefaults": [None, "NULL", "NULL"],
+            }
+
         return {
             "temporalTypes": {"tfloat": {"linear": True}, "tint": {"linear": False}},
             "functions": [
-                {"name": "tsequenceset_make_gaps", "mdbC": "Tsequenceset_constructor_gaps",
-                 "params": [{"name": n} for n in
-                            ("instants", "count", "interp", "maxt", "maxdist")],
-                 "sqlSignatures": [sig("tintSeqSetGaps", "tint"),
-                                   sig("tfloatSeqSetGaps", "tfloat")]}]}
+                {
+                    "name": "tsequenceset_make_gaps",
+                    "mdbC": "Tsequenceset_constructor_gaps",
+                    "params": [{"name": n} for n in ("instants", "count", "interp", "maxt", "maxdist")],
+                    "sqlSignatures": [sig("tintSeqSetGaps", "tint"), sig("tfloatSeqSetGaps", "tfloat")],
+                }
+            ],
+        }
 
     def test_each_null_default_takes_the_value_the_wrapper_passes(self):
-        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
-        self.assertEqual(idl["functions"][0]["sqlSignatures"][0]["nullDefaultBinds"],
-                         {"1": {"maxt": "NULL"}, "2": {"maxdist": "-1.0"}})
+        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
+        self.assertEqual(
+            idl["functions"][0]["sqlSignatures"][0]["nullDefaultBinds"],
+            {"1": {"maxt": "NULL"}, "2": {"maxdist": "-1.0"}},
+        )
         self.assertEqual(n, 2)
 
     def test_a_strict_function_binds_none(self):
         # PostgreSQL answers NULL for the NULL argument without calling the wrapper
-        idl, _ = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
+        idl, _ = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
         self.assertNotIn("nullDefaultBinds", idl["functions"][0]["sqlSignatures"][1])
 
 
-ARITY_BRANCH = r'''
+ARITY_BRANCH = r"""
 Datum
 Temporal_app_tinst_transfn(PG_FUNCTION_ARGS)
 {
@@ -1536,7 +1700,7 @@ Temporal_app_tinst_transfn(PG_FUNCTION_ARGS)
   state = temporal_app_tinst_transfn(state, (TInstant *) inst, interp, maxdist, maxt);
   PG_RETURN_TEMPORAL_P(state);
 }
-'''
+"""
 
 
 class ArityBranchTests(unittest.TestCase):
@@ -1546,7 +1710,7 @@ class ArityBranchTests(unittest.TestCase):
     arguments leaves to the literal a local starts from, and each NULL default is paired
     with the parameter its argument feeds for that number."""
 
-    SQL = '''
+    SQL = """
 CREATE FUNCTION appendInstantTransition(tbool, tbool, interp text DEFAULT NULL,
     maxt interval DEFAULT NULL)
   RETURNS tbool
@@ -1557,7 +1721,7 @@ CREATE FUNCTION appendInstantTransition(tint, tint, interp text DEFAULT NULL,
   RETURNS tint
   AS 'MODULE_PATHNAME', 'Temporal_app_tinst_transfn'
   LANGUAGE C IMMUTABLE PARALLEL SAFE;
-'''
+"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1571,39 +1735,45 @@ CREATE FUNCTION appendInstantTransition(tint, tint, interp text DEFAULT NULL,
         self.tmp.cleanup()
 
     def _func(self):
-        return {"name": "temporal_app_tinst_transfn", "mdbC": "Temporal_app_tinst_transfn",
-                "sqlfn": "appendInstantTransition",
-                "params": [{"name": n} for n in
-                           ("state", "inst", "interp", "maxdist", "maxt")],
-                "sqlSignatures": [
-                    {"args": ["tbool", "tbool"], "ret": "tbool"},
-                    {"args": ["tbool", "tbool", "text"], "ret": "tbool"},
-                    {"args": ["tbool", "tbool", "text", "interval"], "ret": "tbool",
-                     "argDefaults": [None, None, "NULL", "NULL"]},
-                    {"args": ["tint", "tint", "text", "float", "interval"], "ret": "tint",
-                     "argDefaults": [None, None, "NULL", "NULL", "NULL"]}]}
+        return {
+            "name": "temporal_app_tinst_transfn",
+            "mdbC": "Temporal_app_tinst_transfn",
+            "sqlfn": "appendInstantTransition",
+            "params": [{"name": n} for n in ("state", "inst", "interp", "maxdist", "maxt")],
+            "sqlSignatures": [
+                {"args": ["tbool", "tbool"], "ret": "tbool"},
+                {"args": ["tbool", "tbool", "text"], "ret": "tbool"},
+                {
+                    "args": ["tbool", "tbool", "text", "interval"],
+                    "ret": "tbool",
+                    "argDefaults": [None, None, "NULL", "NULL"],
+                },
+                {
+                    "args": ["tint", "tint", "text", "float", "interval"],
+                    "ret": "tint",
+                    "argDefaults": [None, None, "NULL", "NULL", "NULL"],
+                },
+            ],
+        }
 
     def test_each_number_of_arguments_binds_what_it_leaves(self):
         idl, _, _ = merge_boundargs({"functions": [self._func()]}, self.tmp.name)
         self.assertEqual(
             [s.get("boundArgs") for s in idl["functions"][0]["sqlSignatures"]],
-            [{"maxdist": "-1.0", "maxt": "NULL"}, {"maxdist": "-1.0", "maxt": "NULL"},
-             {"maxdist": "-1.0"}, None])
+            [{"maxdist": "-1.0", "maxt": "NULL"}, {"maxdist": "-1.0", "maxt": "NULL"}, {"maxdist": "-1.0"}, None],
+        )
 
     def test_a_null_default_feeds_the_parameter_its_number_reads(self):
-        idl = {"temporalTypes": {"tbool": {"linear": False}, "tint": {"linear": False}},
-               "functions": [self._func()]}
-        idl, _ = attach_null_default_binds(idl, Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
+        idl = {"temporalTypes": {"tbool": {"linear": False}, "tint": {"linear": False}}, "functions": [self._func()]}
+        idl, _ = attach_null_default_binds(idl, Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
         sigs = idl["functions"][0]["sqlSignatures"]
-        self.assertEqual(sigs[2]["nullDefaultBinds"],
-                         {"2": {"interp": "STEP"}, "3": {"maxt": "NULL"}})
-        self.assertEqual(sigs[3]["nullDefaultBinds"],
-                         {"2": {"interp": "STEP"}, "3": {"maxdist": "-1.0"},
-                          "4": {"maxt": "NULL"}})
+        self.assertEqual(sigs[2]["nullDefaultBinds"], {"2": {"interp": "STEP"}, "3": {"maxt": "NULL"}})
+        self.assertEqual(
+            sigs[3]["nullDefaultBinds"], {"2": {"interp": "STEP"}, "3": {"maxdist": "-1.0"}, "4": {"maxt": "NULL"}}
+        )
 
 
-PRESENCE_FLAG = r'''
+PRESENCE_FLAG = r"""
 Datum
 Raster_reclass(PG_FUNCTION_ARGS)
 {
@@ -1627,7 +1797,7 @@ Raster_absent(PG_FUNCTION_ARGS)
   Raster *result = raster_absent(rast, value, no_value);
   PG_RETURN_POINTER(result);
 }
-'''
+"""
 
 
 class PresenceFlagTests(unittest.TestCase):
@@ -1636,7 +1806,7 @@ class PresenceFlagTests(unittest.TestCase):
     what it and the value take when the argument is NULL, ``presentBinds`` what the flag
     takes when it is given, whichever way the flag is written."""
 
-    SQL = '''
+    SQL = """
 CREATE FUNCTION reclass(rast raster, nband integer, reclassexpr text,
     pixeltype text, nodataval float DEFAULT NULL)
   RETURNS raster
@@ -1646,7 +1816,7 @@ CREATE FUNCTION absent(rast raster, value float DEFAULT NULL)
   RETURNS raster
   AS 'MODULE_PATHNAME', 'Raster_absent'
   LANGUAGE C IMMUTABLE PARALLEL SAFE;
-'''
+"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1660,37 +1830,46 @@ CREATE FUNCTION absent(rast raster, value float DEFAULT NULL)
         self.tmp.cleanup()
 
     def _idl(self):
-        return {"functions": [
-            {"name": "raster_reclass", "mdbC": "Raster_reclass", "sqlfn": "reclass",
-             "params": [{"name": n} for n in
-                        ("rast", "band", "expr", "pixeltype", "has_nodata", "nodataval")],
-             "sqlSignatures": [{"args": ["raster", "integer", "text", "text", "float"],
-                                "ret": "raster",
-                                "argDefaults": [None, None, None, None, "NULL"]}]},
-            {"name": "raster_absent", "mdbC": "Raster_absent", "sqlfn": "absent",
-             "params": [{"name": n} for n in ("rast", "value", "no_value")],
-             "sqlSignatures": [{"args": ["raster", "float"], "ret": "raster",
-                                "argDefaults": [None, "NULL"]}]}]}
+        return {
+            "functions": [
+                {
+                    "name": "raster_reclass",
+                    "mdbC": "Raster_reclass",
+                    "sqlfn": "reclass",
+                    "params": [{"name": n} for n in ("rast", "band", "expr", "pixeltype", "has_nodata", "nodataval")],
+                    "sqlSignatures": [
+                        {
+                            "args": ["raster", "integer", "text", "text", "float"],
+                            "ret": "raster",
+                            "argDefaults": [None, None, None, None, "NULL"],
+                        }
+                    ],
+                },
+                {
+                    "name": "raster_absent",
+                    "mdbC": "Raster_absent",
+                    "sqlfn": "absent",
+                    "params": [{"name": n} for n in ("rast", "value", "no_value")],
+                    "sqlSignatures": [{"args": ["raster", "float"], "ret": "raster", "argDefaults": [None, "NULL"]}],
+                },
+            ]
+        }
 
     def test_a_flag_and_its_value_take_what_the_wrapper_passes(self):
-        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
+        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
         sig = idl["functions"][0]["sqlSignatures"][0]
-        self.assertEqual(sig["nullDefaultBinds"],
-                         {"4": {"has_nodata": "false", "nodataval": "0.0"}})
+        self.assertEqual(sig["nullDefaultBinds"], {"4": {"has_nodata": "false", "nodataval": "0.0"}})
         self.assertEqual(sig["presentBinds"], {"4": {"has_nodata": "true"}})
 
     def test_a_flag_stating_the_argument_is_absent_is_read_the_other_way(self):
-        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
+        idl, n = attach_null_default_binds(self._idl(), Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
         sig = idl["functions"][1]["sqlSignatures"][0]
-        self.assertEqual(sig["nullDefaultBinds"],
-                         {"1": {"value": "-1.0", "no_value": "true"}})
+        self.assertEqual(sig["nullDefaultBinds"], {"1": {"value": "-1.0", "no_value": "true"}})
         self.assertEqual(sig["presentBinds"], {"1": {"no_value": "false"}})
         self.assertEqual(n, 2)
 
 
-ARGUMENT_HELPER = r'''
+ARGUMENT_HELPER = r"""
 static bool
 value_count_args(FunctionCallInfo fcinfo, bool scalar, int *band,
   bool *exclude_nodata, double **searchvalues, int *nsearch, double *roundto)
@@ -1761,7 +1940,7 @@ Jsonb_path_exists(PG_FUNCTION_ARGS)
   int result = pg_jsonb_path_exists(jb, jp, vars, silent, false);
   PG_RETURN_BOOL(result > 0);
 }
-'''
+"""
 
 
 class ArgumentHelperTests(unittest.TestCase):
@@ -1771,7 +1950,7 @@ class ArgumentHelperTests(unittest.TestCase):
     and a NULL default the helper replaces only when the argument is not NULL, at an
     index it computes from the number of arguments, passes the values it starts from."""
 
-    SQL = '''
+    SQL = """
 CREATE FUNCTION valueCount(rast raster, nband integer DEFAULT 1,
     exclude_nodata_value boolean DEFAULT true,
     searchvalues float[] DEFAULT NULL, roundto float DEFAULT 0,
@@ -1789,7 +1968,7 @@ CREATE FUNCTION valueCount(rast raster, searchvalues float[],
   RETURNS SETOF record
   AS 'MODULE_PATHNAME', 'Raster_value_count'
   LANGUAGE C IMMUTABLE PARALLEL SAFE;
-'''
+"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1804,45 +1983,47 @@ CREATE FUNCTION valueCount(rast raster, searchvalues float[],
 
     def _func(self):
         def sig(args, defaults):
-            return {"sqlName": "valueCount", "args": args, "ret": "record",
-                    "retSet": True, "argDefaults": defaults}
-        return {"name": "raster_value_count", "mdbC": "Raster_value_count",
-                "sqlfn": "valueCount",
-                "params": [{"name": n} for n in
-                           ("rast", "band", "exclude_nodata", "searchvalues", "nsearch",
-                            "roundto", "count")],
-                "sqlSignatures": [
-                    sig(["raster", "integer", "boolean", "float[]", "float"],
-                        [None, "1", "true", "NULL", "0"]),
-                    sig(["raster", "integer", "float[]", "float"], [None, None, None, "0"]),
-                    sig(["raster", "float[]", "float"], [None, None, "0"])]}
+            return {"sqlName": "valueCount", "args": args, "ret": "record", "retSet": True, "argDefaults": defaults}
+
+        return {
+            "name": "raster_value_count",
+            "mdbC": "Raster_value_count",
+            "sqlfn": "valueCount",
+            "params": [
+                {"name": n} for n in ("rast", "band", "exclude_nodata", "searchvalues", "nsearch", "roundto", "count")
+            ],
+            "sqlSignatures": [
+                sig(["raster", "integer", "boolean", "float[]", "float"], [None, "1", "true", "NULL", "0"]),
+                sig(["raster", "integer", "float[]", "float"], [None, None, None, "0"]),
+                sig(["raster", "float[]", "float"], [None, None, "0"]),
+            ],
+        }
 
     def test_each_number_of_arguments_binds_what_the_helper_leaves(self):
         idl, _, drift = merge_boundargs({"functions": [self._func()]}, self.tmp.name)
         self.assertEqual(
             [s.get("boundArgs") for s in idl["functions"][0]["sqlSignatures"]],
-            [None, {"exclude_nodata": "true"},
-             {"band": "1", "exclude_nodata": "true"}])
+            [None, {"exclude_nodata": "true"}, {"band": "1", "exclude_nodata": "true"}],
+        )
         self.assertEqual(drift, [])
 
     def test_a_null_default_replaced_only_when_given_passes_its_start(self):
         idl = {"functions": [self._func()]}
-        idl, n = attach_null_default_binds(idl, Path(self.tmp.name) / "src",
-                                           Path(self.tmp.name) / "sql")
+        idl, n = attach_null_default_binds(idl, Path(self.tmp.name) / "src", Path(self.tmp.name) / "sql")
         sigs = idl["functions"][0]["sqlSignatures"]
-        self.assertEqual(sigs[0]["nullDefaultBinds"],
-                         {"3": {"searchvalues": "NULL", "nsearch": "0"}})
+        self.assertEqual(sigs[0]["nullDefaultBinds"], {"3": {"searchvalues": "NULL", "nsearch": "0"}})
         self.assertEqual(n, 1)
 
     def test_every_signature_stating_every_argument_binds_nothing(self):
         # jsonbPathExists states all four of the arguments the helper reads
-        func = {"name": "jsonb_path_exists", "mdbC": "Jsonb_path_exists",
-                "params": [{"name": n} for n in ("jb", "jp", "vars", "silent", "tz")],
-                "sqlSignatures": [{"args": ["jsonb", "jsonpath", "jsonb", "boolean"],
-                                   "ret": "boolean"}]}
+        func = {
+            "name": "jsonb_path_exists",
+            "mdbC": "Jsonb_path_exists",
+            "params": [{"name": n} for n in ("jb", "jp", "vars", "silent", "tz")],
+            "sqlSignatures": [{"args": ["jsonb", "jsonpath", "jsonb", "boolean"], "ret": "boolean"}],
+        }
         idl, _, _ = merge_boundargs({"functions": [func]}, self.tmp.name)
-        self.assertEqual(idl["functions"][0].get("shape", {}).get("boundArgs"),
-                         {"tz": "false"})
+        self.assertEqual(idl["functions"][0].get("shape", {}).get("boundArgs"), {"tz": "false"})
         self.assertNotIn("boundArgs", idl["functions"][0]["sqlSignatures"][0])
 
 
@@ -1888,9 +2069,14 @@ Tjsonb_path_exists(PG_FUNCTION_ARGS)
 
     def _idl(self, args):
         def func(name):
-            return {"name": name, "mdbC": "Tjsonb_path_exists", "sqlfn": "tjsonbPathExists",
-                    "params": [{"name": n} for n in ("temp", "jp", "vars", "silent", "tz")],
-                    "sqlSignatures": [{"sqlName": "tjsonbPathExists", "args": args, "ret": "tbool"}]}
+            return {
+                "name": name,
+                "mdbC": "Tjsonb_path_exists",
+                "sqlfn": "tjsonbPathExists",
+                "params": [{"name": n} for n in ("temp", "jp", "vars", "silent", "tz")],
+                "sqlSignatures": [{"sqlName": "tjsonbPathExists", "args": args, "ret": "tbool"}],
+            }
+
         return {"functions": [func("tjsonb_path_exists"), func("tjsonb_path_exists_intl")]}
 
     def _bound(self, func):
@@ -1899,16 +2085,14 @@ Tjsonb_path_exists(PG_FUNCTION_ARGS)
         return bound
 
     def test_the_signature_stating_the_value_takes_it_from_its_caller(self):
-        idl, _, _ = merge_boundargs(self._idl(["tjsonb", "jsonpath", "jsonb", "boolean"]),
-                                    self.tmp.name)
+        idl, _, _ = merge_boundargs(self._idl(["tjsonb", "jsonpath", "jsonb", "boolean"]), self.tmp.name)
         for f in idl["functions"]:
             self.assertEqual(self._bound(f), {"tz": "false"}, f["name"])
 
     def test_a_signature_leaving_the_value_out_reads_the_literal(self):
         idl, _, _ = merge_boundargs(self._idl(["tjsonb", "jsonpath"]), self.tmp.name)
         for f in idl["functions"]:
-            self.assertEqual(self._bound(f), {"tz": "false", "vars": "NULL", "silent": "true"},
-                             f["name"])
+            self.assertEqual(self._bound(f), {"tz": "false", "vars": "NULL", "silent": "true"}, f["name"])
 
 
 SET_VALUES_WRAPPER = r"""
@@ -1941,8 +2125,7 @@ class DeclarationListTests(unittest.TestCase):
         self.assertEqual(_notnull_default(SET_VALUES_WRAPPER, "nrows", 7), (5, "0"))
 
     def test_a_local_starting_from_a_call_states_no_literal(self):
-        body = SET_VALUES_WRAPPER.replace("int nrows = 0, ncols = 0;",
-                                          "int nrows = f(a, b), ncols = 0;")
+        body = SET_VALUES_WRAPPER.replace("int nrows = 0, ncols = 0;", "int nrows = f(a, b), ncols = 0;")
         self.assertIsNone(_notnull_default(body, "nrows", 7))
         self.assertEqual(_notnull_default(body, "ncols", 7), (5, "0"))
 

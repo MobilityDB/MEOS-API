@@ -10,6 +10,7 @@ The synthetic catalog is built by #fn, the builder of tests/test_codecs.py; the 
 test reads the generated catalog as #CodecContractTests of tests/test_codecs.py does,
 which reads `shape.outParams` the same way. Plain unittest, no pytest dependency.
 """
+
 import json
 import sys
 import unittest
@@ -35,17 +36,19 @@ def unsized_strings(functions):
         if f.get("api") != "public" or _ctype(f["returnType"].get("canonical")) != "char*":
             continue
         out = set((f.get("shape") or {}).get("outParams") or ())
-        if not any(p["name"] in out and _ctype(p.get("canonical")) == "size_t*"
-                   for p in f["params"]):
+        if not any(p["name"] in out and _ctype(p.get("canonical")) == "size_t*" for p in f["params"]):
             bad.append(f["name"])
     return sorted(bad)
 
 
 def fn(name, ret, params, api="public", out=()):
     """A catalog function, the shape #fn of tests/test_codecs.py builds."""
-    f = {"name": name, "api": api,
-         "returnType": {"c": ret, "canonical": ret},
-         "params": [{"name": n, "cType": t, "canonical": t} for t, n in params]}
+    f = {
+        "name": name,
+        "api": api,
+        "returnType": {"c": ret, "canonical": ret},
+        "params": [{"name": n, "cType": t, "canonical": t} for t, n in params],
+    }
     if out:
         f["shape"] = {"outParams": list(out)}
     return f
@@ -56,37 +59,44 @@ TEMP = "const Temporal *"
 
 class UnsizedStringTests(unittest.TestCase):
     def test_a_string_with_its_size_out_parameter(self):
-        self.assertEqual(unsized_strings([
-            fn("tfloat_out", "char *",
-               [(TEMP, "temp"), ("int", "maxdd"), ("size_t *", "size_out")],
-               out=["size_out"])]), [])
+        self.assertEqual(
+            unsized_strings(
+                [
+                    fn(
+                        "tfloat_out",
+                        "char *",
+                        [(TEMP, "temp"), ("int", "maxdd"), ("size_t *", "size_out")],
+                        out=["size_out"],
+                    )
+                ]
+            ),
+            [],
+        )
 
     def test_a_string_without_a_size(self):
-        self.assertEqual(unsized_strings([
-            fn("tfloat_out", "char *", [(TEMP, "temp"), ("int", "maxdd")])]),
-            ["tfloat_out"])
+        self.assertEqual(
+            unsized_strings([fn("tfloat_out", "char *", [(TEMP, "temp"), ("int", "maxdd")])]), ["tfloat_out"]
+        )
 
     def test_a_size_parameter_the_catalog_does_not_list_as_out(self):
         """A `size_t *` the catalog does not list in `shape.outParams` is an input to a
         binding, which then still scans the string."""
-        self.assertEqual(unsized_strings([
-            fn("tfloat_out", "char *",
-               [(TEMP, "temp"), ("int", "maxdd"), ("size_t *", "size_out")])]),
-            ["tfloat_out"])
+        self.assertEqual(
+            unsized_strings([fn("tfloat_out", "char *", [(TEMP, "temp"), ("int", "maxdd"), ("size_t *", "size_out")])]),
+            ["tfloat_out"],
+        )
 
     def test_an_out_parameter_that_is_no_size(self):
-        self.assertEqual(unsized_strings([
-            fn("temporal_dump", "char *",
-               [(TEMP, "temp"), ("int *", "count")], out=["count"])]),
-            ["temporal_dump"])
+        self.assertEqual(
+            unsized_strings([fn("temporal_dump", "char *", [(TEMP, "temp"), ("int *", "count")], out=["count"])]),
+            ["temporal_dump"],
+        )
 
     def test_a_string_the_caller_does_not_free(self):
-        self.assertEqual(unsized_strings([
-            fn("meos_errno_name", "const char *", [("int", "err")])]), [])
+        self.assertEqual(unsized_strings([fn("meos_errno_name", "const char *", [("int", "err")])]), [])
 
     def test_an_internal_string(self):
-        self.assertEqual(unsized_strings([
-            fn("basetype_out", "char *", [("Datum", "value")], api="internal")]), [])
+        self.assertEqual(unsized_strings([fn("basetype_out", "char *", [("Datum", "value")], api="internal")]), [])
 
 
 class StringSizeContractTests(unittest.TestCase):
@@ -105,11 +115,12 @@ class StringSizeContractTests(unittest.TestCase):
     def test_the_writers_a_binding_reads(self):
         """The check of #test_every_public_string_states_its_size runs over the writers
         a binding calls, never over an empty set."""
-        names = {f["name"] for f in self.functions
-                 if f.get("api") == "public"
-                 and _ctype(f["returnType"].get("canonical")) == "char*"}
-        for name in ("temporal_out", "temporal_as_mfjson", "geo_as_text", "span_out",
-                     "temporal_as_hexwkb"):
+        names = {
+            f["name"]
+            for f in self.functions
+            if f.get("api") == "public" and _ctype(f["returnType"].get("canonical")) == "char*"
+        }
+        for name in ("temporal_out", "temporal_as_mfjson", "geo_as_text", "span_out", "temporal_as_hexwkb"):
             self.assertIn(name, names)
 
 

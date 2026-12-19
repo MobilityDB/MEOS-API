@@ -14,17 +14,24 @@ Wrapper); in mobilitydb/src `@sqlfn name()` + `@sqlop @p <op>` sit above
 
 Adds per function (when the chain resolves): `sqlfn`, `sqlop`, `mdbC`.
 """
+
 import json
 import re
+from itertools import permutations
 from pathlib import Path
 
 from parser.families import built_files
 from parser.shapeinfer import _out_count_param
-from itertools import permutations
-
-from parser.typescope import (C_BASE_TYPES, SQL_ALIASES, TypeFacts, declared_scopes,
-                              read_bodies, sql_spellings,
-                              require_scopes, scoped_signatures)
+from parser.typescope import (
+    C_BASE_TYPES,
+    SQL_ALIASES,
+    TypeFacts,
+    declared_scopes,
+    read_bodies,
+    require_scopes,
+    scoped_signatures,
+    sql_spellings,
+)
 
 # A @csqlfn tag carries one OR MORE #Wrapper() references — comma- or
 # space-separated, and possibly continued across doxygen lines — because a single
@@ -77,8 +84,9 @@ _TAG_OP = re.compile(r"@p\s+([^\s,]+)")
 def _tag_list(text, start, value):
     """The values `value` matches on the line of the tag starting at `start`."""
     end = text.find("\n", start)
-    line = text[start:end if end != -1 else len(text)]
-    return value.findall(line[line.index(" "):]) if " " in line else []
+    line = text[start : end if end != -1 else len(text)]
+    return value.findall(line[line.index(" ") :]) if " " in line else []
+
 
 # `CREATE [OR REPLACE] FUNCTION name(` — the SQL-facing signature; the wrapper it
 # binds is in the trailing `AS 'MODULE_PATHNAME', '<Wrapper>'`.
@@ -90,7 +98,9 @@ _AS_BODY = re.compile(r"\bAS\s+(?:'((?:[^']|'')*)'|\$\$(.*?)\$\$)", re.I | re.S)
 # A CREATE FUNCTION attribute that may follow RETURNS <type> before the body.
 _RET_ATTR = re.compile(
     r"\b(?:SUPPORT|LANGUAGE|WINDOW|IMMUTABLE|STABLE|VOLATILE|LEAKPROOF|CALLED|RETURNS\s+NULL|"
-    r"STRICT|SECURITY|PARALLEL|COST|ROWS|TRANSFORM|SET)\b", re.I)
+    r"STRICT|SECURITY|PARALLEL|COST|ROWS|TRANSFORM|SET)\b",
+    re.I,
+)
 
 
 def _split_top_commas(s):
@@ -155,8 +165,7 @@ def _composite_types(text):
         while i < len(text) and depth:
             depth += (text[i] == "(") - (text[i] == ")")
             i += 1
-        yield m.group(1), [_column(c) for c in _split_top_commas(text[m.end():i - 1])
-                           if c.strip()]
+        yield m.group(1), [_column(c) for c in _split_top_commas(text[m.end() : i - 1]) if c.strip()]
 
 
 def _arg_type(decl, vocab):
@@ -243,7 +252,7 @@ def _create_fn_stmts(text, bodies=False, strict=False):
             i += 1
         arg_close = i - 1
         semi = text.find(";", i)
-        tail = text[i:semi if semi != -1 else len(text)]        # ') RETURNS <t> AS ...'
+        tail = text[i : semi if semi != -1 else len(text)]  # ') RETURNS <t> AS ...'
         wm = _AS_WRAPPER.search(tail)
         wrapper = wm.group(1) if wm else None
         rm = re.match(r"\s*RETURNS\s+(SETOF\s+)?(.+?)\s+AS\b", tail, re.I | re.S)
@@ -258,9 +267,14 @@ def _create_fn_stmts(text, bodies=False, strict=False):
             ret = _RET_ATTR.split(ret, maxsplit=1)[0].strip() or ret
         argdecls = [a for a in _split_top_commas(text[start:arg_close]) if a.strip()]
         if strict:
-            yield (sqlname, argdecls, ret, wrapper, retset,
-                   bool(re.search(r"\bSTRICT\b|\bRETURNS\s+NULL\s+ON\s+NULL\s+INPUT\b",
-                                  tail, re.I)))
+            yield (
+                sqlname,
+                argdecls,
+                ret,
+                wrapper,
+                retset,
+                bool(re.search(r"\bSTRICT\b|\bRETURNS\s+NULL\s+ON\s+NULL\s+INPUT\b", tail, re.I)),
+            )
             continue
         if not bodies:
             yield sqlname, argdecls, ret, wrapper, retset
@@ -290,9 +304,8 @@ def _wrapper_sql_sigs(sql_src):
     stmts, vocab, composites = sql_statements(sql_src)
     for sqlname, argdecls, ret, wrapper, retset, _ in stmts:
         if wrapper is None:
-            continue                                            # LANGUAGE SQL / $$ body — no C symbol
-        out.setdefault(wrapper, []).append(
-            sql_signature(sqlname, argdecls, ret, retset, vocab, composites))
+            continue  # LANGUAGE SQL / $$ body — no C symbol
+        out.setdefault(wrapper, []).append(sql_signature(sqlname, argdecls, ret, retset, vocab, composites))
     return out
 
 
@@ -307,19 +320,17 @@ def _wrapper_sql_strict(sql_src):
         return out
     for sf in sorted(built_files(sql_src, "*.sql")):
         text = _strip_sql_comments(sf.read_text(errors="ignore"))
-        for sqlname, argdecls, ret, wrapper, retset, strict in _create_fn_stmts(text,
-                                                                                strict=True):
+        for sqlname, argdecls, ret, wrapper, retset, strict in _create_fn_stmts(text, strict=True):
             if wrapper is None:
                 continue
             s = sql_signature(sqlname, argdecls, ret, retset, vocab, composites)
-            out.setdefault(wrapper, {})[
-                (s["sqlName"], tuple(s["args"]), s["ret"], s["retSet"])] = strict
+            out.setdefault(wrapper, {})[(s["sqlName"], tuple(s["args"]), s["ret"], s["retSet"])] = strict
     return out
 
 
 _COMMENT_DEPRECATED = re.compile(
-    r"COMMENT\s+ON\s+(FUNCTION|AGGREGATE)\s+(?:@extschema@\.)?(\w+)\s*\(([^)]*)\)\s+IS\s+'Deprecated",
-    re.I)
+    r"COMMENT\s+ON\s+(FUNCTION|AGGREGATE)\s+(?:@extschema@\.)?(\w+)\s*\(([^)]*)\)\s+IS\s+'Deprecated", re.I
+)
 
 
 def deprecated_signatures(sql_src):
@@ -334,9 +345,14 @@ def deprecated_signatures(sql_src):
         return out
     for sf in sorted(built_files(sql_src, "*.sql")):
         for kind, name, args in _COMMENT_DEPRECATED.findall(sf.read_text(errors="ignore")):
-            types = tuple(SQL_ALIASES.get(t, t) for t in
-                          (re.sub(r"\s*\(.*\)$", "", a.strip().lower().replace("@extschema@.", ""))
-                           for a in args.split(",") if a.strip()))
+            types = tuple(
+                SQL_ALIASES.get(t, t)
+                for t in (
+                    re.sub(r"\s*\(.*\)$", "", a.strip().lower().replace("@extschema@.", ""))
+                    for a in args.split(",")
+                    if a.strip()
+                )
+            )
             out[kind.lower()].add((name.lower(), types))
     return out
 
@@ -359,13 +375,13 @@ def sql_statements(sql_src):
             argdecls, ret = stmt[1], stmt[2]
             table = _table_columns(ret)
             if table:
-                vocab.update(t for _, t in table)               # each column of RETURNS TABLE is a type
+                vocab.update(t for _, t in table)  # each column of RETURNS TABLE is a type
             elif ret:
-                vocab.add(ret)                                  # a RETURNS clause is always a type
+                vocab.add(ret)  # a RETURNS clause is always a type
             for a in argdecls:
                 bt = _bare_type(a)
                 if bt and " " not in bt:
-                    vocab.add(bt)                               # a single-token arg is always a type
+                    vocab.add(bt)  # a single-token arg is always a type
     return stmts, vocab, composites
 
 
@@ -385,14 +401,17 @@ def sql_signature(sqlname, argdecls, ret, retset, vocab, composites):
     if table:
         ret, retset = ("record" if len(table) > 1 else table[0][1]), True
     indecls = [a for a in argdecls if _is_in_arg(a)]
-    outcols = [_column(_OUTMODE.sub("", a.strip())) for a in argdecls
-               if _OUTMODE.match(a.strip())]
+    outcols = [_column(_OUTMODE.sub("", a.strip())) for a in argdecls if _OUTMODE.match(a.strip())]
     columns = table or outcols or composites.get(ret)
-    return {"sqlName": sqlname, "args": [_arg_type(a, vocab) for a in indecls],
-            "required": sum(1 for a in indecls if not re.search(r"\bDEFAULT\b", a, re.I)),
-            "argDefaults": [_arg_default(a) for a in indecls],
-            "ret": ret, "retSet": retset,
-            "columns": columns if columns and len(columns) > 1 else None}
+    return {
+        "sqlName": sqlname,
+        "args": [_arg_type(a, vocab) for a in indecls],
+        "required": sum(1 for a in indecls if not re.search(r"\bDEFAULT\b", a, re.I)),
+        "argDefaults": [_arg_default(a) for a in indecls],
+        "ret": ret,
+        "retSet": retset,
+        "columns": columns if columns and len(columns) > 1 else None,
+    }
 
 
 def _meos_definition_files(meos_src):
@@ -417,9 +436,9 @@ def _meos_to_mdb(meos_src):
     for cf in _meos_definition_files(meos_src):
         text = cf.read_text(errors="ignore")
         for m in _CSQLFN.finditer(text):
-            tail = text[m.end():]
+            tail = text[m.end() :]
             end = _CSQLFN_END.search(tail)
-            value = tail[:end.start()] if end else tail
+            value = tail[: end.start()] if end else tail
             wrappers = _CSQLFN_REF.findall(value)
             if not wrappers:
                 continue
@@ -443,9 +462,9 @@ def _meos_agg_names(meos_src):
     for cf in _meos_definition_files(meos_src):
         text = cf.read_text(errors="ignore")
         for m in _CSQLAGGFN.finditer(text):
-            tail = text[m.end():]
+            tail = text[m.end() :]
             end = _CSQLFN_END.search(tail)
-            value = tail[:end.start()] if end else tail
+            value = tail[: end.start()] if end else tail
             names = _CSQLFN_REF.findall(value)
             if not names:
                 continue
@@ -472,7 +491,7 @@ def _mdb_to_sql(mdb_src):
         for m in _SQLFN.finditer(text):
             # @sqlop lives in the SAME doxygen block (before the closing */).
             close = text.find("*/", m.end())
-            block = text[m.start():close] if close != -1 else text[m.start():m.start() + 800]
+            block = text[m.start() : close] if close != -1 else text[m.start() : m.start() + 800]
             op = _SQLOP.search(block)
             # A block naming several SQL functions lists their operators in the same
             # order, `@sqlop @p ->, @p ->>` beside `@sqlfn a(), b()`: the i-th name
@@ -539,8 +558,7 @@ def _meos_direct_sql(meos_src):
             fm = _FNDEF.search(text, bm.end() - 2)
             if not fm:
                 continue
-            out.setdefault(fm.group(1),
-                           (sm.group(1), om.group(1) if om else None))
+            out.setdefault(fm.group(1), (sm.group(1), om.group(1) if om else None))
     return out
 
 
@@ -561,8 +579,7 @@ def declared_composites(path=_COLUMNS_META):
     #_composite_types yields the ones it creates: PostGIS's `geomval`, the rows of
     `dumpAsPolygons`."""
     doc = json.loads(Path(path).read_text())
-    return {key: [tuple(c) for c in entry["columns"]]
-            for key, entry in (doc.get("composites") or {}).items()}
+    return {key: [tuple(c) for c in entry["columns"]] for key, entry in (doc.get("composites") or {}).items()}
 
 
 def declared_arrays(path=_COLUMNS_META):
@@ -570,8 +587,7 @@ def declared_arrays(path=_COLUMNS_META):
     stated in `meta/sql-columns.json` beside the rows #declared_columns reads, keyed by
     SQL name: {sqlName: {"nulls": ..., "rowLength": {"call": ..., "args": [...]}}}."""
     doc = json.loads(Path(path).read_text())
-    return {key: {k: v for k, v in entry.items() if k != "note"}
-            for key, entry in (doc.get("arrays") or {}).items()}
+    return {key: {k: v for k, v in entry.items() if k != "note"} for key, entry in (doc.get("arrays") or {}).items()}
 
 
 def attach_array_shapes(idl, declared=None):
@@ -601,16 +617,18 @@ def attach_array_shapes(idl, declared=None):
                 continue
             used.add(key)
             rl = st.get("rowLength")
-            if ("nulls" in st and st["nulls"] not in outs) or \
-                    (rl and (rl["call"] not in names or not set(rl["args"]) <= params)):
+            if ("nulls" in st and st["nulls"] not in outs) or (
+                rl and (rl["call"] not in names or not set(rl["args"]) <= params)
+            ):
                 bad.append(f"{f['name']}: {key}({', '.join(s['args'])})")
                 continue
             s["arrayShape"] = dict(st)
             n += 1
     bad += [f"{key}: no SQL signature returning an array" for key in declared if key not in used]
     if bad:
-        raise ValueError("SQL array layouts meta/sql-columns.json states that no function "
-                         "takes:\n  " + "\n  ".join(sorted(set(bad))))
+        raise ValueError(
+            "SQL array layouts meta/sql-columns.json states that no function takes:\n  " + "\n  ".join(sorted(set(bad)))
+        )
     return idl, n
 
 
@@ -620,8 +638,9 @@ def declared_inputs(path=_COLUMNS_META):
     then by the position of the argument: {sqlName: {position: {"values": ..., "rows": ...,
     "columns": ..., ...}}}."""
     doc = json.loads(Path(path).read_text())
-    return {key: {int(k): dict(v) for k, v in entry["args"].items()}
-            for key, entry in (doc.get("inputs") or {}).items()}
+    return {
+        key: {int(k): dict(v) for k, v in entry["args"].items()} for key, entry in (doc.get("inputs") or {}).items()
+    }
 
 
 def _restate_input_arrays(func, stated):
@@ -679,8 +698,7 @@ def attach_input_shapes(idl, declared=None):
             used.add(key)
             args = list(s.get("args") or ())
             named = {v for a in st.values() for k, v in a.items() if k != "nullElement"}
-            if not named <= params or any(k >= len(args) or not args[k].endswith("[]")
-                                          for k in st):
+            if not named <= params or any(k >= len(args) or not args[k].endswith("[]") for k in st):
                 bad.append(f"{f['name']}: {key}({', '.join(args)})")
                 continue
             s["inputShape"] = {str(k): dict(v) for k, v in sorted(st.items())}
@@ -688,8 +706,9 @@ def attach_input_shapes(idl, declared=None):
             n += 1
     bad += [f"{key}: no SQL signature taking an array" for key in declared if key not in used]
     if bad:
-        raise ValueError("SQL array inputs meta/sql-columns.json states that no function "
-                         "takes:\n  " + "\n  ".join(sorted(set(bad))))
+        raise ValueError(
+            "SQL array inputs meta/sql-columns.json states that no function takes:\n  " + "\n  ".join(sorted(set(bad)))
+        )
     return idl, n
 
 
@@ -698,9 +717,11 @@ def attach_input_shapes(idl, declared=None):
 # read as `integer`, as the 19 SQL signatures of a `uint32` parameter read it (PostgreSQL
 # has no unsigned type), and a C string as `text`. A type with two SQL types (GSERIALIZED is
 # a geometry or a geography) has none here, so a function taking it states no signature.
-_DECLARED_SQL = {**{c: SQL_ALIASES.get(m, m) for c, m in C_BASE_TYPES.items()
-                    if isinstance(m, str)},
-                 "uint32": "integer", "char": "text"}
+_DECLARED_SQL = {
+    **{c: SQL_ALIASES.get(m, m) for c, m in C_BASE_TYPES.items() if isinstance(m, str)},
+    "uint32": "integer",
+    "char": "text",
+}
 
 
 def _declared_arg(param, arrays, structs):
@@ -709,8 +730,12 @@ def _declared_arg(param, arrays, structs):
     base, stars = _c_base(param["canonical"])
     if param["name"] in arrays:
         struct = structs.get(base)
-        if stars != 1 or not struct or not struct.get("fields") \
-                or not all(fl.get("sqlName") for fl in struct["fields"]):
+        if (
+            stars != 1
+            or not struct
+            or not struct.get("fields")
+            or not all(fl.get("sqlName") for fl in struct["fields"])
+        ):
             return None
         return f"{base}[]", {"values": param["name"], "count": arrays[param["name"]]}
     if base == "char" and stars == 1:
@@ -742,12 +767,14 @@ def attach_declared_signatures(idl):
         shape = f.get("shape") or {}
         if shape.get("outParams"):
             continue
-        arrays = {a["param"]: a["lengthFrom"]["name"] for a in shape.get("inputArrays") or ()
-                  if (a.get("lengthFrom") or {}).get("kind") == "param"}
+        arrays = {
+            a["param"]: a["lengthFrom"]["name"]
+            for a in shape.get("inputArrays") or ()
+            if (a.get("lengthFrom") or {}).get("kind") == "param"
+        }
         counts = set(arrays.values())
         ret = _c_base(f["returnType"]["canonical"])
-        ret_sql = "void" if ret == ("void", 0) else \
-            (_DECLARED_SQL.get(ret[0]) if not ret[1] else None)
+        ret_sql = "void" if ret == ("void", 0) else (_DECLARED_SQL.get(ret[0]) if not ret[1] else None)
         args, layout = [], {}
         for p in f.get("params") or ():
             if p["name"] in counts:
@@ -803,7 +830,7 @@ def _sql_ctypes(idl):
     for sqltype in _CELL_IDS.values():
         out.setdefault(sqltype, set()).add("uint64")
     for c, meos in C_BASE_TYPES.items():
-        for m in (meos if isinstance(meos, tuple) else (meos,)):
+        for m in meos if isinstance(meos, tuple) else (meos,):
             for name in sql_spellings({m}):
                 out.setdefault(name, set()).add(c)
     classes = (idl.get("objectModel") or {}).get("classes") or {}
@@ -841,14 +868,11 @@ def _row_slots(func, retset, width, struct, classes):
     if ar:
         elem, stars = _c_base(ar["element"]["c"])
         if ar.get("groupSize"):
-            slots += [({"from": "return", "element": k}, elem, stars)
-                      for k in range(ar["groupSize"])]
+            slots += [({"from": "return", "element": k}, elem, stars) for k in range(ar["groupSize"])]
         elif struct and not stars and elem not in classes:
-            slots += [({"from": "return", "field": f["name"]}, *_c_base(f["cType"]))
-                      for f in struct["fields"]]
+            slots += [({"from": "return", "field": f["name"]}, *_c_base(f["cType"])) for f in struct["fields"]]
         elif not retset and not outarrays:
-            slots += [({"from": "return", "element": k}, elem, stars)
-                      for k in range(width)]
+            slots += [({"from": "return", "element": k}, elem, stars) for k in range(width)]
         else:
             slots.append(({"from": "return"}, elem, stars))
     else:
@@ -915,9 +939,11 @@ def _column_sources(func, sig, sqlc, declared, struct):
         field = stated.get(c["name"], {}).get("field")
         if src is None and field is None:
             continue
-        named = [k for k, (slot, _, _) in enumerate(slots)
-                 if src in (None, slot["from"]) and field in (None, slot.get("field"))
-                 and k not in used]
+        named = [
+            k
+            for k, (slot, _, _) in enumerate(slots)
+            if src in (None, slot["from"]) and field in (None, slot.get("field")) and k not in used
+        ]
         if len(named) != 1:
             return None
         used.add(named[0])
@@ -925,8 +951,7 @@ def _column_sources(func, sig, sqlc, declared, struct):
     for c in fed:
         if c["name"] in out:
             continue
-        fits = [k for k, (_, base, stars) in enumerate(slots)
-                if k not in used and _fits(c["type"], base, stars, sqlc)]
+        fits = [k for k, (_, base, stars) in enumerate(slots) if k not in used and _fits(c["type"], base, stars, sqlc)]
         if not fits or len({slots[k][0]["from"] for k in fits}) > 1:
             return None
         used.add(fits[0])
@@ -969,8 +994,9 @@ def attach_row_sources(idl, declared=None):
             if columns is None and _loops_over_an_array(f, s, sqlc):
                 unfit.append(s)
             elif columns is None:
-                unfed.append(f"{f['name']}: {s.get('sqlName', f.get('sqlfn'))}"
-                             f"({', '.join(s['args'])}) RETURNS {s['ret']}")
+                unfed.append(
+                    f"{f['name']}: {s.get('sqlName', f.get('sqlfn'))}({', '.join(s['args'])}) RETURNS {s['ret']}"
+                )
             else:
                 s["columns"] = columns
                 n += 1
@@ -979,7 +1005,8 @@ def attach_row_sources(idl, declared=None):
     if unfed:
         raise ValueError(
             "SQL rows with a column MEOS states no source for; state it in "
-            "meta/sql-columns.json:\n  " + "\n  ".join(sorted(set(unfed))))
+            "meta/sql-columns.json:\n  " + "\n  ".join(sorted(set(unfed)))
+        )
     return idl, n
 
 
@@ -996,7 +1023,8 @@ def _signature_fits(func, sig, sqlc):
     inputs, types = got
 
     def fit(order):
-        return all(_fits(t, *_c_base(p.get("cType")), sqlc) for t, p in zip(types, order))
+        return all(_fits(t, *_c_base(p.get("cType")), sqlc) for t, p in zip(types, order, strict=False))
+
     return fit(inputs) or any(fit(o) for o in permutations(inputs))
 
 
@@ -1006,10 +1034,12 @@ def _signature_inputs(func, sig):
     shape = func.get("shape") or {}
     bound = sig.get("boundArgs") or shape.get("boundArgs") or {}
     out = set(shape.get("outParams") or ())
-    out |= {(a.get("lengthFrom") or {}).get("name") for a in shape.get("inputArrays") or ()
-            if (a.get("lengthFrom") or {}).get("kind") == "param"}
-    inputs = [p for p in func.get("params") or ()
-              if p["name"] not in out and p["name"] not in bound]
+    out |= {
+        (a.get("lengthFrom") or {}).get("name")
+        for a in shape.get("inputArrays") or ()
+        if (a.get("lengthFrom") or {}).get("kind") == "param"
+    }
+    inputs = [p for p in func.get("params") or () if p["name"] not in out and p["name"] not in bound]
     if len(inputs) != len(sig["args"]):
         return None
     types = []
@@ -1028,8 +1058,12 @@ def _loops_over_an_array(func, sig, sqlc):
     if got is None:
         return False
     inputs, types = got
-    return any(t.endswith("[]") and _fits(t[:-2], *_c_base(p.get("cType")), sqlc)
-               and not _fits(t, *_c_base(p.get("cType")), sqlc) for t, p in zip(types, inputs))
+    return any(
+        t.endswith("[]")
+        and _fits(t[:-2], *_c_base(p.get("cType")), sqlc)
+        and not _fits(t, *_c_base(p.get("cType")), sqlc)
+        for t, p in zip(types, inputs, strict=False)
+    )
 
 
 def attach_claims_fit(idl):
@@ -1102,10 +1136,10 @@ def attach_sqlfn_map(idl, meos_src, mdb_src, sql_src=None):
             # `shared_wrappers`, so its signatures went unfiltered.
             for w in m2d.get(f["name"]) or ():
                 claimed.setdefault(w, []).append(f["name"])
-        shared_wrappers = {w for w, names in claimed.items()
-                           if len(names) > 1 and len(w2sig.get(w) or ()) > 1}
-        require_scopes([n for w in shared_wrappers for n in claimed[w]],
-                       scope_facts, scope_bodies, scope_params, declared)
+        shared_wrappers = {w for w, names in claimed.items() if len(names) > 1 and len(w2sig.get(w) or ()) > 1}
+        require_scopes(
+            [n for w in shared_wrappers for n in claimed[w]], scope_facts, scope_bodies, scope_params, declared
+        )
     # Transient map: MEOS function name -> every SQL name it resolves to, for the
     # functions that fan out (a shared wrapper / ever-always pair). This is NOT
     # catalog output — every binding reads only the primary `sqlfn` — it is working
@@ -1166,8 +1200,7 @@ def attach_sqlfn_map(idl, meos_src, mdb_src, sql_src=None):
             # functions a binding projects, and the ones require_scopes has proven a
             # scope for. An internal function is not part of any binding surface.
             if w in shared_wrappers and f.get("api") == "public":
-                kept, signal = scoped_signatures(f["name"], wsigs, scope_facts,
-                                                 scope_bodies, scope_params, declared)
+                kept, signal = scoped_signatures(f["name"], wsigs, scope_facts, scope_bodies, scope_params, declared)
                 if signal != "none":
                     wsigs = kept
                     scoped = True
@@ -1321,7 +1354,8 @@ def attach_sqlaggfn_map(idl, meos_src, mdb_src):
 # whose name e/a prefix disagrees with its resolved @sqlfn e/a prefix.
 _EA_FAMILY = re.compile(
     r"^(e|a)(intersects|disjoint|contains|contained|covers|coveredby|touches|"
-    r"dwithin|within|equals|crosses|overlaps)_")
+    r"dwithin|within|equals|crosses|overlaps)_"
+)
 
 
 def lint_ea_sqlfn(idl):
@@ -1343,13 +1377,24 @@ def lint_ea_sqlfn(idl):
 # `@csqlfn #Left_span_value()` resolves to the value name `left` and the binding emits
 # `left(tstzspan,...)` instead of `before(...)`. The function-name prefix is the SoT.
 _POSITIONAL_OPS = {
-    "left", "right", "overleft", "overright",
-    "before", "after", "overbefore", "overafter",
-    "below", "above", "overbelow", "overabove",
-    "front", "back", "overfront", "overback",
+    "left",
+    "right",
+    "overleft",
+    "overright",
+    "before",
+    "after",
+    "overbefore",
+    "overafter",
+    "below",
+    "above",
+    "overbelow",
+    "overabove",
+    "front",
+    "back",
+    "overfront",
+    "overback",
 }
-_POSITIONAL_NAME = re.compile(
-    r"^(" + "|".join(sorted(_POSITIONAL_OPS, key=len, reverse=True)) + r")_")
+_POSITIONAL_NAME = re.compile(r"^(" + "|".join(sorted(_POSITIONAL_OPS, key=len, reverse=True)) + r")_")
 
 
 def lint_positional_sqlfn(idl):
@@ -1378,9 +1423,14 @@ def lint_positional_sqlfn(idl):
 # disagreement between families is reported. That is what separates the seven real
 # mistags from the forty names whose suffixes merely differ.
 _CONTAINER_FAMILY = {
-    "tstzspanset": "spanset", "tstzspan": "span", "tstzset": "set",
-    "timestamptz": "value", "spanset": "spanset", "span": "span",
-    "set": "set", "value": "value",
+    "tstzspanset": "spanset",
+    "tstzspan": "span",
+    "tstzset": "set",
+    "timestamptz": "value",
+    "spanset": "spanset",
+    "span": "span",
+    "set": "set",
+    "value": "value",
 }
 _CONTAINER_SUFFIX = tuple(sorted(_CONTAINER_FAMILY, key=len, reverse=True))
 

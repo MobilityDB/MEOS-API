@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.header_types import scan_headers, reconcile
+from parser.header_types import reconcile, scan_headers
 
 _HEADER = """
 /* a comment
@@ -34,10 +34,8 @@ class ScanTests(unittest.TestCase):
         self.d.cleanup()
 
     def test_signatures_recovered(self):
-        self.assertEqual(self.h["add_timestamptz_interval"]["params"],
-                         ["TimestampTz", "const Interval *"])
-        self.assertEqual(self.h["contains_set_text"]["params"],
-                         ["const Set *", "text *"])
+        self.assertEqual(self.h["add_timestamptz_interval"]["params"], ["TimestampTz", "const Interval *"])
+        self.assertEqual(self.h["contains_set_text"]["params"], ["const Set *", "text *"])
         self.assertEqual(self.h["meos_initialize"]["params"], [])
         self.assertEqual(self.h["temporal_copy"]["ret"], "Temporal *")
 
@@ -55,24 +53,31 @@ class ReconcileTests(unittest.TestCase):
         return {
             "enums": [],
             "functions": [
-                {"name": "add_timestamptz_interval",
-                 "returnType": {"c": "int", "canonical": "int"},
-                 "params": [{"name": "t", "cType": "int", "canonical": "int"},
-                            {"name": "interv", "cType": "const int *",
-                             "canonical": "const int *"}]},
-                {"name": "contains_set_text",
-                 "returnType": {"c": "int", "canonical": "int"},
-                 "params": [{"name": "s", "cType": "const struct Set *",
-                             "canonical": "const struct Set *"},
-                            {"name": "t", "cType": "int *",
-                             "canonical": "int *"}]},
-                {"name": "bigintset_value_n",
-                 "returnType": {"c": "int", "canonical": "int"},
-                 "params": [{"name": "s", "cType": "const struct Set *",
-                             "canonical": "const struct Set *"},
-                            {"name": "n", "cType": "int", "canonical": "int"},
-                            {"name": "result", "cType": "int *",
-                             "canonical": "int *"}]},
+                {
+                    "name": "add_timestamptz_interval",
+                    "returnType": {"c": "int", "canonical": "int"},
+                    "params": [
+                        {"name": "t", "cType": "int", "canonical": "int"},
+                        {"name": "interv", "cType": "const int *", "canonical": "const int *"},
+                    ],
+                },
+                {
+                    "name": "contains_set_text",
+                    "returnType": {"c": "int", "canonical": "int"},
+                    "params": [
+                        {"name": "s", "cType": "const struct Set *", "canonical": "const struct Set *"},
+                        {"name": "t", "cType": "int *", "canonical": "int *"},
+                    ],
+                },
+                {
+                    "name": "bigintset_value_n",
+                    "returnType": {"c": "int", "canonical": "int"},
+                    "params": [
+                        {"name": "s", "cType": "const struct Set *", "canonical": "const struct Set *"},
+                        {"name": "n", "cType": "int", "canonical": "int"},
+                        {"name": "result", "cType": "int *", "canonical": "int *"},
+                    ],
+                },
             ],
         }
 
@@ -80,18 +85,14 @@ class ReconcileTests(unittest.TestCase):
         idl = reconcile(self.idl(), Path(self.d.name))
         f = {x["name"]: x for x in idl["functions"]}
         # const Interval * restored from the header source
-        self.assertEqual(f["add_timestamptz_interval"]["params"][1]["canonical"],
-                         "const Interval *")
+        self.assertEqual(f["add_timestamptz_interval"]["params"][1]["canonical"], "const Interval *")
         # TimestampTz return stays the resolved scalar (int) — not restored
-        self.assertEqual(f["add_timestamptz_interval"]["returnType"]["canonical"],
-                         "int")
+        self.assertEqual(f["add_timestamptz_interval"]["returnType"]["canonical"], "int")
         # text * restored
-        self.assertEqual(f["contains_set_text"]["params"][1]["canonical"],
-                         "text *")
+        self.assertEqual(f["contains_set_text"]["params"][1]["canonical"], "text *")
         # genuine int* out-param (header also says int64*) is a scalar
         # pointer -> left exactly as libclang produced it
-        self.assertEqual(f["bigintset_value_n"]["params"][2]["canonical"],
-                         "int *")
+        self.assertEqual(f["bigintset_value_n"]["params"][2]["canonical"], "int *")
 
 
 if __name__ == "__main__":

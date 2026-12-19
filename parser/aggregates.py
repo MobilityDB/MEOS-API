@@ -28,19 +28,24 @@ transition function over the state type and the aggregate's arguments, the combi
 function over two states, the final function over the state (and the aggregate's
 arguments under `FINALFUNC_EXTRA`), the serialize function over the state and the
 deserialize function over `bytea` and the state."""
+
 import re
 
-from parser.families import built_files
 from parser.compositions import _type
-from parser.sqlfn import (_split_top_commas, _strip_sql_comments, deprecated_signatures,
-                          sql_signature, sql_statements)
+from parser.families import built_files
+from parser.sqlfn import _split_top_commas, _strip_sql_comments, deprecated_signatures, sql_signature, sql_statements
 
 _CREATE_AGG = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?AGGREGATE\s+(\w+)\s*\(", re.I)
 _OPTION = re.compile(r"^\s*(\w+)\s*(?:=\s*(.+?))?\s*$", re.S)
 
 # The options of a CREATE AGGREGATE naming a function, under the role each one plays.
-_ROLES = {"sfunc": "transition", "combinefunc": "combine", "finalfunc": "final",
-          "serialfunc": "serialize", "deserialfunc": "deserialize"}
+_ROLES = {
+    "sfunc": "transition",
+    "combinefunc": "combine",
+    "finalfunc": "final",
+    "serialfunc": "serialize",
+    "deserialfunc": "deserialize",
+}
 
 
 def _create_agg_stmts(text):
@@ -52,14 +57,14 @@ def _create_agg_stmts(text):
         while i < len(text) and depth:
             depth += (text[i] == "(") - (text[i] == ")")
             i += 1
-        argdecls = [a for a in _split_top_commas(text[start:i - 1]) if a.strip()]
+        argdecls = [a for a in _split_top_commas(text[start : i - 1]) if a.strip()]
         open_ = text.find("(", i)
         j, depth = open_ + 1, 1
         while j < len(text) and depth:
             depth += (text[j] == "(") - (text[j] == ")")
             j += 1
         options = {}
-        for opt in _split_top_commas(text[open_ + 1:j - 1]):
+        for opt in _split_top_commas(text[open_ + 1 : j - 1]):
             om = _OPTION.match(opt)
             if om:
                 options[om.group(1).lower()] = (om.group(2) or "").strip()
@@ -103,9 +108,13 @@ def attach_aggregates(idl, sql_src):
             errors.append(f"{sqlname}({', '.join(args)}): no STYPE")
             continue
         extra = options.get("finalfunc_extra") is not None
-        called = {"transition": [stype] + args, "combine": [stype, stype],
-                  "final": [stype] + (args if extra else []),
-                  "serialize": [stype], "deserialize": ["bytea", stype]}
+        called = {
+            "transition": [stype] + args,
+            "combine": [stype, stype],
+            "final": [stype] + (args if extra else []),
+            "serialize": [stype],
+            "deserialize": ["bytea", stype],
+        }
         entry = {"sqlName": sqlname, "args": args, "ret": None, "stype": stype}
         for option, role in _ROLES.items():
             fn = options.get(option)
@@ -117,9 +126,11 @@ def attach_aggregates(idl, sql_src):
             key = (fn.lower(), tuple(_type(a) for a in called[role]))
             meos = carried.get(key) or []
             if len(meos) > 1:
-                errors.append(f"{sqlname}({', '.join(args)}): {option} "
-                              f"{fn}({', '.join(called[role])}) is carried by "
-                              f"{', '.join(sorted(meos))}")
+                errors.append(
+                    f"{sqlname}({', '.join(args)}): {option} "
+                    f"{fn}({', '.join(called[role])}) is carried by "
+                    f"{', '.join(sorted(meos))}"
+                )
                 break
             entry[role] = {"sqlName": fn, "meos": meos[0] if meos else None}
             if role == "final":
@@ -129,7 +140,6 @@ def attach_aggregates(idl, sql_src):
                 entry["ret"] = stype
             out.append(entry)
     if errors:
-        raise ValueError("SQL aggregates the catalog cannot state:\n  "
-                         + "\n  ".join(errors))
+        raise ValueError("SQL aggregates the catalog cannot state:\n  " + "\n  ".join(errors))
     idl["aggregates"] = out
     return idl, len(out)

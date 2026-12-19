@@ -16,6 +16,7 @@ base. Plain unittest, no pytest dependency.
 
 The IDL is generated, not committed; run ``python run.py`` first.
 """
+
 import json
 import unittest
 from pathlib import Path
@@ -83,8 +84,12 @@ class FamilyClassificationTests(unittest.TestCase):
         # meos.h and meos_catalog.h; the control beside them is unguarded and
         # stays CORE, so the test fails if the guard is read too widely as well
         # as if it is not read at all.
-        for name in ("rtree_create_tpcbox", "sptree_create_tpcbox",
-                     "meos_initialize_pointcloud", "pointcloud_basetype"):
+        for name in (
+            "rtree_create_tpcbox",
+            "sptree_create_tpcbox",
+            "meos_initialize_pointcloud",
+            "pointcloud_basetype",
+        ):
             self.assertEqual(self._family(name), "POINTCLOUD", name)
         for name in ("sptree_create_stbox", "sptree_create_tbox"):
             self.assertEqual(self._family(name), "CORE", name)

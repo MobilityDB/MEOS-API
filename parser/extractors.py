@@ -1,9 +1,10 @@
 import ast
 import operator
 import re
-import clang.cindex
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
+
+import clang.cindex
 
 from parser.families import all_families, header_family, headers_dir, subdir_family
 from parser.nullable import _TAG as _NULLABLE
@@ -21,8 +22,12 @@ def _canonical_spelling(ty) -> str:
         return canonical
     c = ty.spelling
     base_name = re.sub(r"\bconst\b", "", c).replace("*", "").strip()
-    return re.sub(r"\b(?:struct|union|enum)\s+\(unnamed(?: struct| union| enum)? at [^)]+\)"
-                  r"|\(unnamed(?: struct| union| enum)? at [^)]+\)", base_name, canonical)
+    return re.sub(
+        r"\b(?:struct|union|enum)\s+\(unnamed(?: struct| union| enum)? at [^)]+\)"
+        r"|\(unnamed(?: struct| union| enum)? at [^)]+\)",
+        base_name,
+        canonical,
+    )
 
 
 # Spellings that always represent a boolean type, regardless of the underlying C representation:
@@ -72,10 +77,23 @@ def _c_spelling(ty) -> str:
 
 # Canonical spellings of plain C scalars/builtins.
 _SCALAR_CANON = {
-    "void", "_Bool", "bool", "char", "signed char", "unsigned char",
-    "short", "unsigned short", "int", "unsigned int", "long",
-    "unsigned long", "long long", "unsigned long long",
-    "float", "double", "long double",
+    "void",
+    "_Bool",
+    "bool",
+    "char",
+    "signed char",
+    "unsigned char",
+    "short",
+    "unsigned short",
+    "int",
+    "unsigned int",
+    "long",
+    "unsigned long",
+    "long long",
+    "unsigned long long",
+    "float",
+    "double",
+    "long double",
 }
 # Named opaque types that the PostgreSQL *stub* headers collapse to a bare
 # scalar even without a pointer (type-erased values). Kept by name so they
@@ -84,10 +102,7 @@ _EXPLICIT_OPAQUE = {"Datum"}
 
 
 def _strip(s: str) -> str:
-    return " ".join(
-        re.sub(r"\b(const|volatile|struct|union|enum)\b", " ", s)
-        .replace("*", " ").split()
-    )
+    return " ".join(re.sub(r"\b(const|volatile|struct|union|enum)\b", " ", s).replace("*", " ").split())
 
 
 def _preserved_opaque(ty) -> str | None:
@@ -103,8 +118,7 @@ def _preserved_opaque(ty) -> str | None:
         pointee = ty.get_pointee()
         dname = _strip(pointee.spelling)
         cname = _strip(pointee.get_canonical().spelling)
-        if (dname and dname not in _SCALAR_CANON and "(" not in dname
-                and cname in _SCALAR_CANON and dname != cname):
+        if dname and dname not in _SCALAR_CANON and "(" not in dname and cname in _SCALAR_CANON and dname != cname:
             return ty.spelling.replace("_Bool", "bool")
         return None
     if _strip(ty.spelling) in _EXPLICIT_OPAQUE:
@@ -154,13 +168,12 @@ def _canonical_c_spelling(ty) -> str:
 #: `#else` ends the family's region rather than continuing it: the alternative
 #: branch is the one taken when the family is OFF, so nothing in it belongs to the
 #: family.
-_GUARD_OPEN = re.compile(
-    r"^\s*#\s*if(?:def)?\s+(?:defined\s*\(\s*)?([A-Z][A-Z0-9_]*)\s*\)?\s*$")
+_GUARD_OPEN = re.compile(r"^\s*#\s*if(?:def)?\s+(?:defined\s*\(\s*)?([A-Z][A-Z0-9_]*)\s*\)?\s*$")
 _GUARD_ELSE = re.compile(r"^\s*#\s*el(?:se|if)\b")
 _GUARD_CLOSE = re.compile(r"^\s*#\s*endif\b")
 
 
-@lru_cache(maxsize=None)
+@cache
 def _guard_families(loc_path: str) -> tuple:
     """Per-line family guard for a header: ``line number -> family or None``.
 
@@ -297,8 +310,7 @@ def callback_proto(node):
     if target.kind != clang.cindex.TypeKind.POINTER:
         return None
     proto = target.get_pointee()
-    if proto.kind not in (clang.cindex.TypeKind.FUNCTIONPROTO,
-                          clang.cindex.TypeKind.FUNCTIONNOPROTO):
+    if proto.kind not in (clang.cindex.TypeKind.FUNCTIONPROTO, clang.cindex.TypeKind.FUNCTIONNOPROTO):
         return None
     return proto
 
@@ -312,17 +324,17 @@ def extract_callback(node, proto) -> dict:
     # The spellings come from the declaration, as #extract_function reads them from its
     # cursors, so a `Datum` or a `size_t` keeps its name; the canonical function type
     # #callback_proto returns has resolved them to the host's integers.
-    parms = [c for c in node.get_children()
-             if c.kind == clang.cindex.CursorKind.PARM_DECL]
-    args = list(proto.argument_types()) if \
-        proto.kind == clang.cindex.TypeKind.FUNCTIONPROTO else []
+    parms = [c for c in node.get_children() if c.kind == clang.cindex.CursorKind.PARM_DECL]
+    args = list(proto.argument_types()) if proto.kind == clang.cindex.TypeKind.FUNCTIONPROTO else []
     types = [c.type for c in parms] if len(parms) == len(args) else args
     declared = node.underlying_typedef_type
-    pointee = declared.get_pointee() if declared.kind == clang.cindex.TypeKind.POINTER \
-        else None
-    result = pointee.get_result() if pointee is not None and pointee.kind in (
-        clang.cindex.TypeKind.FUNCTIONPROTO, clang.cindex.TypeKind.FUNCTIONNOPROTO) \
+    pointee = declared.get_pointee() if declared.kind == clang.cindex.TypeKind.POINTER else None
+    result = (
+        pointee.get_result()
+        if pointee is not None
+        and pointee.kind in (clang.cindex.TypeKind.FUNCTIONPROTO, clang.cindex.TypeKind.FUNCTIONNOPROTO)
         else proto.get_result()
+    )
     return {
         "name": node.spelling,
         "file": Path(node.location.file.name).name,
@@ -335,15 +347,17 @@ def extract_callback(node, proto) -> dict:
         },
         "params": [
             {
-                "name": (parms[i].spelling if i < len(parms) and parms[i].spelling
-                         else f"arg{i}"),
+                "name": (parms[i].spelling if i < len(parms) and parms[i].spelling else f"arg{i}"),
                 "cType": _c_spelling(t),
                 "canonical": _canonical_c_spelling(t),
             }
             for i, t in enumerate(types)
         ],
-        **({"variadic": True} if proto.kind == clang.cindex.TypeKind.FUNCTIONPROTO
-           and proto.is_function_variadic() else {}),
+        **(
+            {"variadic": True}
+            if proto.kind == clang.cindex.TypeKind.FUNCTIONPROTO and proto.is_function_variadic()
+            else {}
+        ),
     }
 
 
@@ -431,9 +445,13 @@ def extract_enum(node) -> dict:
 # The operators an integer constant expression of a public macro is written with,
 # as liblwgeom writes ``SRID_INVALID (999999 + 2)``.
 _INT_OPS = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-    ast.LShift: operator.lshift, ast.RShift: operator.rshift,
-    ast.BitOr: operator.or_, ast.BitAnd: operator.and_,
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.LShift: operator.lshift,
+    ast.RShift: operator.rshift,
+    ast.BitOr: operator.or_,
+    ast.BitAnd: operator.and_,
 }
 
 
@@ -486,8 +504,7 @@ def extract_macro(node) -> dict | None:
     # tokens[0] is the macro name; a function-like macro has "(" right after it,
     # with no space between, where an object-like body such as
     # `SRID_INVALID (999999 + 2)` starts with "(" after a space.
-    if len(tokens) < 2 or (tokens[1] == "(" and
-                           toks[1].extent.start.offset == toks[0].extent.end.offset):
+    if len(tokens) < 2 or (tokens[1] == "(" and toks[1].extent.start.offset == toks[0].extent.end.offset):
         return None
     value = integer_value(" ".join(tokens[1:]))
     if value is None:

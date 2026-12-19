@@ -30,11 +30,10 @@ def main() -> None:
 
     engine = from_env()
     srv = make_server(catalog, engine, HOST, PORT)
-    n = sum(1 for f in catalog["functions"]
-            if f.get("network", {}).get("exposable"))
-    print(f"MEOS server on http://{HOST}:{PORT}  "
-          f"({n} operations, engine={getattr(engine, 'name', '?')})",
-          file=sys.stderr)
+    n = sum(1 for f in catalog["functions"] if f.get("network", {}).get("exposable"))
+    print(
+        f"MEOS server on http://{HOST}:{PORT}  ({n} operations, engine={getattr(engine, 'name', '?')})", file=sys.stderr
+    )
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

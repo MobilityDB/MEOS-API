@@ -7,16 +7,16 @@ prose states nothing.
 
 Plain unittest, no pytest dependency; writes a tiny synthetic source tree.
 """
+
 import glob
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from parser.nullable import (attach_function_docs, extract_briefs, extract_nullable,
-                             extract_param_docs, merge_nullable)
+from parser.nullable import attach_function_docs, extract_briefs, extract_nullable, extract_param_docs, merge_nullable
 
-SAMPLE = '''
+SAMPLE = """
 /**
  * @ingroup meos_temporal_inout
  * @brief Return the MF-JSON representation
@@ -70,7 +70,7 @@ jsonb_set_lax(const Jsonb *jb, const Jsonb *newjb, const text *handle_null,
   return NULL;
 }
 #endif /* MEOS */
-'''
+"""
 
 
 class NullableTests(unittest.TestCase):
@@ -114,17 +114,19 @@ class NullableTests(unittest.TestCase):
         #test_briefs_read_the_brief_of_each_block reads the brief of one block."""
         src = Path(self.tmp.name) / "src"
         block = "/**\n * @brief {}\n */\nbool\nroute_exists(int64 rid)\n{{\n}}\n"
-        (src / "ways.c").write_text(
-            block.format("Return true if the edge table contains a route"))
-        (src / "ways_meos.c").write_text(
-            block.format("Return true if the ways cache contains a route"))
+        (src / "ways.c").write_text(block.format("Return true if the edge table contains a route"))
+        (src / "ways_meos.c").write_text(block.format("Return true if the ways cache contains a route"))
         real_glob = glob.glob
         for listed in (sorted, lambda files: sorted(files, reverse=True)):
-            with self.subTest(listed=listed), mock.patch(
-                    "parser.outparam.glob.glob",
-                    lambda pattern, **kw: listed(real_glob(pattern, **kw))):
-                self.assertEqual(extract_briefs(self.tmp.name)["route_exists"],
-                                 "Return true if the ways cache contains a route")
+            with (
+                self.subTest(listed=listed),
+                mock.patch(
+                    "parser.outparam.glob.glob", lambda pattern, listed=listed, **kw: listed(real_glob(pattern, **kw))
+                ),
+            ):
+                self.assertEqual(
+                    extract_briefs(self.tmp.name)["route_exists"], "Return true if the ways cache contains a route"
+                )
 
     def test_param_docs_leave_out_the_tag(self):
         """The description #test_extracts_only_tagged_params reads, without the
@@ -134,12 +136,13 @@ class NullableTests(unittest.TestCase):
         self.assertNotIn("@nullable", docs["jsonb_set_lax"]["handle_null"])
 
     def test_merge_only_existing_params(self):
-        idl = {"functions": [
-            {"name": "temporal_as_mfjson",
-             "params": [{"name": "temp"}, {"name": "srs"}]},
-            # function whose nullable param is NOT in its IDL signature
-            {"name": "temporal_append_tinstant", "params": [{"name": "inst"}]},
-        ]}
+        idl = {
+            "functions": [
+                {"name": "temporal_as_mfjson", "params": [{"name": "temp"}, {"name": "srs"}]},
+                # function whose nullable param is NOT in its IDL signature
+                {"name": "temporal_append_tinstant", "params": [{"name": "inst"}]},
+            ]
+        }
         idl, n = merge_nullable(idl, self.tmp.name)
         self.assertEqual(idl["functions"][0]["shape"]["nullable"], ["srs"])
         # maxt absent from the IDL params -> not added
@@ -155,11 +158,13 @@ class NullableTests(unittest.TestCase):
         self.assertEqual(len(briefs), 4)
 
     def test_function_docs_keep_a_doc_the_meta_states(self):
-        idl = {"functions": [
-            {"name": "temporal_as_mfjson", "params": []},
-            {"name": "geom_dissolve", "params": [], "doc": "From the meta"},
-            {"name": "not_in_the_sources", "params": []},
-        ]}
+        idl = {
+            "functions": [
+                {"name": "temporal_as_mfjson", "params": []},
+                {"name": "geom_dissolve", "params": [], "doc": "From the meta"},
+                {"name": "not_in_the_sources", "params": []},
+            ]
+        }
         idl, n = attach_function_docs(idl, self.tmp.name)
         self.assertEqual(idl["functions"][0]["doc"], "Return the MF-JSON representation")
         self.assertEqual(idl["functions"][1]["doc"], "From the meta")

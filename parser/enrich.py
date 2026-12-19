@@ -29,29 +29,46 @@ import re
 
 # Ordered category vocabulary. The first matching rule wins.
 CATEGORIES = (
-    "lifecycle",       # library/process setup, configuration, teardown
-    "index",           # in-memory index objects (RTree, ...)
-    "io",              # parse/serialize between a value and a wire encoding
-    "aggregate",       # aggregate transition/combine/final functions
-    "predicate",       # boolean question about value(s)
-    "constructor",     # build a value (_make, _copy)
-    "setop",           # set algebra (union/intersection/minus/...)
-    "conversion",      # convert one value into another representation
-    "accessor",        # read a component/property of a value
+    "lifecycle",  # library/process setup, configuration, teardown
+    "index",  # in-memory index objects (RTree, ...)
+    "io",  # parse/serialize between a value and a wire encoding
+    "aggregate",  # aggregate transition/combine/final functions
+    "predicate",  # boolean question about value(s)
+    "constructor",  # build a value (_make, _copy)
+    "setop",  # set algebra (union/intersection/minus/...)
+    "conversion",  # convert one value into another representation
+    "accessor",  # read a component/property of a value
     "transformation",  # value -> value of the same family
-    "other",           # anything not classified above
+    "other",  # anything not classified above
 )
 
 # Canonical integer spellings: C's own names, and the fixed-width and size types the C
 # standard names, which #normalize_canonical of parser/typerecover.py states a MEOS or
 # PostgreSQL integer typedef by (`int32` is `int32_t`, `H3Index` is `uint64_t`).
 _INT_BASES = {
-    "char", "signed char", "unsigned char",
-    "short", "unsigned short", "int", "unsigned int",
-    "long", "unsigned long", "long long", "unsigned long long",
-    "int8_t", "int16_t", "int32_t", "int64_t",
-    "uint8_t", "uint16_t", "uint32_t", "uint64_t",
-    "intptr_t", "uintptr_t", "size_t", "ptrdiff_t",
+    "char",
+    "signed char",
+    "unsigned char",
+    "short",
+    "unsigned short",
+    "int",
+    "unsigned int",
+    "long",
+    "unsigned long",
+    "long long",
+    "unsigned long long",
+    "int8_t",
+    "int16_t",
+    "int32_t",
+    "int64_t",
+    "uint8_t",
+    "uint16_t",
+    "uint32_t",
+    "uint64_t",
+    "intptr_t",
+    "uintptr_t",
+    "size_t",
+    "ptrdiff_t",
 }
 _FLOAT_BASES = {"float", "double", "long double"}
 _BOOL_BASES = {"bool", "_Bool"}
@@ -92,8 +109,15 @@ _DECODERS = [
 # portable reader of each type (``cbufferFromEWKT``). A function a signature names so
 # serves that encoding for the signature's SQL type, whatever its C name
 # (``cbuffer_in`` backs both ``cbufferFromText`` and ``cbufferFromEWKT``).
-_SQL_ENCODERS = {"asText": "text", "asEWKT": "ewkt", "asBinary": "wkb", "asEWKB": "ewkb",
-                 "asHexWKB": "hexwkb", "asHexEWKB": "hexewkb", "asMFJSON": "mfjson"}
+_SQL_ENCODERS = {
+    "asText": "text",
+    "asEWKT": "ewkt",
+    "asBinary": "wkb",
+    "asEWKB": "ewkb",
+    "asHexWKB": "hexwkb",
+    "asHexEWKB": "hexewkb",
+    "asMFJSON": "mfjson",
+}
 _SQL_DECODERS = [
     (re.compile(r"[a-z0-9]FromText$"), "text"),
     (re.compile(r"[a-z0-9]FromEWKT$"), "ewkt"),
@@ -171,8 +195,7 @@ def _is_scalar_pointer(c_type: str, enums: set) -> bool:
     if depth >= 2:
         return True
     if depth == 1 and base not in _STRING_PTR_BASES:
-        return (base in _INT_BASES or base in _FLOAT_BASES
-                or base in _BOOL_BASES or base in enums)
+        return base in _INT_BASES or base in _FLOAT_BASES or base in _BOOL_BASES or base in enums
     return False
 
 
@@ -216,23 +239,21 @@ def _aux_specs(params: list):
     for p in params:
         sc = _scalar_wire(p["canonical"], set())
         if sc is None or sc.get("kind") != "json":
-            return None                      # pointer / array / opaque aux
+            return None  # pointer / array / opaque aux
         nm = p["name"].lower()
-        if "type" in nm:                     # temptype/basetype/settype tag
+        if "type" in nm:  # temptype/basetype/settype tag
             return None
         j = sc["json"]
         passed = _call_default(p.get("_callLiteral"), j)
         if passed is not _UNSTATED:
             default = passed
         elif j == "integer":
-            default = (15 if any(k in nm for k in
-                                 ("maxdd", "decimal", "digit", "precision"))
-                       else 0)
+            default = 15 if any(k in nm for k in ("maxdd", "decimal", "digit", "precision")) else 0
         elif j == "number":
             default = 0.0
         elif j == "boolean":
             default = False
-        else:                                # string (e.g. srs) -> NULL
+        else:  # string (e.g. srs) -> NULL
             default = None
         specs.append({"name": p["name"], "kind": j, "default": default})
     return specs
@@ -251,12 +272,13 @@ def wire_pair(decoders: dict, encoders: dict) -> tuple:
     both = next((e for e in _STRING_ENCODINGS if e in decoders and e in encoders), None)
     if both:
         return both, both
-    return (next((e for e in _STRING_ENCODINGS if e in decoders), None),
-            next((e for e in _STRING_ENCODINGS if e in encoders), None))
+    return (
+        next((e for e in _STRING_ENCODINGS if e in decoders), None),
+        next((e for e in _STRING_ENCODINGS if e in encoders), None),
+    )
 
 
-def build_type_encodings(functions: list, structs: set,
-                         values: frozenset = frozenset()) -> dict:
+def build_type_encodings(functions: list, structs: set, values: frozenset = frozenset()) -> dict:
     """Scan the catalog for the in/out functions of every opaque struct.
 
     A *decoder* turns a wire string into an object (returns ``struct T *``,
@@ -276,8 +298,7 @@ def build_type_encodings(functions: list, structs: set,
     enc: dict[str, dict] = {}
 
     def slot(b: str) -> dict:
-        return enc.setdefault(b, {"encodings": set(), "encoders": {},
-                                  "decoders": {}})
+        return enc.setdefault(b, {"encodings": set(), "encoders": {}, "decoders": {}})
 
     for fn in functions:
         name = fn["name"]
@@ -295,8 +316,7 @@ def build_type_encodings(functions: list, structs: set,
         aux = _aux_specs([p for p in params[1:] if p["name"] not in out])
 
         # Decoder: const char* (+ defaultable scalar aux) -> opaque struct
-        if (aux is not None and (rd >= 1 or rb in values) and rb in structs
-                and pd == 1 and pb in _STRING_PTR_BASES):
+        if aux is not None and (rd >= 1 or rb in values) and rb in structs and pd == 1 and pb in _STRING_PTR_BASES:
             for rx, encoding in _DECODERS:
                 if rx.search(name) and encoding not in _BYTE_ENCODINGS:
                     s = slot(rb)
@@ -305,8 +325,7 @@ def build_type_encodings(functions: list, structs: set,
                     break
 
         # Encoder: const struct T* (+ defaultable scalar aux) -> char*
-        if (aux is not None and rd == 1 and rb in _STRING_PTR_BASES
-                and (pd >= 1 or pb in values) and pb in structs):
+        if aux is not None and rd == 1 and rb in _STRING_PTR_BASES and (pd >= 1 or pb in values) and pb in structs:
             for rx, encoding in _ENCODERS:
                 if rx.search(name) and encoding not in _BYTE_ENCODINGS:
                     s = slot(pb)
@@ -319,10 +338,14 @@ def build_type_encodings(functions: list, structs: set,
     # (`<type>_in` / `_out`) so the chosen in/out works for every subtype
     # (and `temporal_out` correctly serialises any subtype); fall back to a
     # deterministic alphabetical pick otherwise.
-    dec_suffix = {"text": "_in", "ewkt": "_in", "mfjson": "_from_mfjson",
-                  "hexwkb": "_from_hexwkb", "hexewkb": "_from_hexewkb"}
-    enc_suffix = {"ewkt": "_as_ewkt", "mfjson": "_as_mfjson",
-                  "hexwkb": "_as_hexwkb", "hexewkb": "_as_hexewkb"}
+    dec_suffix = {
+        "text": "_in",
+        "ewkt": "_in",
+        "mfjson": "_from_mfjson",
+        "hexwkb": "_from_hexwkb",
+        "hexewkb": "_from_hexewkb",
+    }
+    enc_suffix = {"ewkt": "_as_ewkt", "mfjson": "_as_mfjson", "hexwkb": "_as_hexwkb", "hexewkb": "_as_hexewkb"}
 
     # PostgreSQL's own spelling `pg_X` yields to the name MEOS states it under,
     # `X`, when both serve a type: `timetz_in` calls `pg_timetz_in`, and only the
@@ -348,28 +371,44 @@ def build_type_encodings(functions: list, structs: set,
         params = fn.get("params", [])
         ret = fn["returnType"]["canonical"]
         cs = [p["canonical"] for p in params]
-        if (len(cs) == 2 and _base(cs[0]) == "uint8_t" and _ptr_depth(cs[0]) == 1
-                and _base(cs[1]) == "size_t" and _ptr_depth(cs[1]) == 0
-                and _ptr_depth(ret) == 1 and _base(ret) in structs):
+        if (
+            len(cs) == 2
+            and _base(cs[0]) == "uint8_t"
+            and _ptr_depth(cs[0]) == 1
+            and _base(cs[1]) == "size_t"
+            and _ptr_depth(cs[1]) == 0
+            and _ptr_depth(ret) == 1
+            and _base(ret) in structs
+        ):
             bread.setdefault(_base(ret), []).append(fn["name"])
-        if (len(cs) == 3 and _base(ret) == "uint8_t" and _ptr_depth(ret) == 1
-                and _ptr_depth(cs[0]) == 1 and _base(cs[0]) in structs
-                and _base(cs[1]) in ("uint8_t", "unsigned char")
-                and _ptr_depth(cs[1]) == 0
-                and _base(cs[2]) == "size_t" and _ptr_depth(cs[2]) == 1):
+        if (
+            len(cs) == 3
+            and _base(ret) == "uint8_t"
+            and _ptr_depth(ret) == 1
+            and _ptr_depth(cs[0]) == 1
+            and _base(cs[0]) in structs
+            and _base(cs[1]) in ("uint8_t", "unsigned char")
+            and _ptr_depth(cs[1]) == 0
+            and _base(cs[2]) == "size_t"
+            and _ptr_depth(cs[2]) == 1
+        ):
             bwrite.setdefault(_base(cs[0]), []).append(fn["name"])
 
     out: dict[str, dict] = {}
     for base, s in enc.items():
-        dec = {e: choose(c, base, dec_suffix[e])
-               for e, c in s["decoders"].items()}
+        dec = {e: choose(c, base, dec_suffix[e]) for e, c in s["decoders"].items()}
         # A class having an EWKT writer is spatial: it writes its text as WKT, through
         # ``*_as_text``, whose E twin ``*_as_ewkt`` writes it with the SRID, and every
         # other class through ``*_out``.
         spatial = "ewkt" in s["encoders"]
-        encd = {e: (choose(c, base, "_as_text" if spatial else "_out", spatial)
-                    if e == "text" else choose(c, base, enc_suffix[e]))
-                for e, c in s["encoders"].items()}
+        encd = {
+            e: (
+                choose(c, base, "_as_text" if spatial else "_out", spatial)
+                if e == "text"
+                else choose(c, base, enc_suffix[e])
+            )
+            for e, c in s["encoders"].items()
+        }
         in_e, out_e = wire_pair(dec, encd)
         out[base] = {
             "encodings": sorted(s["encodings"]),
@@ -433,8 +472,7 @@ def _string_size(fn: dict):
         return None
     last = ps[-1]
     out = set((fn.get("shape") or {}).get("outParams") or ())
-    if (last["name"] in out and _base(last["canonical"]) == "size_t"
-            and _ptr_depth(last["canonical"]) == 1):
+    if last["name"] in out and _base(last["canonical"]) == "size_t" and _ptr_depth(last["canonical"]) == 1:
         return last["name"]
     return None
 
@@ -451,8 +489,7 @@ def _outparam(fn: dict, enums: set, type_encodings: dict):
     """
     ps = fn.get("params", [])
     ret = fn["returnType"]["canonical"]
-    if (not ps or _ptr_depth(ret) != 0
-            or _base(ret) not in ("bool", "_Bool", "int", "void")):
+    if not ps or _ptr_depth(ret) != 0 or _base(ret) not in ("bool", "_Bool", "int", "void"):
         return None, None, None
     last = ps[-1]
     if last["name"] not in ("result", "value"):
@@ -478,12 +515,10 @@ def _array_param(params: list, type_encodings: dict):
     """
     for i, p in enumerate(params):
         c = p["canonical"]
-        if (_ptr_depth(c) == 2 and p["name"] not in ("result", "value")
-                and i + 1 < len(params)):
+        if _ptr_depth(c) == 2 and p["name"] not in ("result", "value") and i + 1 < len(params):
             te = type_encodings.get(_base(c))
             nxt = params[i + 1]["canonical"]
-            if (te and te.get("in") and _base(nxt) == "int"
-                    and _ptr_depth(nxt) == 0):
+            if te and te.get("in") and _base(nxt) == "int" and _ptr_depth(nxt) == 0:
                 return i, i + 1
     return None, None
 
@@ -501,10 +536,13 @@ def _array_return(fn: dict, type_encodings: dict):
     te = type_encodings.get(rb)
     if not (te and te.get("out")):
         return None, None
-    cnt = [p for p in fn.get("params", [])
-           if _ptr_depth(p["canonical"]) == 1
-           and _base(p["canonical"]) in ("int", "long")
-           and p["name"] in ("count", "n", "nvalues", "size", "npoints")]
+    cnt = [
+        p
+        for p in fn.get("params", [])
+        if _ptr_depth(p["canonical"]) == 1
+        and _base(p["canonical"]) in ("int", "long")
+        and p["name"] in ("count", "n", "nvalues", "size", "npoints")
+    ]
     if len(cnt) != 1:
         return None, None
     return cnt[0]["name"], rb
@@ -527,15 +565,19 @@ def _counted_array_return(fn: dict, type_encodings: dict, params: list, count_i)
     return as any other."""
     ar = (fn.get("shape") or {}).get("arrayReturn") or {}
     length = (ar.get("lengthFrom") or {}).get("name")
-    by_value = {p["name"] for p in fn.get("params", [])
-                if _ptr_depth(p["canonical"]) == 0}
+    by_value = {p["name"] for p in fn.get("params", []) if _ptr_depth(p["canonical"]) == 0}
     if length not in by_value:
         return None, None, None
     ret = fn["returnType"]["canonical"]
     if count_i is None or params[count_i]["name"] != length:
-        source = next((a["param"]
-                       for a in (fn.get("shape") or {}).get("inputArrays") or ()
-                       if a["lengthFrom"].get("name") == length), length)
+        source = next(
+            (
+                a["param"]
+                for a in (fn.get("shape") or {}).get("inputArrays") or ()
+                if a["lengthFrom"].get("name") == length
+            ),
+            length,
+        )
         return length, None, f"array-or-out-param:{source}"
     te = type_encodings.get(_base(ret))
     if _ptr_depth(ret) != 2:
@@ -560,12 +602,10 @@ def _reader_of_sql_type(te, sql_types):
     in_e, _ = wire_pair(dec, te.get("encoders") or {})
     if not in_e:
         return None
-    return (dec[in_e], te["readerAux"][in_e][sql],
-            [e for e in te["encodings"] if e in dec and e in _STRING_ENCODINGS])
+    return (dec[in_e], te["readerAux"][in_e][sql], [e for e in te["encodings"] if e in dec and e in _STRING_ENCODINGS])
 
 
-def assess(fn: dict, type_encodings: dict, enums: set,
-           param_sql: dict | None = None) -> tuple:
+def assess(fn: dict, type_encodings: dict, enums: set, param_sql: dict | None = None) -> tuple:
     """Return ``(network, wire)`` for one function.
 
     Exposable over a stateless endpoint iff every parameter can be decoded
@@ -586,30 +626,35 @@ def assess(fn: dict, type_encodings: dict, enums: set,
         eff = eff[:-1]
     arr_i, count_i = _array_param(eff, type_encodings)
     ret_count_name, ret_elem = _array_return(fn, type_encodings)
-    ret_count_i = (next((i for i, p in enumerate(eff)
-                         if p["name"] == ret_count_name), None)
-                   if ret_elem is not None else None)
+    ret_count_i = (
+        next((i for i, p in enumerate(eff) if p["name"] == ret_count_name), None) if ret_elem is not None else None
+    )
     ret_length, counted_elem, counted_refusal = (
         _counted_array_return(fn, type_encodings, eff, count_i)
-        if ret_elem is None and out_p is None else (None, None, None))
+        if ret_elem is None and out_p is None
+        else (None, None, None)
+    )
 
     for idx, p in enumerate(eff):
-        if idx == count_i or idx == ret_count_i:
-            continue                       # array length is implicit
+        if idx in (count_i, ret_count_i):
+            continue  # array length is implicit
         c = p["canonical"]
         if idx == arr_i:
             elem = type_encodings[_base(c)]
-            wire_params.append({
-                "name": p["name"], "kind": "array",
-                "count_param": eff[count_i]["name"],
-                "element": {
-                    "kind": "serialized",
-                    "cType": " ".join(c.replace("*", " ").split()) + " *",
-                    "decode": elem["in"],
-                    "decode_aux": elem.get("in_aux", []),
-                    "encodings": _wire_encodings(elem),
-                },
-            })
+            wire_params.append(
+                {
+                    "name": p["name"],
+                    "kind": "array",
+                    "count_param": eff[count_i]["name"],
+                    "element": {
+                        "kind": "serialized",
+                        "cType": " ".join(c.replace("*", " ").split()) + " *",
+                        "decode": elem["in"],
+                        "decode_aux": elem.get("in_aux", []),
+                        "encodings": _wire_encodings(elem),
+                    },
+                }
+            )
             continue
         scalar = _scalar_wire(c, enums)
         if scalar is not None:
@@ -622,17 +667,28 @@ def assess(fn: dict, type_encodings: dict, enums: set,
         base = _base(c)
         te = type_encodings.get(base)
         if te and te["in"]:
-            wire_params.append({
-                "name": p["name"], "kind": "serialized", "cType": c,
-                "decode": te["in"], "decode_aux": te.get("in_aux", []),
-                "encodings": _wire_encodings(te),
-            })
+            wire_params.append(
+                {
+                    "name": p["name"],
+                    "kind": "serialized",
+                    "cType": c,
+                    "decode": te["in"],
+                    "decode_aux": te.get("in_aux", []),
+                    "encodings": _wire_encodings(te),
+                }
+            )
         elif reader := _reader_of_sql_type(te, (param_sql or {}).get(p["name"])):
             decode, decode_aux, encodings = reader
-            wire_params.append({
-                "name": p["name"], "kind": "serialized", "cType": c,
-                "decode": decode, "decode_aux": decode_aux, "encodings": encodings,
-            })
+            wire_params.append(
+                {
+                    "name": p["name"],
+                    "kind": "serialized",
+                    "cType": c,
+                    "decode": decode,
+                    "decode_aux": decode_aux,
+                    "encodings": encodings,
+                }
+            )
         else:
             reasons.append(f"no-decoder:{base}")
             wire_params.append({"name": p["name"], "kind": "unsupported"})
@@ -642,20 +698,20 @@ def assess(fn: dict, type_encodings: dict, enums: set,
         # a bool/int C return is a presence flag; void = always present
         presence = _base(ret) in ("bool", "_Bool", "int")
         if out_mode == "scalar":
-            pointee = out_p["canonical"].replace("const", "").replace(
-                "*", "").strip()
+            pointee = out_p["canonical"].replace("const", "").replace("*", "").strip()
             wire_result = {
-                **_scalar_wire(pointee, enums),     # kind:"json", json:…
+                **_scalar_wire(pointee, enums),  # kind:"json", json:…
                 "from_outparam": out_p["name"],
                 "out_ctype": out_p["canonical"],
                 "presence_return": presence,
             }
-        else:                                       # opaque T **result
+        else:  # opaque T **result
             te = type_encodings[_base(out_p["canonical"])]
             wire_result = {
                 "kind": "serialized",
                 "cType": out_p["canonical"],
-                "encode": te["out"], "encode_aux": te.get("out_aux", []),
+                "encode": te["out"],
+                "encode_aux": te.get("out_aux", []),
                 "encodings": _wire_encodings(te),
                 "from_outparam": out_p["name"],
                 "out_ctype": out_p["canonical"],
@@ -669,7 +725,8 @@ def assess(fn: dict, type_encodings: dict, enums: set,
             "element": {
                 "kind": "serialized",
                 "cType": " ".join(ret.replace("*", " ").split()) + " *",
-                "encode": te["out"], "encode_aux": te.get("out_aux", []),
+                "encode": te["out"],
+                "encode_aux": te.get("out_aux", []),
                 "encodings": _wire_encodings(te),
             },
             "count_outparam": ret_count_name,
@@ -682,7 +739,8 @@ def assess(fn: dict, type_encodings: dict, enums: set,
             "element": {
                 "kind": "serialized",
                 "cType": " ".join(ret.replace("*", " ").split()) + " *",
-                "encode": te["out"], "encode_aux": te.get("out_aux", []),
+                "encode": te["out"],
+                "encode_aux": te.get("out_aux", []),
                 "encodings": _wire_encodings(te),
             },
             "count_param": ret_length,
@@ -697,8 +755,7 @@ def assess(fn: dict, type_encodings: dict, enums: set,
     if scalar == "handled":
         pass
     elif scalar is not None:
-        wire_result = (scalar if size_out is None
-                       else {**scalar, "size_outparam": size_out})
+        wire_result = scalar if size_out is None else {**scalar, "size_outparam": size_out}
     elif _is_scalar_pointer(ret, enums):
         reasons.append(f"unsupported-return:{ret}")
         wire_result = {"kind": "unsupported"}
@@ -706,15 +763,15 @@ def assess(fn: dict, type_encodings: dict, enums: set,
         base, depth = _base(ret), _ptr_depth(ret)
         te = type_encodings.get(base)
         if depth <= 1 and te and te["out"]:
-            wire_result = {"kind": "serialized", "cType": ret,
-                           "encode": te["out"],
-                           "encode_aux": te.get("out_aux", []),
-                           "encodings": _wire_encodings(te)}
+            wire_result = {
+                "kind": "serialized",
+                "cType": ret,
+                "encode": te["out"],
+                "encode_aux": te.get("out_aux", []),
+                "encodings": _wire_encodings(te),
+            }
         else:
-            reasons.append(
-                f"no-encoder:{base}" if depth == 1
-                else f"unsupported-return:{ret}"
-            )
+            reasons.append(f"no-encoder:{base}" if depth == 1 else f"unsupported-return:{ret}")
             wire_result = {"kind": "unsupported"}
 
     if fn["category"] in ("lifecycle", "index"):
@@ -741,8 +798,7 @@ def enrich_idl(idl: dict) -> dict:
     # / string. Beyond parsed structs this also covers reconciled
     # PostgreSQL/PostGIS types (`Interval`, `GBOX`, ...) so their own in/out
     # wrappers can register a codec instead of being dead `no-decoder`s.
-    _scalarish = (_INT_BASES | _FLOAT_BASES | _BOOL_BASES | _STRING_PTR_BASES
-                  | enum_names | {"void", "text"})
+    _scalarish = _INT_BASES | _FLOAT_BASES | _BOOL_BASES | _STRING_PTR_BASES | enum_names | {"void", "text"}
     # A named type passed by value that is no scalar is PostgreSQL's
     # (`TimestampTz`, `DateADT`, `TimeADT`, `Timestamp`): the slot keeps the name,
     # as #normalize_canonical of parser/typerecover.py states it, and the type
@@ -750,22 +806,18 @@ def enrich_idl(idl: dict) -> dict:
     opaque_names = set(struct_names)
     value_names = set()
     for fn in functions:
-        for c in ([fn["returnType"]["canonical"]]
-                  + [p["canonical"] for p in fn.get("params", [])]):
+        for c in [fn["returnType"]["canonical"]] + [p["canonical"] for p in fn.get("params", [])]:
             b = _base(c)
             if b and b not in _scalarish:
                 opaque_names.add(b)
                 if _ptr_depth(c) == 0:
                     value_names.add(b)
 
-    type_encodings = build_type_encodings(functions, opaque_names,
-                                          frozenset(value_names))
+    type_encodings = build_type_encodings(functions, opaque_names, frozenset(value_names))
 
     for fn in functions:
         group = fn.get("group")
-        fn["api"] = ("internal"
-                     if (not group or group.startswith("meos_internal_"))
-                     else "public")
+        fn["api"] = "internal" if (not group or group.startswith("meos_internal_")) else "public"
         fn["category"] = classify_category(fn)
         network, wire = assess(fn, type_encodings, enum_names)
         fn["network"] = network
@@ -775,7 +827,9 @@ def enrich_idl(idl: dict) -> dict:
         te = type_encodings.get(struct["name"])
         if te:
             struct["serialization"] = {
-                "encodings": te["encodings"], "in": te["in"], "out": te["out"],
+                "encodings": te["encodings"],
+                "in": te["in"],
+                "out": te["out"],
             }
     idl["typeEncodings"] = type_encodings
 
@@ -789,9 +843,7 @@ def enrich_idl(idl: dict) -> dict:
         "internalFunctions": len(functions) - len(public),
         # Internal functions are policy-excluded, so this equals the
         # public-exposable count — the meaningful parity numerator.
-        "exposableFunctions": sum(
-            1 for fn in functions if fn["network"]["exposable"]
-        ),
+        "exposableFunctions": sum(1 for fn in functions if fn["network"]["exposable"]),
     }
     return idl
 
@@ -807,16 +859,14 @@ def restate_wire(idl: dict) -> dict:
     # A class stating ``through`` (``TInstant``: ``Temporal``) crosses the wire in the
     # codec of that class, as #state_type_encodings of parser/codecs.py states it.
     stated = idl.get("typeEncodings", {})
-    type_encodings = {cls: stated.get(te["through"], te) if "through" in te else te
-                      for cls, te in stated.items()}
+    type_encodings = {cls: stated.get(te["through"], te) if "through" in te else te for cls, te in stated.items()}
     # The SQL signatures are in by now, so a parameter of a class that keys its readers by
     # SQL type (GSERIALIZED) reads through the reader of the SQL type its signatures pass.
     # parser/sqltypes.py reads this module, so it is read here.
     from parser.sqltypes import param_sql_types
+
     functions = idl.get("functions", [])
     for fn in functions:
-        fn["network"], fn["wire"] = assess(fn, type_encodings, enum_names,
-                                           param_sql_types(fn))
-    idl["enrichment"]["exposableFunctions"] = sum(
-        1 for fn in functions if fn["network"]["exposable"])
+        fn["network"], fn["wire"] = assess(fn, type_encodings, enum_names, param_sql_types(fn))
+    idl["enrichment"]["exposableFunctions"] = sum(1 for fn in functions if fn["network"]["exposable"])
     return idl

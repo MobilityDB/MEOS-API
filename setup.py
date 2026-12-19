@@ -11,15 +11,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_URL         = "https://github.com/MobilityDB/MobilityDB"
-CLONE_DIR        = Path("_mobilitydb")
+REPO_URL = "https://github.com/MobilityDB/MobilityDB"
+CLONE_DIR = Path("_mobilitydb")
 MEOS_INCLUDE_SRC = CLONE_DIR / "meos" / "include"
 # PostgreSQL 18 base headers live in MobilityDB's vendored `pgtypes/` library.
-POSTGRES_SRC     = CLONE_DIR / "pgtypes"
+POSTGRES_SRC = CLONE_DIR / "pgtypes"
 MEOS_INCLUDE_DST = Path("meos") / "include"
-POSTGRES_LINK    = Path("meos") / "postgres"
+POSTGRES_LINK = Path("meos") / "postgres"
 
-CUSTOM_STUBS     = {"pg_config.h", "postgres_int_defs.h", "postgres_ext_defs.in.h"}
+CUSTOM_STUBS = {"pg_config.h", "postgres_int_defs.h", "postgres_ext_defs.in.h"}
 
 
 def run(cmd: list[str]) -> None:
@@ -34,22 +34,26 @@ def step_clone(branch: str) -> None:
         run(["git", "-C", str(CLONE_DIR), "fetch", "--depth=1", "origin", branch])
         run(["git", "-C", str(CLONE_DIR), "reset", "--hard", f"origin/{branch}"])
     else:
-        run([
-            "git", "clone",
-            "--depth", "1",
-            "--filter=blob:none",
-            "--sparse",
-            "--branch", branch,
-            REPO_URL,
-            str(CLONE_DIR),
-        ])
+        run(
+            [
+                "git",
+                "clone",
+                "--depth",
+                "1",
+                "--filter=blob:none",
+                "--sparse",
+                "--branch",
+                branch,
+                REPO_URL,
+                str(CLONE_DIR),
+            ]
+        )
     # `meos/src` is needed by the object-model stage: the error-contract
     # scan and the lattice drift gate read the predicate bodies and
     # MEOS_TEMPTYPE_CATALOG. Applied idempotently so existing clones pick
     # it up on update too.
-    run(["git", "-C", str(CLONE_DIR), "sparse-checkout", "set",
-         "meos/include", "meos/src", "pgtypes"])
-    print(f"      Done.")
+    run(["git", "-C", str(CLONE_DIR), "sparse-checkout", "set", "meos/include", "meos/src", "pgtypes"])
+    print("      Done.")
 
 
 def step_sync_headers() -> None:
@@ -91,15 +95,14 @@ def step_symlink() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Set up MEOS headers from MobilityDB GitHub.")
-    parser.add_argument("--branch", default="master", metavar="BRANCH",
-                        help="Branch or tag to clone (default: master)")
+    parser.add_argument("--branch", default="master", metavar="BRANCH", help="Branch or tag to clone (default: master)")
     args = parser.parse_args()
 
-    print(f"Setting up MEOS IDL Generator...\n")
+    print("Setting up MEOS IDL Generator...\n")
     step_clone(args.branch)
     step_sync_headers()
     step_symlink()
-    print(f"\nAll done. Run `python run.py` to generate output/meos-idl.json.")
+    print("\nAll done. Run `python run.py` to generate output/meos-idl.json.")
 
 
 if __name__ == "__main__":

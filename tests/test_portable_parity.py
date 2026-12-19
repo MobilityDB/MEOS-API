@@ -22,26 +22,30 @@ _CATALOG = ROOT / "output" / "meos-idl.json"
 
 def _catalog(fns):
     """A catalog of the given functions: a name, or a function record."""
-    idl = attach_portable_aliases(
-        {"functions": [f if isinstance(f, dict) else {"name": f}
-                       for f in fns]}, MAP)
+    idl = attach_portable_aliases({"functions": [f if isinstance(f, dict) else {"name": f} for f in fns]}, MAP)
     return idl
 
 
 class ParityLogicTests(unittest.TestCase):
     def test_backed_vs_needs_explicit(self):
-        cat = _catalog([
-            "overlaps_span_span", "overlaps_tbox_tbox",   # back `&&`
-            {"name": "teq_temporal_temporal",              # backs `tEqual`
-             "sqlfn": "tEqual"},                           # by its SQL name
-            {"name": "ever_eq_temporal_temporal"},         # no SQL name: backs
-                                                           # nothing
-            "same",                                        # exact-name back
-            "nad_tfloat_tfloat",                           # explicit backing
-                                                           # of nearestApproach…
-            "left_set_set", "left_tspatial_tspatial",      # back `<<`
-            "overleft_stbox_stbox",                        # backs `&<`, not `<<`
-        ])
+        cat = _catalog(
+            [
+                "overlaps_span_span",
+                "overlaps_tbox_tbox",  # back `&&`
+                {
+                    "name": "teq_temporal_temporal",  # backs `tEqual`
+                    "sqlfn": "tEqual",
+                },  # by its SQL name
+                {"name": "ever_eq_temporal_temporal"},  # no SQL name: backs
+                # nothing
+                "same",  # exact-name back
+                "nad_tfloat_tfloat",  # explicit backing
+                # of nearestApproach…
+                "left_set_set",
+                "left_tspatial_tspatial",  # back `<<`
+                "overleft_stbox_stbox",  # backs `&<`, not `<<`
+            ]
+        )
         r = build_parity(cat)
         self.assertEqual(r["total"], 41)
         self.assertEqual(r["byBareName"]["same"]["status"], "backed")
@@ -82,24 +86,24 @@ class ParityLogicTests(unittest.TestCase):
         # With the catalog's positionNames derived, each position operator
         # reports its SQL names by class next to its backing.
         cat = _catalog(["left_stbox_stbox"])
-        cat["portableAliases"]["positionNames"] = {
-            "<<": {"set": "setLeft", "stbox": "stboxLeft"}}
+        cat["portableAliases"]["positionNames"] = {"<<": {"set": "setLeft", "stbox": "stboxLeft"}}
         r = build_parity(cat)
-        self.assertEqual(r["byPosition"]["<<"]["sqlNames"],
-                         {"set": "setLeft", "stbox": "stboxLeft"})
+        self.assertEqual(r["byPosition"]["<<"]["sqlNames"], {"set": "setLeft", "stbox": "stboxLeft"})
         self.assertEqual(r["byPosition"][">>"]["sqlNames"], {})
 
     def test_every_bare_name_classified(self):
-        r = build_parity(_catalog([]))            # nothing backs anything
+        r = build_parity(_catalog([]))  # nothing backs anything
         self.assertEqual(r["total"], 41)
         self.assertEqual(r["backed"], 0)
         self.assertEqual(r["needsExplicitBacking"], 41)
         self.assertEqual(len(r["unbacked"]), 21)  # all flagged, 0 dropped
         self.assertEqual(len(r["unbackedPositions"]), 20)
-        self.assertTrue(all(v["status"] in ("backed",
-                                            "needs-explicit-backing")
-                            for v in list(r["byBareName"].values())
-                            + list(r["byPosition"].values())))
+        self.assertTrue(
+            all(
+                v["status"] in ("backed", "needs-explicit-backing")
+                for v in list(r["byBareName"].values()) + list(r["byPosition"].values())
+            )
+        )
 
     def test_requires_portable_aliases(self):
         with self.assertRaises(ValueError):
@@ -113,8 +117,7 @@ class LiveParityGate(unittest.TestCase):
         if "portableAliases" not in cat:
             self.skipTest("catalog has no portableAliases")
         r = build_parity(cat)
-        self.assertEqual(
-            r["backed"] + r["needsExplicitBacking"], r["total"])
+        self.assertEqual(r["backed"] + r["needsExplicitBacking"], r["total"])
         self.assertEqual(r["total"], 41)
         # every operator of the contract is backed in the catalog
         self.assertEqual(r["unbacked"] + r["unbackedPositions"], [])

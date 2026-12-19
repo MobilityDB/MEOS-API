@@ -44,6 +44,7 @@ There ``@altsqlfn`` pairs with the ``@sqlaggfn`` names by position and names the
 never the transition, and the catalog states it on every entry of its ``aggregates`` section
 (#attach_aggregate_alt_sql_names).
 """
+
 from __future__ import annotations
 
 import re
@@ -55,8 +56,11 @@ from parser.typescope import SQL_ALIASES, TypeFacts
 
 # A doxygen block closing right before the wrapper's `Datum Name(PG_FUNCTION_ARGS)`, which the
 # wrapper may declare `inline` or `static`, as #_DATUM of parser/sqlfn.py reads it.
-_WRAPPER_BLOCK = re.compile(r"/\*\*((?:(?!\*/).)*)\*/\s*(?:(?:static|inline)\s+)*Datum\s+(\w+)"
-                            r"\s*\(\s*PG_FUNCTION_ARGS", re.S)
+_WRAPPER_BLOCK = re.compile(
+    r"/\*\*((?:(?!\*/).)*)\*/\s*(?:(?:static|inline)\s+)*Datum\s+(\w+)"
+    r"\s*\(\s*PG_FUNCTION_ARGS",
+    re.S,
+)
 _NAME = re.compile(r"(\w+)\s*\(\)")
 # The MEOS spelling of a type PostgreSQL spells otherwise (`integer` is `int4`).
 _MEOS_SPELLING = {sql: meos for meos, sql in SQL_ALIASES.items()}
@@ -67,9 +71,9 @@ def _tag_names(block: str, tag: str) -> list[str]:
     end, as #_meos_to_mdb reads the value of ``@csqlfn``."""
     names = []
     for m in re.finditer(rf"@{tag}\b", block):
-        tail = block[m.end():]
+        tail = block[m.end() :]
         end = _CSQLFN_END.search(tail)
-        names += _NAME.findall(tail[:end.start()] if end else tail)
+        names += _NAME.findall(tail[: end.start()] if end else tail)
     return names
 
 
@@ -101,7 +105,7 @@ def aggregate_alt_names(mdb_src: str | Path) -> tuple[dict[str, str], list[str]]
             if len(alts) != len(aggs):
                 errors.append(f"{m.group(2)}: @sqlaggfn {aggs} does not pair with @altsqlfn {alts}")
                 continue
-            for agg, alt in zip(aggs, alts):
+            for agg, alt in zip(aggs, alts, strict=False):
                 if out.setdefault(agg, alt) != alt:
                     errors.append(f"{m.group(2)}: aggregate {agg} named {alt} and {out[agg]}")
     return out, errors
@@ -139,8 +143,7 @@ def value_bases(idl: dict) -> dict[str, str]:
                 out[rel[role]] = base
     for f in idl.get("functions", []):
         for s in f.get("sqlSignatures") or ():
-            if (s.get("sqlName") or f.get("sqlfn")) == "startValue" and len(s["args"]) == 1 \
-                    and s.get("ret"):
+            if (s.get("sqlName") or f.get("sqlfn")) == "startValue" and len(s["args"]) == 1 and s.get("ret"):
                 out.setdefault(s["args"][0], _meos_name(s["ret"]))
     return out
 
@@ -158,13 +161,13 @@ def prefix_bases(prefix: str, idl: dict, facts: TypeFacts) -> set[str]:
 def _prefix(alt: str, sqlname: str) -> str | None:
     """The prefix an alternative name puts before the PostgreSQL name it stands for."""
     if alt.lower().endswith(sqlname.lower()) and len(alt) > len(sqlname):
-        return alt[:-len(sqlname)]
+        return alt[: -len(sqlname)]
     return None
 
 
-def attach_alt_sql_names(idl: dict, meos_src: str | Path, mdb_src: str | Path,
-                         sql_src: str | Path, facts: TypeFacts | None = None
-                         ) -> tuple[dict, int, list[str]]:
+def attach_alt_sql_names(
+    idl: dict, meos_src: str | Path, mdb_src: str | Path, sql_src: str | Path, facts: TypeFacts | None = None
+) -> tuple[dict, int, list[str]]:
     """(idl, signatures stated, errors): set ``altSqlName`` on every SQL signature whose
     wrapper states ``@altsqlfn``. ``facts`` defaults to the type facts of the MEOS tree above
     ``meos_src``, as #attach_row_sources defaults its declared columns."""
@@ -179,9 +182,15 @@ def attach_alt_sql_names(idl: dict, meos_src: str | Path, mdb_src: str | Path,
     for f in idl.get("functions", []):
         for s in f.get("sqlSignatures") or ():
             sqlname = s.get("sqlName") or f.get("sqlfn")
-            wrapper = next((w for w in m2d.get(f["name"]) or () if w in names and any(
-                ws["sqlName"] == sqlname and ws["args"] == s["args"] for ws in w2sig.get(w, ()))),
-                None)
+            wrapper = next(
+                (
+                    w
+                    for w in m2d.get(f["name"]) or ()
+                    if w in names
+                    and any(ws["sqlName"] == sqlname and ws["args"] == s["args"] for ws in w2sig.get(w, ()))
+                ),
+                None,
+            )
             if wrapper is None:
                 continue
             sqlfns, alts = names[wrapper]
@@ -196,8 +205,7 @@ def attach_alt_sql_names(idl: dict, meos_src: str | Path, mdb_src: str | Path,
             else:
                 arg = s["args"][0].removesuffix("[]") if s["args"] else ""
                 base = bases.get(arg, _meos_name(arg))
-                hits = [a for a in alts
-                        if (p := _prefix(a, sqlname)) and base in prefix_bases(p, idl, facts)]
+                hits = [a for a in alts if (p := _prefix(a, sqlname)) and base in prefix_bases(p, idl, facts)]
                 if len(hits) != 1:
                     errors.append(f"{where}: base {base} selects {hits or 'none'} of {alts}")
                     continue

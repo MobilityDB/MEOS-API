@@ -32,8 +32,7 @@ class FieldNullableTest(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        (self.root / "CMakeLists.txt").write_text(
-            "if(ALL)\n  foreach(_family POINTCLOUD)\n  endforeach()\nendif()\n")
+        (self.root / "CMakeLists.txt").write_text("if(ALL)\n  foreach(_family POINTCLOUD)\n  endforeach()\nendif()\n")
         self.saved = os.environ.get("MDB_SRC_ROOT")
         os.environ["MDB_SRC_ROOT"] = str(self.root)
         all_families.cache_clear()
@@ -45,22 +44,25 @@ class FieldNullableTest(unittest.TestCase):
             os.environ["MDB_SRC_ROOT"] = self.saved
         all_families.cache_clear()
 
-
     def test_a_struct_states_each_field_tagged_nullable(self):
         with tempfile.TemporaryDirectory() as d:
             h = Path(d) / "meos_pointcloud.h"
             h.write_text(HEADER)
             tu = clang.cindex.Index.create().parse(
-                str(h), args=["-x", "c", "-std=c11"] + _clang_extra_args(),
-                options=clang.cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
-            node = next(c for c in tu.cursor.get_children()
-                        if c.kind == clang.cindex.CursorKind.TYPEDEF_DECL
-                        and c.spelling == "PCDimensionSpec"
-                        ).underlying_typedef_type.get_declaration()
+                str(h),
+                args=["-x", "c", "-std=c11"] + _clang_extra_args(),
+                options=clang.cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
+            )
+            node = next(
+                c
+                for c in tu.cursor.get_children()
+                if c.kind == clang.cindex.CursorKind.TYPEDEF_DECL and c.spelling == "PCDimensionSpec"
+            ).underlying_typedef_type.get_declaration()
             fields = {f["name"]: f for f in extract_struct(node)["fields"]}
-        self.assertEqual({n: f.get("nullable") for n, f in fields.items()},
-                         {"name": None, "description": True, "root": True,
-                          "nullableish": None})
+        self.assertEqual(
+            {n: f.get("nullable") for n, f in fields.items()},
+            {"name": None, "description": True, "root": True, "nullableish": None},
+        )
         self.assertNotIn("nullable", fields["name"])
 
 

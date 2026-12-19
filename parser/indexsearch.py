@@ -25,6 +25,7 @@ its own SQL name.
 The operators are read as #sql_statements of parser/sqlfn.py reads the functions: every
 ``*.sql`` under the SQL root with its comments blanked, each statement bounded by its ``;``.
 """
+
 from __future__ import annotations
 
 import re
@@ -59,14 +60,12 @@ def operator_decls(sql_src: str | Path) -> dict[tuple[str, str, str], list[tuple
         text = _strip_sql_comments(sf.read_text(errors="ignore"))
         for m in _CREATE_OP.finditer(text):
             end = text.find(";", m.end())
-            body = text[m.end(): end if end != -1 else len(text)]
-            clauses = {k.upper(): v.strip("'").replace("''", "'")
-                       for k, v in _CLAUSE.findall(body)}
+            body = text[m.end() : end if end != -1 else len(text)]
+            clauses = {k.upper(): v.strip("'").replace("''", "'") for k, v in _CLAUSE.findall(body)}
             proc = clauses.get("PROCEDURE") or clauses.get("FUNCTION")
             if not proc or "LEFTARG" not in clauses or "RIGHTARG" not in clauses:
                 continue
-            key = (_type_name(proc), _type_name(clauses["LEFTARG"]),
-                   _type_name(clauses["RIGHTARG"]))
+            key = (_type_name(proc), _type_name(clauses["LEFTARG"]), _type_name(clauses["RIGHTARG"]))
             decls.setdefault(key, []).append((m.group(1), clauses.get("COMMUTATOR")))
     return decls
 
@@ -86,8 +85,7 @@ def index_searches(idl: dict) -> tuple[dict[str, str], list[str]]:
             errors.append(f"IndexSearchOp {v['name']} names {len(found)} operators in its doc")
             continue
         if found[0] in by_symbol:
-            errors.append(f"IndexSearchOp {v['name']} and {by_symbol[found[0]]} both name "
-                          f"`{found[0]}`")
+            errors.append(f"IndexSearchOp {v['name']} and {by_symbol[found[0]]} both name `{found[0]}`")
             continue
         by_symbol[found[0]] = v["name"]
     return by_symbol, errors
@@ -110,13 +108,11 @@ def attach_index_search(idl: dict, sql_src: str | Path) -> tuple[dict, int, list
             if len(args) != 2 or (sig.get("ret") or "").lower() != "boolean":
                 continue
             name = (sig.get("sqlName") or f.get("sqlfn") or "").lower()
-            ops = [(op, com) for op, com in decls.get((name, args[0].lower(), args[1].lower()), [])
-                   if op in by_symbol]
+            ops = [(op, com) for op, com in decls.get((name, args[0].lower(), args[1].lower()), []) if op in by_symbol]
             if not ops:
                 continue
             if len(ops) > 1:
-                errors.append(f"{name}({args[0]}, {args[1]}) backs "
-                              f"{', '.join(op for op, _ in ops)}")
+                errors.append(f"{name}({args[0]}, {args[1]}) backs {', '.join(op for op, _ in ops)}")
                 continue
             op, commutator = ops[0]
             sig["indexSearch"] = {

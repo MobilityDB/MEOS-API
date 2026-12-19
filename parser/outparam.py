@@ -14,6 +14,7 @@ by-value param (``@param[out] count int``) or a ``const`` pointer is a documenta
 error: it is dropped and reported for cleanup, never trusted.  This cross-check is what
 keeps a stray annotation from corrupting every binding's signature.
 """
+
 from __future__ import annotations
 
 import glob
@@ -72,20 +73,24 @@ def doxygen_sources(meos_root: str | Path) -> list[str]:
 # `_TWIN` steps over the `#else`/`#elif` spellings and the closing `#endif`, so
 # `params` is the first spelling and the match still ends at the body's `{`.
 _SKIP = r"(?:[^\S\n]*(?:\#[^\n]*|//[^\n]*)?[^\S\n]*\n)*"
-_TWIN = (r"(?:[^\S\n]*\n[^\S\n]*\#[^\S\n]*(?:else|elif)[^\n]*\n[^;{]*?\))*"
-         r"(?:[^\S\n]*\n[^\S\n]*\#[^\S\n]*endif[^\n]*)?")
+_TWIN = (
+    r"(?:[^\S\n]*\n[^\S\n]*\#[^\S\n]*(?:else|elif)[^\n]*\n[^;{]*?\))*"
+    r"(?:[^\S\n]*\n[^\S\n]*\#[^\S\n]*endif[^\n]*)?"
+)
 _FUNC = re.compile(
-    r'/\*\*(?P<doc>.*?)\*/[^\S\n]*\n' + _SKIP +
-    r'(?:[A-Za-z_][\w\s\*]*?\n)?'          # optional return-type line
-    + _SKIP +
-    r'(?P<name>[a-z][a-z0-9_]*)\s*\('
-    r'(?P<params>[^;{]*?)\)' + _TWIN + r'\s*\{',
-    re.S)
+    r"/\*\*(?P<doc>.*?)\*/[^\S\n]*\n"
+    + _SKIP
+    + r"(?:[A-Za-z_][\w\s\*]*?\n)?"  # optional return-type line
+    + _SKIP
+    + r"(?P<name>[a-z][a-z0-9_]*)\s*\("
+    r"(?P<params>[^;{]*?)\)" + _TWIN + r"\s*\{",
+    re.S,
+)
 # One @param[out] entry: capture the (possibly comma-separated) parameter names.
-_POUT = re.compile(r'@param\[out\]\s+(?P<names>\w+(?:\s*,\s*\w+)*)', re.S)
+_POUT = re.compile(r"@param\[out\]\s+(?P<names>\w+(?:\s*,\s*\w+)*)", re.S)
 # Any @param entry, whatever the direction (``[in]``/``[out]``/``[in,out]``) or none:
 # capture every DOCUMENTED parameter name.
-_PANY = re.compile(r'@param(?:\[[^\]]*\])?\s+(?P<names>\w+(?:\s*,\s*\w+)*)', re.S)
+_PANY = re.compile(r"@param(?:\[[^\]]*\])?\s+(?P<names>\w+(?:\s*,\s*\w+)*)", re.S)
 
 
 def extract_param_names(meos_root: str | Path) -> dict[str, set]:
@@ -155,8 +160,7 @@ def merge_outparams(idl: dict, meos_root: str | Path) -> tuple[dict, int, list]:
             if _nonconst_ptr(p.get("canonical", "")):
                 keep.append(pn)
             else:
-                drift.append((func["name"], pn, "not-a-non-const-pointer: "
-                              + p.get("canonical", "")))
+                drift.append((func["name"], pn, "not-a-non-const-pointer: " + p.get("canonical", "")))
         if keep:
             func.setdefault("shape", {})["outParams"] = keep
             n += len(keep)

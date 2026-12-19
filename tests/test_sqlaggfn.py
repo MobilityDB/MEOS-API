@@ -8,6 +8,7 @@ reading the C symbol's suffix.
 
 Plain unittest, no pytest dependency; synthetic sources via a temp dir.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,8 +80,7 @@ class SqlAggfnTests(unittest.TestCase):
         self.assertNotIn("Temporal_num_instants", d2a)
 
     def test_aggregate_name_rides_the_csqlfn_chain(self):
-        idl = {"functions": [{"name": "temporal_tcount_transfn"},
-                             {"name": "temporal_num_instants"}]}
+        idl = {"functions": [{"name": "temporal_tcount_transfn"}, {"name": "temporal_num_instants"}]}
         with tempfile.TemporaryDirectory() as d:
             meos, mdb = self._trees(d)
             idl, n = attach_sqlaggfn_map(idl, meos, mdb)
@@ -122,8 +122,7 @@ Temporal_tagg_finalfn(PG_FUNCTION_ARGS)
             d2a = _mdb_to_agg(d)
             d2s = _mdb_to_sql(d)
         self.assertEqual(d2a.get("Temporal_tagg_finalfn"), ["merge", "tCount", "tMin"])
-        self.assertEqual([s for s, _ in d2s.get("Temporal_tagg_finalfn")],
-                         ["mergeFinal", "tCountFinal", "tMinFinal"])
+        self.assertEqual([s for s, _ in d2s.get("Temporal_tagg_finalfn")], ["mergeFinal", "tCountFinal", "tMinFinal"])
 
     def test_listed_names_take_their_operators_in_order(self):
         """`@sqlop @p ->, @p ->>` beside `@sqlfn a(), b()`: the i-th name takes the
@@ -145,8 +144,9 @@ Tjsonb_object_field(PG_FUNCTION_ARGS)
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "j.c").write_text(src)
             d2s = _mdb_to_sql(d)
-        self.assertEqual(d2s.get("Tjsonb_object_field"),
-                         [("tjsonbObjectField", "->"), ("tjsonbObjectFieldText", "->>")])
+        self.assertEqual(
+            d2s.get("Tjsonb_object_field"), [("tjsonbObjectField", "->"), ("tjsonbObjectFieldText", "->>")]
+        )
 
 
 if __name__ == "__main__":

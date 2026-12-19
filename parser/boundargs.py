@@ -60,6 +60,7 @@ which links PostgreSQL's own function of that name, calls the twin:
 ``Jsonb_path_exists_common`` calls ``pg_jsonb_path_exists(jb, jp, vars, silent, tz)``
 for ``jsonb_path_exists``. A call to the twin is read as a call to the member.
 """
+
 from __future__ import annotations
 
 import functools
@@ -99,8 +100,8 @@ def _body(text: str, brace_pos: int) -> str:
         elif c == "}":
             depth -= 1
             if depth == 0:
-                return text[brace_pos + 1:i]
-    return text[brace_pos + 1:]
+                return text[brace_pos + 1 : i]
+    return text[brace_pos + 1 :]
 
 
 def _split_args(s: str) -> list[str]:
@@ -144,7 +145,7 @@ def _call_args(body: str, fn: str) -> list[str] | None:
         elif c == ")":
             depth -= 1
             if depth == 0:
-                return _split_args(body[start + 1:i])
+                return _split_args(body[start + 1 : i])
     return None
 
 
@@ -160,7 +161,7 @@ def extract_wrappers(mdb_src: str | Path) -> dict[str, str]:
     return out
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _raw_helpers(mdb_src: str) -> dict[str, tuple[str, list[str]]]:
     """``{helper_name: (body_text, [param names after the call info])}`` for every function
     under ``mdb_src`` taking the call info first, as written."""
@@ -170,11 +171,11 @@ def _raw_helpers(mdb_src: str) -> dict[str, tuple[str, list[str]]]:
         for m in _HELPER_HEAD.finditer(text):
             # the parameter list closes at its balanced parenthesis, so a function-pointer
             # parameter, `Raster * (*func)(const Raster *, int, ...)`, stays one parameter
-            close = _close_paren(text, m.end("name") + text[m.end("name"):].index("("))
+            close = _close_paren(text, m.end("name") + text[m.end("name") :].index("("))
             brace = _skip_space(text, close + 1)
             if not text.startswith("{", brace):
                 continue
-            rest = text[m.end():close].strip()
+            rest = text[m.end() : close].strip()
             names: list[str] = []
             if rest.startswith(","):
                 for decl in _split_args(rest[1:]):
@@ -193,8 +194,7 @@ def extract_helpers(mdb_src: str | Path) -> dict[str, tuple[str, list[str]]]:
     wrapper helper under ``mdb_src``, each call of an argument helper in its body read as
     the statements it runs (#_expand_arg_helpers)."""
     raw = _raw_helpers(str(mdb_src))
-    return {name: (_expand_arg_helpers(body, raw), names)
-            for name, (body, names) in raw.items()}
+    return {name: (_expand_arg_helpers(body, raw), names) for name, (body, names) in raw.items()}
 
 
 # A call handing the call info to a helper, followed by the helper's other arguments.
@@ -204,7 +204,8 @@ _NARGS_LOCAL = re.compile(r"\b(?:int\s+)?(?P<var>\w+)\s*=\s*PG_NARGS\s*\(\s*\)\s
 # A value chosen by the number of arguments: `band = nargs >= 4 ? PG_GETARG_INT32(1) : 1;`.
 _NARGS_CHOICE = re.compile(
     r"(?P<lhs>(?<![\w.>])\w+)\s*=(?!=)\s*\(?\s*(?P<test>PG_NARGS\s*\(\s*\)\s*"
-    r"(?:==|!=|>=|<=|>|<)\s*\d+)\s*\)?\s*\?\s*(?P<then>[^:;]+?)\s*:\s*(?P<else>[^;]+?)\s*;")
+    r"(?:==|!=|>=|<=|>|<)\s*\d+)\s*\)?\s*\?\s*(?P<then>[^:;]+?)\s*:\s*(?P<else>[^;]+?)\s*;"
+)
 
 
 def _nargs_choices(text: str) -> str:
@@ -213,8 +214,7 @@ def _nargs_choices(text: str) -> str:
     #_guarded_default reads: ``bool segmentize = (PG_NARGS() == 2) ?
     PG_GETARG_BOOL(1) : false;`` reads as ``bool segmentize = false; if (PG_NARGS() == 2)
     segmentize = PG_GETARG_BOOL(1);``."""
-    return _NARGS_CHOICE.sub(lambda c: f"{c['lhs']} = {c['else']}; "
-                             f"if ({c['test']}) {c['lhs']} = {c['then']};", text)
+    return _NARGS_CHOICE.sub(lambda c: f"{c['lhs']} = {c['else']}; if ({c['test']}) {c['lhs']} = {c['then']};", text)
 
 
 def _inline_arg_helper(hbody: str, hparams: list[str], args: list[str]) -> str:
@@ -233,17 +233,19 @@ def _inline_arg_helper(hbody: str, hparams: list[str], args: list[str]) -> str:
     text = _COMMENT.sub(" ", hbody)
     m = _NARGS_LOCAL.search(text)
     if m:
-        text = text[:m.start()] + text[m.end():]
+        text = text[: m.start()] + text[m.end() :]
         text = re.sub(r"\b" + re.escape(m.group("var")) + r"\b", "PG_NARGS()", text)
-    for p, a in zip(hparams, args):
+    for p, a in zip(hparams, args, strict=False):
         a = a.strip()
         if a.startswith("&") and _IDENT.match(a[1:].strip()):
             local = a[1:].strip()
             pe = re.escape(p)
-            text = re.sub(r"\(\s*\*\s*" + pe + r"\s*\)|(?<![\w)\]])\*\s*" + pe + r"\b"
-                          r"|(?<![\w.>])" + pe + r"\b",
-                          lambda x, local=local: local if x.group().lstrip("(").lstrip()
-                          .startswith("*") else "&" + local, text)
+            text = re.sub(
+                r"\(\s*\*\s*" + pe + r"\s*\)|(?<![\w)\]])\*\s*" + pe + r"\b"
+                r"|(?<![\w.>])" + pe + r"\b",
+                lambda x, local=local: local if x.group().lstrip("(").lstrip().startswith("*") else "&" + local,
+                text,
+            )
         else:
             lit = _literal(a)
             if lit is not None:
@@ -268,14 +270,18 @@ def _expand_arg_helpers(body: str, helpers: dict[str, tuple[str, list[str]]]) ->
             hbody, hparams = entry
             open_ = body.index("(", m.start())
             close = _close_paren(body, open_)
-            args = _split_args(body[open_ + 1:close])[1:]
-            outs = [p for p, a in zip(hparams, args) if a.strip().startswith("&")]
-            if not outs or not all(re.search(r"\*\s*" + re.escape(p) + r"\s*=(?!=)", hbody)
-                                   for p in outs):
+            args = _split_args(body[open_ + 1 : close])[1:]
+            outs = [p for p, a in zip(hparams, args, strict=False) if a.strip().startswith("&")]
+            if not outs or not all(re.search(r"\*\s*" + re.escape(p) + r"\s*=(?!=)", hbody) for p in outs):
                 continue
             start = max(body.rfind(c, 0, m.start()) for c in ";{}") + 1
-            body = (body[:start] + _inline_arg_helper(hbody, hparams, args) +
-                    body[start:m.start()] + "true" + body[close + 1:])
+            body = (
+                body[:start]
+                + _inline_arg_helper(hbody, hparams, args)
+                + body[start : m.start()]
+                + "true"
+                + body[close + 1 :]
+            )
             break
         else:
             return _nargs_choices(body)
@@ -299,13 +305,12 @@ def _delegated(body: str, helpers: dict[str, tuple[str, list[str]]]):
         raw = (m.group("args") or "").strip()
         vals = _split_args(raw[1:]) if raw.startswith(",") else []
         subst, gsubst, fnptrs = {}, {}, {}
-        for pname, val in zip(hparams, vals):
+        for pname, val in zip(hparams, vals, strict=False):
             val = val.strip()
             lit = _literal(val)
             if lit is not None:
                 subst[pname] = lit
-            elif (val.startswith("&") and _IDENT.match(val[1:].strip())
-                  and val[1:].strip() not in assigned):
+            elif val.startswith("&") and _IDENT.match(val[1:].strip()) and val[1:].strip() not in assigned:
                 fnptrs[pname] = val[1:].strip()
             elif _IDENT.match(val):
                 dflt = _guarded_default(body, val)
@@ -320,8 +325,10 @@ def _delegated(body: str, helpers: dict[str, tuple[str, list[str]]]):
 # followed by a parenthesis (`if (`, `while (`, `return (`, `sizeof (`) opens no call:
 # read as one, the condition of `nad_tint_tbox`'s first `if` paired with the wrapper's
 # `if (datum_eq(...))` as the kernel both of them call.
-_CALLEE = re.compile(r"\b(?!(?:if|else|for|while|do|switch|case|return|sizeof)\b)"
-                     r"(?P<name>[a-z][a-z0-9_]*)\s*\(")
+_CALLEE = re.compile(
+    r"\b(?!(?:if|else|for|while|do|switch|case|return|sizeof)\b)"
+    r"(?P<name>[a-z][a-z0-9_]*)\s*\("
+)
 
 
 def _param_name(decl: str) -> str | None:
@@ -341,6 +348,7 @@ def extract_param_lists(meos_src: str | Path) -> dict[str, list[str]]:
     """``{function: [parameter names, in order]}`` for every documented MEOS definition
     under ``meos_src``, read with the definition pattern ``parser.outparam`` scans."""
     from parser.outparam import _FUNC
+
     out: dict[str, list[str]] = {}
     for f in sorted(Path(meos_src).rglob("*.c")):
         for m in _FUNC.finditer(f.read_text(errors="ignore")):
@@ -368,9 +376,14 @@ def _literal(arg: str) -> str | None:
 _ARITIES = frozenset(range(101))
 # A test of the number of arguments of the call: `PG_NARGS() == 4`.
 _NARGS_TEST = re.compile(r"PG_NARGS\s*\(\s*\)\s*(==|!=|>=|<=|>|<)\s*(\d+)")
-_NARGS_OPS = {"==": lambda n, k: n == k, "!=": lambda n, k: n != k,
-              ">=": lambda n, k: n >= k, "<=": lambda n, k: n <= k,
-              ">": lambda n, k: n > k, "<": lambda n, k: n < k}
+_NARGS_OPS = {
+    "==": lambda n, k: n == k,
+    "!=": lambda n, k: n != k,
+    ">=": lambda n, k: n >= k,
+    "<=": lambda n, k: n <= k,
+    ">": lambda n, k: n > k,
+    "<": lambda n, k: n < k,
+}
 
 
 def _arities(op: str, k: int) -> frozenset:
@@ -431,7 +444,7 @@ def _statement_end(body: str, j: int) -> int:
     return body.find(";", j) + 1
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _guards(body: str) -> tuple[tuple[frozenset, int, int], ...]:
     """``(arities, start, end)`` for every statement ``body`` runs only for the numbers of
     arguments ``arities``: the span of the brace block or of the single statement an
@@ -446,7 +459,7 @@ def _guards(body: str) -> tuple[tuple[frozenset, int, int], ...]:
     out: list[tuple[frozenset, int, int]] = []
     for m in re.finditer(r"\bif\s*\(", body):
         close = _close_paren(body, m.end() - 1)
-        cond = body[m.end():close]
+        cond = body[m.end() : close]
         if len(_split_top(cond, "||")) > 1:
             continue
         conjuncts = [c.strip() for c in _split_top(cond, "&&")]
@@ -498,8 +511,9 @@ def _decided(cond: str) -> bool | None:
         return False if False in vals else (True if all(vals) else None)
     # Two constants compared: the type #specialize_argtypes states for an argument against
     # the one a test names, `T_TIMESTAMPTZ == T_TSTZSPAN`, or two numbers
-    eq = (re.fullmatch(r"(T_[A-Z0-9_]+)\s*(==|!=)\s*(T_[A-Z0-9_]+)", c)
-          or re.fullmatch(r"(-?\d+)\s*(==|!=)\s*(-?\d+)", c))
+    eq = re.fullmatch(r"(T_[A-Z0-9_]+)\s*(==|!=)\s*(T_[A-Z0-9_]+)", c) or re.fullmatch(
+        r"(-?\d+)\s*(==|!=)\s*(-?\d+)", c
+    )
     if eq:
         return (eq.group(1) == eq.group(3)) == (eq.group(2) == "==")
     return None
@@ -508,11 +522,11 @@ def _decided(cond: str) -> bool | None:
 # An assignment of a value chosen by a condition: `int i = has_extent ? 1 : 0;`.
 _CHOICE = re.compile(
     r"=(?!=)\s*(?P<cond>\((?:[^()]|\([^()]*\))*\)|!?\s*\w+)\s*\?\s*(?P<then>[^:;]+?)\s*:"
-    r"\s*(?P<else>[^;]+?)\s*;")
+    r"\s*(?P<else>[^;]+?)\s*;"
+)
 
 
-def _number_reads(seg: str, inc: re.Pattern, c: int,
-                  plain: re.Pattern | None = None) -> tuple[str, int] | None:
+def _number_reads(seg: str, inc: re.Pattern, c: int, plain: re.Pattern | None = None) -> tuple[str, int] | None:
     """``seg`` with each read of a running index, ``i++``, written as the number it holds,
     starting from ``c``, and the number after the last read, or None when a branch leaves
     it undecided: both arms of a test advance it by as many reads, as
@@ -526,7 +540,7 @@ def _number_reads(seg: str, inc: re.Pattern, c: int,
         mi, mf = inc.search(seg, i), test.search(seg, i)
         mp = plain.search(seg, i) if plain else None
         if mp and (not mi or mp.start() < mi.start()) and (not mf or mp.start() < mf.start()):
-            out += seg[i:mp.start()] + str(c)
+            out += seg[i : mp.start()] + str(c)
             i = mp.end()
             continue
         if not mi:
@@ -546,7 +560,7 @@ def _number_reads(seg: str, inc: re.Pattern, c: int,
             out += seg[i:j] + a[0] + seg[end:k] + b[0]
             i, c = stop, a[1]
             continue
-        out += seg[i:mi.start()] + str(c)
+        out += seg[i : mi.start()] + str(c)
         i, c = mi.end(), c + 1
 
 
@@ -559,19 +573,20 @@ def _number_indices(text: str) -> str:
         v, n = m.group("v"), int(m.group("n"))
         inc = re.compile(r"(?<![\w.>])" + re.escape(v) + r"\s*\+\+")
         plain = re.compile(r"(?<![\w.>])" + re.escape(v) + r"\b(?!\s*\+\+)")
-        rest = text[m.end():]
+        rest = text[m.end() :]
         if re.search(r"(?<![\w.>])" + re.escape(v) + r"\s*(?:=(?!=)|--|[-+*/]=)", rest):
             continue
         if inc.search(rest):
             numbered = _number_reads(rest, inc, n, plain)
             if numbered is not None:
-                text = text[:m.end()] + numbered[0]
+                text = text[: m.end()] + numbered[0]
             continue
-        text = text[:m.end()] + re.sub(
+        text = text[: m.end()] + re.sub(
             r"(PG_GETARG_\w+\s*\(\s*)(\d+)\s*\+\s*" + re.escape(v) + r"\b|"
             r"(PG_GETARG_\w+\s*\(\s*)" + re.escape(v) + r"\s*\+\s*(\d+)",
-            lambda x: (x.group(1) or x.group(3)) + str(int(x.group(2) or x.group(4)) + n),
-            rest)
+            lambda x, n=n: (x.group(1) or x.group(3)) + str(int(x.group(2) or x.group(4)) + n),
+            rest,
+        )
     return text
 
 
@@ -589,16 +604,19 @@ def _specialize(hbody: str, subst: dict[str, str], fnptrs: dict[str, str]) -> st
         text = re.sub(r"(?<![\w.>])" + re.escape(p) + r"\s*\(", fn + "(", text)
     for p, lit in subst.items():
         text = re.sub(r"(?<![\w.>])" + re.escape(p) + r"\b", lit, text)
-    text = _CHOICE.sub(lambda c: c.group() if _decided(c["cond"]) is None else
-                       "= " + (c["then"] if _decided(c["cond"]) else c["else"]) + ";",
-                       text)
+    text = _CHOICE.sub(
+        lambda c: (
+            c.group() if _decided(c["cond"]) is None else "= " + (c["then"] if _decided(c["cond"]) else c["else"]) + ";"
+        ),
+        text,
+    )
     pos = 0
     while True:
         m = re.compile(r"\bif\s*\(").search(text, pos)
         if not m:
             return _number_indices(text)
         close = _close_paren(text, m.end() - 1)
-        verdict = _decided(text[m.end():close])
+        verdict = _decided(text[m.end() : close])
         j = _skip_space(text, close + 1)
         end = _statement_end(text, j)
         e = _skip_space(text, end)
@@ -609,12 +627,14 @@ def _specialize(hbody: str, subst: dict[str, str], fnptrs: dict[str, str]) -> st
             pos = m.end()
             continue
         kept = text[j:end] if verdict else (text[k:stop] if has_else else ";")
-        text = text[:m.start()] + kept + text[stop:]
+        text = text[: m.start()] + kept + text[stop:]
         pos = m.start()
 
 
-_ARGTYPE = re.compile(r"oid_meostype\s*\(\s*get_fn_expr_argtype\s*\(\s*fcinfo\s*->\s*flinfo"
-                      r"\s*,\s*(\d+)\s*\)\s*\)")
+_ARGTYPE = re.compile(
+    r"oid_meostype\s*\(\s*get_fn_expr_argtype\s*\(\s*fcinfo\s*->\s*flinfo"
+    r"\s*,\s*(\d+)\s*\)\s*\)"
+)
 
 
 def specialize_argtypes(hbody: str, args: list[str], members: set[str]) -> str:
@@ -628,18 +648,21 @@ def specialize_argtypes(hbody: str, args: list[str], members: set[str]) -> str:
     ``stboxT(tstzspan)`` as the span it is. A type ``members`` does not hold stays
     undecided."""
     text = _ARGTYPE.sub(
-        lambda m: ("T_" + args[int(m.group(1))].upper()
-                   if int(m.group(1)) < len(args)
-                   and "T_" + args[int(m.group(1))].upper() in members else m.group(0)),
-        hbody)
+        lambda m: (
+            "T_" + args[int(m.group(1))].upper()
+            if int(m.group(1)) < len(args) and "T_" + args[int(m.group(1))].upper() in members
+            else m.group(0)
+        ),
+        hbody,
+    )
     decl = re.compile(r"\b\w+\s+(?P<v>\w+)\s*=\s*(?P<t>T_[A-Z0-9_]+)\s*;")
     pos = 0
-    while (m := decl.search(text, pos)):
-        v, rest = m.group("v"), text[m.end():]
+    while m := decl.search(text, pos):
+        v, rest = m.group("v"), text[m.end() :]
         pos = m.end()
         if re.search(r"(?<![\w.>])" + re.escape(v) + r"\s*(?:=(?!=)|--|\+\+|[-+*/]=)", rest):
             continue
-        text = text[:m.end()] + re.sub(r"(?<![\w.>])" + re.escape(v) + r"\b", m.group("t"), rest)
+        text = text[: m.end()] + re.sub(r"(?<![\w.>])" + re.escape(v) + r"\b", m.group("t"), rest)
     return _specialize(text, {}, {})
 
 
@@ -652,16 +675,16 @@ def _guarded_default(body: str, var: str) -> tuple[frozenset, str] | None:
     only when the call carries it, and ``Temporal_app_tinst_transfn`` starts ``maxdist``
     from ``-1.0`` and reads it only for five arguments."""
     v = re.escape(var)
-    if re.search(r"&\s*" + v + r"\b|(?<![\w.>])" + v +
-                 r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*" + v + r"\b",
-                 body):
+    if re.search(
+        r"&\s*" + v + r"\b|(?<![\w.>])" + v + r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)|(?:\+\+|--)\s*" + v + r"\b", body
+    ):
         return None
     assigns = list(re.finditer(r"(?<![\w.>])" + v + r"\s*=(?!=)", body))
     if not assigns:
         return None
     # an initialiser ends at the comma of a declaration of several locals, `double xmin =
     # 0, xmax = 0;`, as at its semicolon
-    init = re.match(r"\s*([^;,]+?)\s*[;,]", body[assigns[0].end():])
+    init = re.match(r"\s*([^;,]+?)\s*[;,]", body[assigns[0].end() :])
     lit = _literal(init.group(1)) if init else None
     if lit is None or _runs_at(body, assigns[0].start()) != _ARITIES:
         return None
@@ -678,11 +701,15 @@ def _guarded_default(body: str, var: str) -> tuple[frozenset, str] | None:
     return runs, lit
 
 
-def _wrapper_bound(body: str, func: dict, drift: list,
-                   documented: dict[str, set],
-                   subst: dict[str, str] | None = None,
-                   guarded: dict[str, tuple[int, str]] | None = None,
-                   gsubst: dict[str, tuple[int, str]] | None = None) -> dict[str, str]:
+def _wrapper_bound(
+    body: str,
+    func: dict,
+    drift: list,
+    documented: dict[str, set],
+    subst: dict[str, str] | None = None,
+    guarded: dict[str, tuple[int, str]] | None = None,
+    gsubst: dict[str, tuple[int, str]] | None = None,
+) -> dict[str, str]:
     """The literals wrapper ``body`` binds in its call to ``func['name']``, keyed by
     ``func``'s parameter name. Empty if the wrapper does not call ``func`` by name.
 
@@ -727,13 +754,16 @@ def _wrapper_bound(body: str, func: dict, drift: list,
             if dflt is not None:
                 guarded.setdefault(pname, dflt)
                 continue
-        if (a in assigned and _IDENT.match(a)
-                and pname in ((func.get("shape") or {}).get("nullable") or ())
-                and not _assigned_from_argument(body, a)
-                and not re.search(r"(?<![\w.>])" + re.escape(a) + r"\s*=(?!=)[^;]*\b"
-                                  + re.escape(func["name"]) + r"\s*\(", body)
-                and _caller_index(body, a) in _directly_carried(
-                    body, [o for o in args if o != a], assigned)):
+        if (
+            a in assigned
+            and _IDENT.match(a)
+            and pname in ((func.get("shape") or {}).get("nullable") or ())
+            and not _assigned_from_argument(body, a)
+            and not re.search(
+                r"(?<![\w.>])" + re.escape(a) + r"\s*=(?!=)[^;]*\b" + re.escape(func["name"]) + r"\s*\(", body
+            )
+            and _caller_index(body, a) in _directly_carried(body, [o for o in args if o != a], assigned)
+        ):
             # a value the host derives from an SQL argument another parameter carries
             # itself, for a parameter the function reads as NULL where the caller gives
             # none, as Temporal_as_mfjson fills srs from the table spatial_ref_sys by the
@@ -763,8 +793,9 @@ def _keep_guarded_alone(bound: dict[str, str], guarded: dict) -> None:
         bound.pop(param, None)
 
 
-def _group_bound(body: str, group: list, helpers: dict, drift: list,
-                 documented: dict[str, set], generics: dict | None = None):
+def _group_bound(
+    body: str, group: list, helpers: dict, drift: list, documented: dict[str, set], generics: dict | None = None
+):
     """``(bound, guarded)``: the literals wrapper ``body`` binds, keyed by parameter name,
     and the ``{param: (arities, literal)}`` it supplies for a call of a number of arguments
     outside ``arities``, read
@@ -782,8 +813,7 @@ def _group_bound(body: str, group: list, helpers: dict, drift: list,
     bound: dict[str, str] = {}
     guarded: dict[str, tuple[int, str]] = {}
     for func in group:
-        for k, v in _wrapper_bound(body, func, drift, documented,
-                                   guarded=guarded).items():
+        for k, v in _wrapper_bound(body, func, drift, documented, guarded=guarded).items():
             bound.setdefault(k, v)
     _keep_guarded_alone(bound, guarded)
     if bound or guarded:
@@ -793,8 +823,7 @@ def _group_bound(body: str, group: list, helpers: dict, drift: list,
     hbody, subst, gsubst = _delegated(body, helpers)
     if hbody is not None:
         for func in group:
-            for k, v in _wrapper_bound(hbody, func, drift, documented, subst,
-                                       guarded, gsubst).items():
+            for k, v in _wrapper_bound(hbody, func, drift, documented, subst, guarded, gsubst).items():
                 bound.setdefault(k, v)
         _keep_guarded_alone(bound, guarded)
         if not (bound or guarded) and generics:
@@ -805,11 +834,8 @@ def _group_bound(body: str, group: list, helpers: dict, drift: list,
                 plist = generics.get(callee)
                 if callee in names or not plist or not set(plist) & member_params:
                     continue
-                twin = {"name": callee,
-                        "params": [{"name": n if n in member_params else None}
-                                   for n in plist]}
-                for k, v in _wrapper_bound(hbody, twin, drift, documented, subst,
-                                           guarded, gsubst).items():
+                twin = {"name": callee, "params": [{"name": n if n in member_params else None} for n in plist]}
+                for k, v in _wrapper_bound(hbody, twin, drift, documented, subst, guarded, gsubst).items():
                     bound.setdefault(k, v)
                 if bound or guarded:
                     break
@@ -825,8 +851,7 @@ def _group_bound(body: str, group: list, helpers: dict, drift: list,
         if callee in names or not plist or tuple(plist) not in members:
             continue
         twin = {"name": callee, "params": [{"name": n} for n in plist]}
-        for k, v in _wrapper_bound(body, twin, drift, documented,
-                                   guarded=guarded).items():
+        for k, v in _wrapper_bound(body, twin, drift, documented, guarded=guarded).items():
             bound.setdefault(k, v)
         if bound or guarded:
             break
@@ -837,8 +862,12 @@ def _signature_wrapper(func: dict, sig: dict, claimed: list, w2sig: dict) -> str
     """The wrapper whose CREATE FUNCTION states ``sig``: the first of ``claimed`` that
     registers it, as ``attach_sqlfn_map`` keeps the first of two wrappers registering
     the same overload. None when no claimed wrapper states it."""
-    key = (sig.get("sqlName") or func.get("sqlfn"), tuple(sig.get("args") or ()),
-           sig.get("ret"), bool(sig.get("retSet")))
+    key = (
+        sig.get("sqlName") or func.get("sqlfn"),
+        tuple(sig.get("args") or ()),
+        sig.get("ret"),
+        bool(sig.get("retSet")),
+    )
     for w in claimed:
         for s in w2sig.get(w) or ():
             if (s["sqlName"], tuple(s["args"]), s["ret"], s["retSet"]) == key:
@@ -846,10 +875,13 @@ def _signature_wrapper(func: dict, sig: dict, claimed: list, w2sig: dict) -> str
     return None
 
 
-def merge_boundargs(idl: dict, mdb_src: str | Path,
-                    documented: dict[str, set] | None = None,
-                    sql_src: str | Path | None = None,
-                    meos_src: str | Path | None = None) -> tuple[dict, int, list]:
+def merge_boundargs(
+    idl: dict,
+    mdb_src: str | Path,
+    documented: dict[str, set] | None = None,
+    sql_src: str | Path | None = None,
+    meos_src: str | Path | None = None,
+) -> tuple[dict, int, list]:
     """Fold wrapper-bound literals into ``shape.boundArgs`` or, where a function's
     wrappers disagree, into each SQL signature's ``boundArgs``.
 
@@ -880,6 +912,7 @@ def merge_boundargs(idl: dict, mdb_src: str | Path,
     caller-read / derived value and is skipped, so drift is confined to genuinely
     undocumented parameters."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
+
     documented = documented or {}
     wrappers = extract_wrappers(mdb_src)
     helpers = extract_helpers(mdb_src)
@@ -897,8 +930,11 @@ def merge_boundargs(idl: dict, mdb_src: str | Path,
         for w in ws:
             groups.setdefault(w, []).append(func)
     generics = extract_param_lists(meos_src) if meos_src else {}
-    wbound = {w: _group_bound(wrappers[w], group, helpers, drift, documented, generics)
-              for w, group in groups.items() if w in wrappers}
+    wbound = {
+        w: _group_bound(wrappers[w], group, helpers, drift, documented, generics)
+        for w, group in groups.items()
+        if w in wrappers
+    }
     n = 0
     for func in idl["functions"]:
         ws = claimed.get(func["name"])
@@ -906,25 +942,24 @@ def merge_boundargs(idl: dict, mdb_src: str | Path,
             continue
         pnames = {p.get("name") for p in func.get("params", [])}
 
-        def own(w, sig=None):
+        def own(w, sig=None, pnames=pnames):
             bound, guarded = wbound.get(w) or ({}, {})
             out = {k: v for k, v in bound.items() if k in pnames}
             if sig is not None:
                 nargs = len(sig.get("args") or ())
-                out.update({k: lit for k, (runs, lit) in guarded.items()
-                            if k in pnames and nargs not in runs})
+                out.update({k: lit for k, (runs, lit) in guarded.items() if k in pnames and nargs not in runs})
             return out
 
         sigs = func.get("sqlSignatures") or []
         sig_ws = [_signature_wrapper(func, s, ws, w2sig) or ws[0] for s in sigs]
-        per_sig = [own(w, s) for s, w in zip(sigs, sig_ws)] or [own(ws[0])]
+        per_sig = [own(w, s) for s, w in zip(sigs, sig_ws, strict=False)] or [own(ws[0])]
         if len({tuple(sorted(b.items())) for b in per_sig}) == 1:
             bound = per_sig[0]
             if bound:
                 func.setdefault("shape", {})["boundArgs"] = bound
                 n += len(bound)
             continue
-        for s, b in zip(sigs, per_sig):
+        for s, b in zip(sigs, per_sig, strict=False):
             if b:
                 s["boundArgs"] = b
                 n += len(b)
@@ -933,12 +968,16 @@ def merge_boundargs(idl: dict, mdb_src: str | Path,
 
 # A local a wrapper sets from the class of a temporal type: `interp =
 # temptype_supports_linear(temptype) ? LINEAR : STEP`.
-_TYPE_CHOICE = r"(?<![\w.>]){var}\s*=(?!=)\s*temptype_supports_linear\s*\(\s*(\w+)\s*\)" \
-               r"\s*\?\s*(\w+)\s*:\s*(\w+)\s*;"
+_TYPE_CHOICE = (
+    r"(?<![\w.>]){var}\s*=(?!=)\s*temptype_supports_linear\s*\(\s*(\w+)\s*\)"
+    r"\s*\?\s*(\w+)\s*:\s*(\w+)\s*;"
+)
 # The temporal type of the call, read from its return or from argument i:
 # `temptype = oid_meostype(get_fn_expr_rettype(fcinfo->flinfo))`.
-_CALL_TYPE = r"(?<![\w.>]){var}\s*=(?!=)\s*oid_meostype\s*\(\s*get_fn_expr_(rettype|argtype)" \
-             r"\s*\(\s*fcinfo\s*->\s*flinfo\s*(?:,\s*(\d+)\s*)?\)\s*\)"
+_CALL_TYPE = (
+    r"(?<![\w.>]){var}\s*=(?!=)\s*oid_meostype\s*\(\s*get_fn_expr_(rettype|argtype)"
+    r"\s*\(\s*fcinfo\s*->\s*flinfo\s*(?:,\s*(\d+)\s*)?\)\s*\)"
+)
 
 
 def _type_choice(body: str, var: str) -> tuple[int | None, str, int | None, str, str] | None:
@@ -954,13 +993,18 @@ def _type_choice(body: str, var: str) -> tuple[int | None, str, int | None, str,
     if not t:
         return None
     k = _caller_index(body, var)
-    return (k, "ret" if t.group(1) == "rettype" else "arg",
-            int(t.group(2)) if t.group(2) else None, m.group(2), m.group(3))
+    return (
+        k,
+        "ret" if t.group(1) == "rettype" else "arg",
+        int(t.group(2)) if t.group(2) else None,
+        m.group(2),
+        m.group(3),
+    )
 
 
-def attach_type_derived_args(idl: dict, mdb_src: str | Path,
-                             sql_src: str | Path | None = None,
-                             meos_src: str | Path | None = None) -> tuple[dict, int]:
+def attach_type_derived_args(
+    idl: dict, mdb_src: str | Path, sql_src: str | Path | None = None, meos_src: str | Path | None = None
+) -> tuple[dict, int]:
     """(idl, number of arguments bound) once each SQL signature carries in ``boundArgs`` the
     value a wrapper derives from the temporal type of the signature.
 
@@ -975,6 +1019,7 @@ def attach_type_derived_args(idl: dict, mdb_src: str | Path,
     once the temporal types are attached; the wrappers are traced as #merge_boundargs
     traces them."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
+
     wrappers = extract_wrappers(mdb_src)
     m2d = _meos_to_mdb(meos_src) if meos_src else {}
     w2sig = _wrapper_sql_sigs(sql_src) if sql_src else {}
@@ -1002,8 +1047,7 @@ def attach_type_derived_args(idl: dict, mdb_src: str | Path,
                 sargs = sig.get("args") or []
                 if k is not None and len(sargs) > k:
                     continue
-                t = sig.get("ret") if source == "ret" else (
-                    sargs[i] if i is not None and i < len(sargs) else None)
+                t = sig.get("ret") if source == "ret" else (sargs[i] if i is not None and i < len(sargs) else None)
                 if t not in linear:
                     continue
                 bound = sig.setdefault("boundArgs", {})
@@ -1029,10 +1073,8 @@ def _presence_flag(body: str, var: str) -> tuple[int, str] | None:
     ``PG_ARGISNULL(k)`` (value ``false``), the value being the one it holds when the argument
     is given; None otherwise. ``Raster_reclass`` passes ``has_nodata = ! PG_ARGISNULL(4)``
     beside the value of argument 4, so one SQL argument feeds two C parameters."""
-    rhs = [m.group(1).strip() for m in
-           re.finditer(r"(?<![\w.>])" + re.escape(var) + r"\s*=(?!=)\s*([^;]+);", body)]
-    found = {(int(m.group(2)), "true" if m.group(1) else "false")
-             for m in (_PRESENCE.match(r) for r in rhs) if m}
+    rhs = [m.group(1).strip() for m in re.finditer(r"(?<![\w.>])" + re.escape(var) + r"\s*=(?!=)\s*([^;]+);", body)]
+    found = {(int(m.group(2)), "true" if m.group(1) else "false") for m in (_PRESENCE.match(r) for r in rhs) if m}
     if len(found) == 1 and len(rhs) == 1:
         return found.pop()
     return None
@@ -1040,8 +1082,10 @@ def _presence_flag(body: str, var: str) -> tuple[int, str] | None:
 
 # A condition whose value no argument changes: `false`, or `5 >= 4` once the number of
 # arguments is known (#_fold_nargs).
-_CONST_COND = re.compile(r"^\s*(?:(?P<b>true|false)|(?P<a>\d+)\s*(?P<op>==|!=|>=|<=|>|<)\s*"
-                         r"(?P<c>\d+))\s*$")
+_CONST_COND = re.compile(
+    r"^\s*(?:(?P<b>true|false)|(?P<a>\d+)\s*(?P<op>==|!=|>=|<=|>|<)\s*"
+    r"(?P<c>\d+))\s*$"
+)
 
 
 def _fold_nargs(body: str, nargs: int) -> str:
@@ -1057,12 +1101,14 @@ def _fold_nargs(body: str, nargs: int) -> str:
         if not m:
             break
         v = int(m.group(1)) + (int(m.group(3)) if m.group(2) == "+" else -int(m.group(3)))
-        b = b[:m.start()] + str(v) + b[m.end():]
+        b = b[: m.start()] + str(v) + b[m.end() :]
     for m in re.finditer(r"(?<![\w.>])(\w+)\s*=(?!=)\s*(\d+)\s*;", b):
         var = re.escape(m.group(1))
         if len(re.findall(r"(?<![\w.>])" + var + r"\s*=(?!=)", b)) == 1:
-            b = re.sub(r"(PG_ARGISNULL|PG_GETARG_\w+)\s*\(\s*" + var + r"\s*\)",
-                       lambda x, v=m.group(2): f"{x.group(1)}({v})", b)
+            lit = m.group(2)
+            b = re.sub(
+                r"(PG_ARGISNULL|PG_GETARG_\w+)\s*\(\s*" + var + r"\s*\)", lambda x, lit=lit: f"{x.group(1)}({lit})", b
+            )
     return b
 
 
@@ -1078,7 +1124,7 @@ def _if_spans(body: str):
         if re.match(r"else\b", body[e:]):
             k = _skip_space(body, e + 4)
             other = (k, _statement_end(body, k))
-        yield body[m.end():close], (j, end), other
+        yield body[m.end() : close], (j, end), other
 
 
 def _notnull_default(body: str, var: str, nargs: int) -> tuple[int, str] | None:
@@ -1094,13 +1140,15 @@ def _notnull_default(body: str, var: str, nargs: int) -> tuple[int, str] | None:
     argument passes NULL and 0."""
     b = _fold_nargs(body, nargs)
     v = re.escape(var)
-    writes = [(m.start(), m.group().startswith("&")) for m in
-              re.finditer(r"(?<![\w.>])" + v + r"\s*=(?!=)|&\s*" + v + r"\b", b)]
+    writes = [
+        (m.start(), m.group().startswith("&"))
+        for m in re.finditer(r"(?<![\w.>])" + v + r"\s*=(?!=)|&\s*" + v + r"\b", b)
+    ]
     if len(writes) < 2 or writes[0][1]:
         return None
     # an initialiser ends at the comma of a declaration of several locals, `int nrows = 0,
     # ncols = 0;`, as at its semicolon, as #_guarded_default reads it
-    init = re.match(r"\s*([^;,]+?)\s*[;,]", b[b.index("=", writes[0][0]) + 1:])
+    init = re.match(r"\s*([^;,]+?)\s*[;,]", b[b.index("=", writes[0][0]) + 1 :])
     lit = _literal(init.group(1)) if init else None
     if lit is None:
         return None
@@ -1108,8 +1156,11 @@ def _notnull_default(body: str, var: str, nargs: int) -> tuple[int, str] | None:
     for cond, then, other in _if_spans(b):
         c = _CONST_COND.match(cond)
         if c:
-            holds = (c.group("b") == "true" if c.group("b") else
-                     _NARGS_OPS[c.group("op")](int(c.group("a")), int(c.group("c"))))
+            holds = (
+                c.group("b") == "true"
+                if c.group("b")
+                else _NARGS_OPS[c.group("op")](int(c.group("a")), int(c.group("c")))
+            )
             dead.append(other if holds else then)
             continue
         for conj in _split_top(cond, "&&"):
@@ -1163,8 +1214,7 @@ def _null_value(body: str, var: str, k: int, sig: dict, linear: dict) -> str | N
     if c is not None and c[0] == k:
         _, source, i, lin, other = c
         sargs = sig.get("args") or []
-        t = sig.get("ret") if source == "ret" else (
-            sargs[i] if i is not None and i < len(sargs) else None)
+        t = sig.get("ret") if source == "ret" else (sargs[i] if i is not None and i < len(sargs) else None)
         if t in linear:
             return lin if linear[t] else other
     m = re.search(_ISNULL_CHOICE.format(var=re.escape(var)), body)
@@ -1173,8 +1223,9 @@ def _null_value(body: str, var: str, k: int, sig: dict, linear: dict) -> str | N
     return None
 
 
-def attach_null_default_binds(idl: dict, mdb_src: str | Path, sql_src: str | Path,
-                              meos_src: str | Path | None = None) -> tuple[dict, int]:
+def attach_null_default_binds(
+    idl: dict, mdb_src: str | Path, sql_src: str | Path, meos_src: str | Path | None = None
+) -> tuple[dict, int]:
     """(idl, number of positions stated) once each SQL signature states in
     ``nullDefaultBinds`` what its wrapper passes for an argument left to a NULL default.
 
@@ -1192,6 +1243,7 @@ def attach_null_default_binds(idl: dict, mdb_src: str | Path, sql_src: str | Pat
     otherwise. Runs once the temporal types are attached; the wrappers are traced as
     #merge_boundargs traces them."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs, _wrapper_sql_strict
+
     wrappers = extract_wrappers(mdb_src)
     helpers = extract_helpers(mdb_src)
     m2d = _meos_to_mdb(meos_src) if meos_src else {}
@@ -1206,13 +1258,18 @@ def attach_null_default_binds(idl: dict, mdb_src: str | Path, sql_src: str | Pat
         ws = [primary] + [w for w in m2d.get(func["name"]) or () if w != primary]
         params = [p.get("name") for p in func.get("params", [])]
         for sig in func.get("sqlSignatures") or []:
-            nulls = [k for k, d in enumerate(sig.get("argDefaults") or [])
-                     if d is not None and d.strip().upper() == "NULL"]
+            nulls = [
+                k for k, d in enumerate(sig.get("argDefaults") or []) if d is not None and d.strip().upper() == "NULL"
+            ]
             if not nulls:
                 continue
             w = _signature_wrapper(func, sig, ws, w2sig) or ws[0]
-            key = (sig.get("sqlName") or func.get("sqlfn"), tuple(sig.get("args") or ()),
-                   sig.get("ret"), bool(sig.get("retSet")))
+            key = (
+                sig.get("sqlName") or func.get("sqlfn"),
+                tuple(sig.get("args") or ()),
+                sig.get("ret"),
+                bool(sig.get("retSet")),
+            )
             body = wrappers.get(w)
             if not body or (w2strict.get(w) or {}).get(key, True):
                 continue
@@ -1223,8 +1280,7 @@ def attach_null_default_binds(idl: dict, mdb_src: str | Path, sql_src: str | Pat
                 for d in _DELEG.finditer(body):
                     if d.group("name") in helpers:
                         body = helpers[d.group("name")][0]
-                        args = (_call_args(body, func["name"]) or
-                                _call_args(body, "pg_" + func["name"]))
+                        args = _call_args(body, func["name"]) or _call_args(body, "pg_" + func["name"])
                         break
             if not args:
                 continue
@@ -1288,8 +1344,7 @@ def _directly_carried(body: str, args: list[str], assigned: set) -> set[int]:
     out: set[int] = set()
     for o in args:
         o = o.strip()
-        if "PG_GETARG" in o or (o in assigned and _IDENT.match(o)
-                                and _assigned_from_argument(body, o)):
+        if "PG_GETARG" in o or (o in assigned and _IDENT.match(o) and _assigned_from_argument(body, o)):
             k = _caller_index(body, o)
             if k is not None:
                 out.add(k)
@@ -1313,9 +1368,11 @@ def _caller_index(body: str, arg: str, depth: int = 0, nargs: int | None = None)
         return found.pop() if len(found) == 1 else None
     if not _IDENT.match(arg) or depth > 3:
         return None
-    rhs = [m.group(1) for m in
-           re.finditer(r"(?<![\w.>])" + re.escape(arg) + r"\s*=(?!=)\s*([^;]+);", body)
-           if nargs is None or nargs in _runs_at(body, m.start())]
+    rhs = [
+        m.group(1)
+        for m in re.finditer(r"(?<![\w.>])" + re.escape(arg) + r"\s*=(?!=)\s*([^;]+);", body)
+        if nargs is None or nargs in _runs_at(body, m.start())
+    ]
     direct = set().union(*(_direct_indices(r) for r in rhs)) if rhs else set()
     if direct:
         return direct.pop() if len(direct) == 1 else None
@@ -1333,6 +1390,7 @@ def extract_meos_bodies(meos_src: str | Path) -> dict[str, str]:
     """``{function: body_text}`` for every documented MEOS definition under ``meos_src``,
     read with the definition pattern #extract_param_lists reads."""
     from parser.outparam import _FUNC
+
     out: dict[str, str] = {}
     for f in sorted(Path(meos_src).rglob("*.c")):
         text = f.read_text(errors="ignore")
@@ -1396,12 +1454,10 @@ def _sql_arg_params(body: str, func: dict, meos_body: str | None = None) -> list
         return None
     params = func.get("params", [])
     # The length of an input array travels with it, so it carries no argument of its own
-    lengths = {(a.get("lengthFrom") or {}).get("name")
-               for a in (func.get("shape") or {}).get("inputArrays") or []}
+    lengths = {(a.get("lengthFrom") or {}).get("name") for a in (func.get("shape") or {}).get("inputArrays") or []}
     by_k: dict[int, str] = {}
-    for a, p in zip(args, params):
-        if a is None or a.strip().startswith("&") or _literal(a.strip()) is not None \
-                or p["name"] in lengths:
+    for a, p in zip(args, params, strict=False):
+        if a is None or a.strip().startswith("&") or _literal(a.strip()) is not None or p["name"] in lengths:
             continue
         k = _caller_index(body, a)
         if k is None:
@@ -1417,9 +1473,9 @@ def _sql_arg_params(body: str, func: dict, meos_body: str | None = None) -> list
     return order if order != in_c else None
 
 
-def merge_sql_arg_params(idl: dict, mdb_src: str | Path,
-                         sql_src: str | Path | None = None,
-                         meos_src: str | Path | None = None) -> tuple[dict, int]:
+def merge_sql_arg_params(
+    idl: dict, mdb_src: str | Path, sql_src: str | Path | None = None, meos_src: str | Path | None = None
+) -> tuple[dict, int]:
     """(idl, count): the C parameters of a function in the order of the SQL arguments its
     wrapper reads for them, where that is not their C order: ``tgeogpointSeq(tgeogpoint[],
     text, boolean, boolean)`` reads the instants, the interpolation and the two inclusions,
@@ -1435,6 +1491,7 @@ def merge_sql_arg_params(idl: dict, mdb_src: str | Path,
     exception only, as ``boundArgs`` is: where it is absent, the SQL arguments follow the C
     parameters."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
+
     wrappers = extract_wrappers(mdb_src)
     helpers = extract_helpers(mdb_src)
     m2d = _meos_to_mdb(meos_src) if meos_src else {}
@@ -1459,14 +1516,16 @@ def merge_sql_arg_params(idl: dict, mdb_src: str | Path,
         ws = [primary] + [w for w in m2d.get(func["name"]) or () if w != primary]
         sigs = func.get("sqlSignatures") or []
         sig_ws = [_signature_wrapper(func, s, ws, w2sig) or primary for s in sigs] or [primary]
-        orders = [_sql_arg_params(reading_body(w, func), func, bodies.get(func["name"]))
-                  if w in wrappers else None for w in sig_ws]
+        orders = [
+            _sql_arg_params(reading_body(w, func), func, bodies.get(func["name"])) if w in wrappers else None
+            for w in sig_ws
+        ]
         if len({tuple(o or ()) for o in orders}) == 1:
             if orders[0]:
                 func.setdefault("shape", {})["sqlArgParams"] = orders[0]
                 n += 1
             continue
-        for s, o in zip(sigs, orders):
+        for s, o in zip(sigs, orders, strict=False):
             if o:
                 s["sqlArgParams"] = o
                 n += 1
@@ -1477,8 +1536,11 @@ def merge_sql_arg_params(idl: dict, mdb_src: str | Path,
 # boolean literal, the form every bound flag and default takes (`#define REST_AT true`,
 # `#define OUT_DEFAULT_DECIMAL_DIGITS 15`). A function-like macro has `(` right after its
 # name and does not match.
-_DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(?P<name>[A-Z][A-Z0-9_]*)[ \t]+"
-                     r"(?P<val>[^\s/]+)[ \t]*(?:/[*/].*)?$", re.M)
+_DEFINE = re.compile(
+    r"^[ \t]*#[ \t]*define[ \t]+(?P<name>[A-Z][A-Z0-9_]*)[ \t]+"
+    r"(?P<val>[^\s/]+)[ \t]*(?:/[*/].*)?$",
+    re.M,
+)
 
 
 def _define_value(tok: str):
@@ -1513,36 +1575,34 @@ def resolve_bound_names(idl: dict, include_root: str | Path) -> tuple[dict, int,
     without a value (no definition, a body that is not one literal, or definitions that
     disagree)."""
     from parser.extractors import _family_of
+
     known = {m["name"] for m in idl.get("macros", [])}
-    known |= {v["name"] for e in idl.get("enums", []) for v in e.get("values") or []
-              if isinstance(v, dict)}
+    known |= {v["name"] for e in idl.get("enums", []) for v in e.get("values") or [] if isinstance(v, dict)}
     wanted = set()
     for f in idl.get("functions", []):
         maps = [(f.get("shape") or {}).get("boundArgs") or {}]
         maps += [s.get("boundArgs") or {} for s in f.get("sqlSignatures") or []]
         for b in maps:
-            wanted |= {v for v in b.values()
-                       if _ENUM.match(v) and v not in ("NULL", "TRUE", "FALSE")
-                       and v not in known}
+            wanted |= {
+                v for v in b.values() if _ENUM.match(v) and v not in ("NULL", "TRUE", "FALSE") and v not in known
+            }
     defs: dict[str, list] = {}
     for h in sorted(Path(include_root).rglob("*.h")):
         text = h.read_text(errors="ignore")
         for m in _DEFINE.finditer(text):
             if m.group("name") in wanted:
                 line = text.count("\n", 0, m.start()) + 1
-                defs.setdefault(m.group("name"), []).append(
-                    (_define_value(m.group("val")), h, line))
+                defs.setdefault(m.group("name"), []).append((_define_value(m.group("val")), h, line))
     n, unresolved = 0, []
     for name in sorted(wanted):
         vals = [v for v, _, _ in defs.get(name, [])]
-        if not vals or None in vals or any(type(v) is not type(vals[0]) or v != vals[0]
-                                           for v in vals):
+        if not vals or None in vals or any(type(v) is not type(vals[0]) or v != vals[0] for v in vals):
             unresolved.append(name)
             continue
         val, h, line = defs[name][0]
-        idl.setdefault("macros", []).append({
-            "name": name, "file": h.name, "family": _family_of(str(h), line),
-            "vendored": False, "value": val})
+        idl.setdefault("macros", []).append(
+            {"name": name, "file": h.name, "family": _family_of(str(h), line), "vendored": False, "value": val}
+        )
         n += 1
     return idl, n, unresolved
 
@@ -1573,9 +1633,9 @@ def extract_call_literals(meos_src: str | Path, functions: list) -> dict[str, st
                 depth += (text[i] == "(") - (text[i] == ")")
                 if depth == 0:
                     break
-            if re.match(r"\s*\{", text[i + 1:]):
-                continue                     # the definition, not a call
-            for name, arg in zip(names, _split_args(text[start + 1:i])):
+            if re.match(r"\s*\{", text[i + 1 :]):
+                continue  # the definition, not a call
+            for name, arg in zip(names, _split_args(text[start + 1 : i]), strict=False):
                 lit = _literal(arg)
                 if lit is not None:
                     seen.setdefault(name, set()).add(lit)

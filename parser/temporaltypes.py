@@ -28,11 +28,11 @@ matching a pattern across a span, and string literals are stepped over so the
 ``{`` inside ``{\\"type\\":\\"MovingFloat\\",`` is read as text rather than as
 structure.
 """
+
 import re
 from pathlib import Path
 
-from parser.typerelations import (catalog_rows, locate_temporal_source,
-                                  type_names)
+from parser.typerelations import catalog_rows, locate_temporal_source, type_names
 
 #: The predicate naming every temporal type. Its body is the universe this
 #: registry covers, so a type absent from it is absent from the registry.
@@ -123,7 +123,7 @@ def function_body(text: str, name: str) -> str:
         elif c == "}":
             depth -= 1
             if depth == 0:
-                return text[start + 1:i]
+                return text[start + 1 : i]
         i += 1
     raise ValueError(f"{name}() has an unterminated body")
 
@@ -192,8 +192,7 @@ def attach_temporal_types(idl: dict, src_root: Path | None) -> dict:
     # relation in its header comment
     rows = dict(catalog_rows(re.sub(r"//.*", "", raw_catalog), "MEOS_RELTYPE_CATALOG"))
     universe = predicate_types(catalog, UNIVERSE)
-    classes = {role: predicate_types(catalog, defined_name(catalog, fns))
-               for role, fns in CLASSES.items()}
+    classes = {role: predicate_types(catalog, defined_name(catalog, fns)) for role, fns in CLASSES.items()}
     tokens = mfjson_tokens(type_out)
 
     registry = {}

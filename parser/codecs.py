@@ -43,18 +43,28 @@ literals are attached:
   fixed-size structure, the bytes it is laid out in (``sizeBytes``), so a binding holding
   values in process reads both from the catalog (#_image).
 """
+
 import re
 
+from parser.enrich import (
+    _BYTE_ENCODINGS,
+    _DECODERS,
+    _ENCODERS,
+    _INT_BASES,
+    _SQL_DECODERS,
+    _SQL_ENCODERS,
+    _STRING_PTR_BASES,
+    _aux_specs,
+    _base,
+    _ptr_depth,
+    wire_pair,
+)
 from parser.typesupport import _class_stems, role_of
-from parser.enrich import (_BYTE_ENCODINGS, _DECODERS, _ENCODERS, _INT_BASES,
-                           _SQL_DECODERS, _SQL_ENCODERS, _STRING_PTR_BASES, _aux_specs,
-                           _base, _ptr_depth, wire_pair)
 
 
 def _cls(slot):
     """The class of a slot: the type of its own it names, else its base type."""
-    return slot.get("typedef") or _base(slot.get("canonical") or slot.get("c")
-                                        or slot.get("cType") or "")
+    return slot.get("typedef") or _base(slot.get("canonical") or slot.get("c") or slot.get("cType") or "")
 
 
 def _encoding(name, table):
@@ -102,8 +112,7 @@ def _variant(cls, fns, macros, errors):
     bound = set()
     for f in fns:
         ps = f.get("params") or []
-        if (f.get("api") == "public" and f["name"].endswith("_as_wkb") and ps
-                and _cls(ps[0]) == cls):
+        if f.get("api") == "public" and f["name"].endswith("_as_wkb") and ps and _cls(ps[0]) == cls:
             for s in f.get("sqlSignatures") or ():
                 v = (s.get("boundArgs") or {}).get("variant")
                 if v is not None and (s.get("sqlName") or "").endswith("_send"):
@@ -114,8 +123,7 @@ def _variant(cls, fns, macros, errors):
         return bound.pop()
     for f in fns:
         ps = f.get("params") or []
-        if (f.get("api") == "public" and f["name"].endswith("_as_hexwkb") and ps
-                and _cls(ps[0]) == cls):
+        if f.get("api") == "public" and f["name"].endswith("_as_hexwkb") and ps and _cls(ps[0]) == cls:
             for s in f.get("sqlSignatures") or ():
                 dflts = s.get("argDefaults") or []
                 if len(dflts) > 1 and dflts[1] == "''":
@@ -127,8 +135,7 @@ def _trailing(fn, skip_first=True):
     """The aux of ``fn``'s trailing inputs, its out-parameters set aside, or None when
     one is not defaultable (#_aux_specs of parser/enrich.py)."""
     out = set(((fn.get("shape") or {}).get("outParams")) or ())
-    params = [p for p in (fn.get("params") or [])[1 if skip_first else 0:]
-              if p["name"] not in out]
+    params = [p for p in (fn.get("params") or [])[1 if skip_first else 0 :] if p["name"] not in out]
     return _aux_specs(params)
 
 
@@ -153,8 +160,7 @@ def _plumbing(f, stems):
     parser/typesupport.py marks later in the derivation (#role_of), read here with
     the class stems of the object model the pass is given."""
     sigs = f.get("sqlSignatures") or []
-    return bool(sigs) and all(
-        role_of(s, s.get("sqlName") or f.get("sqlfn"), stems) for s in sigs)
+    return bool(sigs) and all(role_of(s, s.get("sqlName") or f.get("sqlfn"), stems) for s in sigs)
 
 
 def _serves(f, sql_type, side, table):
@@ -168,8 +174,7 @@ def _serves(f, sql_type, side, table):
         t = sql_type(s)
         if t is None:
             continue
-        enc = (_sql_encoding(s.get("sqlName") or f.get("sqlfn"), side)
-               or _encoding(f["name"], table))
+        enc = _sql_encoding(s.get("sqlName") or f.get("sqlfn"), side) or _encoding(f["name"], table)
         if enc:
             out.setdefault(enc, set()).add(t)
     return out
@@ -179,9 +184,10 @@ def _portable(f, t, enc, sql_type, side):
     """Whether a signature of ``f`` over the SQL type ``t`` carries the portable name of
     ``enc``: ``asText(cbuffer)`` is ``cbuffer_as_text``, which outranks ``cbuffer_out``,
     the ``output`` function of the type."""
-    return any(sql_type(s) == t and _sql_encoding(s.get("sqlName") or f.get("sqlfn"),
-                                                   side) == enc
-               for s in f.get("sqlSignatures") or ())
+    return any(
+        sql_type(s) == t and _sql_encoding(s.get("sqlName") or f.get("sqlfn"), side) == enc
+        for s in f.get("sqlSignatures") or ()
+    )
 
 
 def _byte_reader_aux(f):
@@ -213,13 +219,14 @@ def _subtype_parents(model):
     subtype of the root of the lattice, ``Temporal``, which the axis concretizes."""
     if not model:
         return {}
-    roots = [k for k, v in (model.get("lattice") or {}).items()
-             if not k.startswith("_") and v.get("kind") == "root"]
+    roots = [k for k, v in (model.get("lattice") or {}).items() if not k.startswith("_") and v.get("kind") == "root"]
     if len(roots) != 1:
         return {}
-    return {v["class"]: roots[0]
-            for v in ((model.get("axes") or {}).get("subtype") or {}).get("values") or ()
-            if v.get("class")}
+    return {
+        v["class"]: roots[0]
+        for v in ((model.get("axes") or {}).get("subtype") or {}).get("values") or ()
+        if v.get("class")
+    }
 
 
 def state_type_encodings(idl, model=None):
@@ -231,8 +238,7 @@ def state_type_encodings(idl, model=None):
     parents = _subtype_parents(model)
     # The class stems a type support function of a temporal type is named by
     # (#_plumbing), from the lattice of the object model
-    lattice = {k: v for k, v in ((model or {}).get("lattice") or {}).items()
-               if not k.startswith("_")}
+    lattice = {k: v for k, v in ((model or {}).get("lattice") or {}).items() if not k.startswith("_")}
     stems = _class_stems({"objectModel": {"lattice": lattice}})
     macros = {m["name"]: m.get("value") for m in idl.get("macros", [])}
     encs = idl.setdefault("typeEncodings", {})
@@ -245,8 +251,7 @@ def state_type_encodings(idl, model=None):
         ``enc``, the one of its C name, and those its SQL names state (#_serves)."""
         for e in set(serves) | {enc}:
             if (e in _BYTE_ENCODINGS) == (enc in _BYTE_ENCODINGS):
-                table.setdefault(cls, {}).setdefault(e, []).append(
-                    (f, aux, serves.get(e, set())))
+                table.setdefault(cls, {}).setdefault(e, []).append((f, aux, serves.get(e, set())))
         sql_types.setdefault(cls, set()).update(*serves.values())
 
     for f in fns:
@@ -259,26 +264,29 @@ def state_type_encodings(idl, model=None):
         enc = _encoding(f["name"], _DECODERS)
         if enc and "*" in p0c and ("*" in retc or ret.get("typedef")):
             if enc in _BYTE_ENCODINGS:
-                aux = (_byte_reader_aux(f)
-                       if _base(p0.get("canonical") or p0c) == "uint8_t" else None)
+                aux = _byte_reader_aux(f) if _base(p0.get("canonical") or p0c) == "uint8_t" else None
             else:
                 aux = _trailing(f) if _base(p0c) in _STRING_PTR_BASES else None
             if aux is not None:
-                add(decoders, _cls(ret), f, aux, enc,
-                    _serves(f, _read_type, "read", _DECODERS))
+                add(decoders, _cls(ret), f, aux, enc, _serves(f, _read_type, "read", _DECODERS))
         # a writer: a value of the class in; a string, or WKB bytes, out. One value
         # written as one string: an array of values written as an array of strings
         # (tspatialarr_as_ewkt, taking `const Temporal **` and answering `char **`)
         # is the text of an array, no codec of the class
         enc = _encoding(f["name"], _ENCODERS)
-        if (enc and retc.count("*") == 1
-                and (p0c.count("*") == 1 or (p0.get("typedef") and "*" not in p0c))
-                and (_base(ret.get("canonical") or retc) == "uint8_t"
-                     if enc in _BYTE_ENCODINGS else _base(retc) in _STRING_PTR_BASES)):
+        if (
+            enc
+            and retc.count("*") == 1
+            and (p0c.count("*") == 1 or (p0.get("typedef") and "*" not in p0c))
+            and (
+                _base(ret.get("canonical") or retc) == "uint8_t"
+                if enc in _BYTE_ENCODINGS
+                else _base(retc) in _STRING_PTR_BASES
+            )
+        ):
             aux = _trailing(f)
             if aux is not None:
-                add(encoders, _cls(p0), f, aux, enc,
-                    _serves(f, _written_type, "written", _ENCODERS))
+                add(encoders, _cls(p0), f, aux, enc, _serves(f, _written_type, "written", _ENCODERS))
 
     def keyed(cls, enc, cands, sql_type, side, table):
         """(one function and its aux, or None; {SQL type: (name, aux)}) for the readers
@@ -298,21 +306,23 @@ def state_type_encodings(idl, model=None):
         overload to its most specific candidate (``cbufferset_out`` before
         ``spatialset_out`` for a ``cbufferset``). Two that tie on all three contradict
         each other."""
+
         def rank(f, types, t):
-            return (not _portable(f, t, enc, sql_type, side),
-                    next(i for i, (rx, _) in enumerate(table) if rx.search(f["name"])),
-                    len(types))
+            return (
+                not _portable(f, t, enc, sql_type, side),
+                next(i for i, (rx, _) in enumerate(table) if rx.search(f["name"])),
+                len(types),
+            )
+
         by_type, served = {}, {}
         for f, aux, types in cands:
             served[f["name"]] = types
             for t in types:
                 held = by_type.get(t)
                 if held and held[0] is not f:
-                    mine, theirs = rank(f, types, t), rank(held[0],
-                                                           served[held[0]["name"]], t)
+                    mine, theirs = rank(f, types, t), rank(held[0], served[held[0]["name"]], t)
                     if theirs == mine:
-                        errors.append(f"{cls}: {t} {side} by {held[0]['name']} "
-                                      f"and {f['name']}")
+                        errors.append(f"{cls}: {t} {side} by {held[0]['name']} and {f['name']}")
                     if theirs <= mine:
                         continue
                 by_type[t] = (f, aux)
@@ -330,12 +340,10 @@ def state_type_encodings(idl, model=None):
         candidate. An encoding whose readers and writers carry no SQL signature
         (the text and MF-JSON forms of ``GSERIALIZED``, whose geometry and geography are
         PostGIS's types) keeps what enrich states."""
-        pick, by_type = (keyed(cls, enc, cands, sql_type, side, table) if cands
-                         else (None, {}))
+        pick, by_type = keyed(cls, enc, cands, sql_type, side, table) if cands else (None, {})
         if pick or by_type:
             return pick, by_type
-        if (prior in every and every[prior].get("api") == "public"
-                and not _plumbing(every[prior], stems)):
+        if prior in every and every[prior].get("api") == "public" and not _plumbing(every[prior], stems):
             aux = _trailing(every[prior])
             return ((every[prior], aux) if aux is not None else None), {}
         return ((cands[0][0], cands[0][1]) if len(cands) == 1 else None), {}
@@ -347,8 +355,9 @@ def state_type_encodings(idl, model=None):
         prior_dec, prior_enc = dict(e.get("decoders") or {}), dict(e.get("encoders") or {})
         dec, decaux, readers, readaux = {}, {}, {}, {}
         for enc in sorted(set(decoders.get(cls) or {}) | set(prior_dec)):
-            pick, by_type = resolve(cls, enc, (decoders.get(cls) or {}).get(enc, []),
-                                    prior_dec.get(enc), _read_type, "read", _DECODERS)
+            pick, by_type = resolve(
+                cls, enc, (decoders.get(cls) or {}).get(enc, []), prior_dec.get(enc), _read_type, "read", _DECODERS
+            )
             if by_type:
                 readers[enc] = {t: name for t, (name, _) in by_type.items()}
                 readaux[enc] = {t: aux for t, (_, aux) in by_type.items()}
@@ -356,21 +365,27 @@ def state_type_encodings(idl, model=None):
                 dec[enc], decaux[enc] = pick[0]["name"], pick[1]
         encd, encaux, writers, writeaux = {}, {}, {}, {}
         for enc in sorted(set(encoders.get(cls) or {}) | set(prior_enc)):
-            pick, by_type = resolve(cls, enc, (encoders.get(cls) or {}).get(enc, []),
-                                    prior_enc.get(enc), _written_type, "written",
-                                    _ENCODERS)
+            pick, by_type = resolve(
+                cls,
+                enc,
+                (encoders.get(cls) or {}).get(enc, []),
+                prior_enc.get(enc),
+                _written_type,
+                "written",
+                _ENCODERS,
+            )
             if by_type:
                 writers[enc] = {t: name for t, (name, _) in by_type.items()}
-                writeaux[enc] = {t: _portable_variant(every[name], enc, aux, macros)
-                                 for t, (name, aux) in by_type.items()}
+                writeaux[enc] = {
+                    t: _portable_variant(every[name], enc, aux, macros) for t, (name, aux) in by_type.items()
+                }
                 continue
             if not pick:
                 continue
             f, aux = pick
             encd[enc], encaux[enc] = f["name"], _portable_variant(f, enc, aux, macros)
         e["decoders"], e["decoderAux"], e["encoders"], e["encoderAux"] = dec, decaux, encd, encaux
-        for key, val in (("readers", readers), ("readerAux", readaux),
-                         ("writers", writers), ("writerAux", writeaux)):
+        for key, val in (("readers", readers), ("readerAux", readaux), ("writers", writers), ("writerAux", writeaux)):
             if val:
                 e[key] = val
             else:
@@ -383,8 +398,9 @@ def state_type_encodings(idl, model=None):
         # codec of the class: of GSERIALIZED, geog_from_ewkb reads a geography and
         # geo_from_ewkb, which takes the SRID too, a geometry, so a geometry decoded by
         # the class's byte codec would come back a geography.
-        if "bytes" in e and any(e["bytes"]["decoder"] in r.values() and len(set(r.values())) > 1
-                                for r in readers.values()):
+        if "bytes" in e and any(
+            e["bytes"]["decoder"] in r.values() and len(set(r.values())) > 1 for r in readers.values()
+        ):
             del e["bytes"]
         e["encodings"] = sorted(set(dec) | set(encd) | set(readers) | set(writers))
         # A subtype class no public function reads or writes (TInstant, whose readers
@@ -402,8 +418,7 @@ def state_type_encodings(idl, model=None):
         # where the portable hexwkb writer, asHexWKB, writes plain WKB.
         if out_e == "hexwkb":
             v = _variant(cls, fns, macros, errors)
-            e["out_aux"] = [dict(a, default=v) if a["name"] == "variant" else a
-                            for a in e["out_aux"]]
+            e["out_aux"] = [dict(a, default=v) if a["name"] == "variant" else a for a in e["out_aux"]]
         if "bytes" in e:
             v = _variant(cls, fns, macros, errors)
             e["bytes"]["encoderAux"] = [{"name": "variant", "kind": "integer", "default": v}]
@@ -416,8 +431,7 @@ def state_type_encodings(idl, model=None):
     for struct in idl.get("structs", []):
         te = encs.get(struct["name"])
         if te:
-            struct["serialization"] = {"encodings": te["encodings"], "in": te["in"],
-                                       "out": te["out"]}
+            struct["serialization"] = {"encodings": te["encodings"], "in": te["in"], "out": te["out"]}
     _binding_scope(encs, model, errors)
     return idl, errors
 
@@ -452,12 +466,19 @@ def _byte_codec(cls, fns):
     """{decoder, encoder} of a type of its own (``H3Index``): the reader ``T f(const
     uint8_t *, size_t)`` and the writer ``uint8_t *f(T, uint8_t, size_t *)``, the shapes
     #build_type_encodings of parser/enrich.py reads for a structure."""
-    dec = [f["name"] for f in fns if f["returnType"].get("typedef") == cls
-           and [_base(p.get("canonical") or p["cType"]) for p in f.get("params") or []]
-           == ["uint8_t", "size_t"]]
-    enc = [f["name"] for f in fns if (f.get("params") or [{}])[0].get("typedef") == cls
-           and _base(f["returnType"].get("canonical") or f["returnType"].get("c")) == "uint8_t"
-           and len(f.get("params") or []) == 3]
+    dec = [
+        f["name"]
+        for f in fns
+        if f["returnType"].get("typedef") == cls
+        and [_base(p.get("canonical") or p["cType"]) for p in f.get("params") or []] == ["uint8_t", "size_t"]
+    ]
+    enc = [
+        f["name"]
+        for f in fns
+        if (f.get("params") or [{}])[0].get("typedef") == cls
+        and _base(f["returnType"].get("canonical") or f["returnType"].get("c")) == "uint8_t"
+        and len(f.get("params") or []) == 3
+    ]
     if len(dec) == 1 and len(enc) == 1:
         return {"decoder": dec[0], "encoder": enc[0]}
     return None
@@ -473,36 +494,49 @@ def _image(cls, fns, structs, errors):
     ending in a flexible array member is variable-length, so its laid-out size is not
     its image and the type states none without a ``_mem_size``. Found by shape and name
     as #_byte_codec finds the byte codec."""
+
     def one(names, what):
         if len(names) > 1:
             errors.append(f"{cls}: {what} by {', '.join(sorted(names))}")
             return None
         return names[0] if names else None
 
-    copy = one([f["name"] for f in fns if f["name"].endswith("_copy")
-                and len(f.get("params") or []) == 1
-                and _ptr_depth(f["returnType"].get("c") or "") == 1
-                and _cls(f["returnType"]) == cls
-                and _ptr_depth(f["params"][0].get("cType") or "") == 1
-                and _cls(f["params"][0]) == cls], "copied")
+    copy = one(
+        [
+            f["name"]
+            for f in fns
+            if f["name"].endswith("_copy")
+            and len(f.get("params") or []) == 1
+            and _ptr_depth(f["returnType"].get("c") or "") == 1
+            and _cls(f["returnType"]) == cls
+            and _ptr_depth(f["params"][0].get("cType") or "") == 1
+            and _cls(f["params"][0]) == cls
+        ],
+        "copied",
+    )
     if not copy:
         return None
-    size = one([f["name"] for f in fns if f["name"].endswith("_mem_size")
-                and len(f.get("params") or []) == 1
-                and _ptr_depth(f["returnType"].get("c") or "") == 0
-                and _base(f["returnType"].get("canonical") or "") in _INT_BASES
-                and _ptr_depth(f["params"][0].get("cType") or "") == 1
-                and _cls(f["params"][0]) == cls], "sized")
+    size = one(
+        [
+            f["name"]
+            for f in fns
+            if f["name"].endswith("_mem_size")
+            and len(f.get("params") or []) == 1
+            and _ptr_depth(f["returnType"].get("c") or "") == 0
+            and _base(f["returnType"].get("canonical") or "") in _INT_BASES
+            and _ptr_depth(f["params"][0].get("cType") or "") == 1
+            and _cls(f["params"][0]) == cls
+        ],
+        "sized",
+    )
     if size:
         return {"copy": copy, "size": size}
     struct = structs.get(cls) or {}
-    if "sizeBytes" in struct and not any(fld["cType"].endswith("[]")
-                                         for fld in struct.get("fields") or ()):
+    if "sizeBytes" in struct and not any(fld["cType"].endswith("[]") for fld in struct.get("fields") or ()):
         return {"copy": copy, "sizeBytes": struct["sizeBytes"]}
     return None
 
 
 def _is_identity(cls, fns):
     """Whether ``cls`` is a type of its own some slot names (``H3Index``)."""
-    return any(p.get("typedef") == cls for f in fns
-               for p in [f["returnType"]] + (f.get("params") or []))
+    return any(p.get("typedef") == cls for f in fns for p in [f["returnType"]] + (f.get("params") or []))

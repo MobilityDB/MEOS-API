@@ -6,6 +6,7 @@ type facts are built in the fields #TypeFacts reads, as #cell_facts of tests/tes
 builds them; the contract tests read the generated catalog. Plain unittest, no pytest
 dependency.
 """
+
 import json
 import sys
 import tempfile
@@ -14,8 +15,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.altsqlfn import (_tag_names, aggregate_alt_names, attach_aggregate_alt_sql_names,
-                             attach_alt_sql_names, wrapper_names)
+from parser.altsqlfn import (
+    _tag_names,
+    aggregate_alt_names,
+    attach_aggregate_alt_sql_names,
+    attach_alt_sql_names,
+    wrapper_names,
+)
 from parser.typescope import TypeFacts
 
 IDL = Path(__file__).resolve().parents[1] / "output" / "meos-idl.json"
@@ -145,8 +151,8 @@ def facts():
     meos_catalog.c: the base types, their sets and the class predicate of the geo types."""
     f = TypeFacts.__new__(TypeFacts)
     f.name = {}
-    f.names = {'int4', 'float8', 'geometry', 'geography', 'pose', 'intset', 'floatset'}
-    f.klass = {'geo_basetype': {'geometry', 'geography'}}
+    f.names = {"int4", "float8", "geometry", "geography", "pose", "intset", "floatset"}
+    f.klass = {"geo_basetype": {"geometry", "geography"}}
     f.validate = {}
     f.container = {}
     return f
@@ -163,42 +169,75 @@ def catalog():
     """The functions as #attach_sqlfn_map leaves them, with the startValue signatures stating the
     value of each temporal type at an instant and the type registry the base of each set."""
     return {
-        "typeRelations": {"byBase": {
-            "int4": {"set": "intset", "temporal": ["tint"]},
-            "float8": {"set": "floatset", "temporal": ["tfloat"]},
-            "geometry": {"temporal": ["tgeompoint"]},
-            "pose": {"temporal": ["tpose", "trgeometry"]}}},
+        "typeRelations": {
+            "byBase": {
+                "int4": {"set": "intset", "temporal": ["tint"]},
+                "float8": {"set": "floatset", "temporal": ["tfloat"]},
+                "geometry": {"temporal": ["tgeompoint"]},
+                "pose": {"temporal": ["tpose", "trgeometry"]},
+            }
+        },
         "functions": [
-            {"name": "temporal_round", "sqlfn": "round", "sqlSignatures": [
-                sig(["tfloat", "integer"], "tfloat"), sig(["tgeompoint", "integer"], "tgeompoint"),
-                sig(["trgeometry", "integer"], "trgeometry"),
-                sig(["tpose[]", "integer"], "tpose[]"), sig(["tbool", "integer"], "tbool")]},
-            {"name": "tgeo_rotate_z", "sqlfn": "rotateZ", "sqlSignatures": [
-                sig(["tgeompoint", "float"], "tgeompoint"),
-                sig(["tgeompoint", "float"], "tgeompoint", "rotate")]},
-            {"name": "tnumber_abs", "sqlfn": "abs", "sqlSignatures": [
-                sig(["tint"], "tint"), sig(["tfloat"], "tfloat")]},
-            {"name": "set_hash", "sqlfn": "hash", "sqlSignatures": [
-                sig(["intset"], "integer"), sig(["floatset"], "integer")]},
-            {"name": "tbool_tand_transfn", "sqlfn": "tAndTransition", "sqlSignatures": [
-                sig(["internal", "tbool"], "internal")]},
-            {"name": "temporal_start_value", "sqlfn": "startValue", "sqlSignatures": [
-                sig(["tint"], "integer"), sig(["tfloat"], "float"),
-                sig(["tgeompoint"], "geometry(Point)"), sig(["tpose"], "pose"),
-                sig(["trgeometry"], "geometry"), sig(["tbool"], "boolean")]}]}
+            {
+                "name": "temporal_round",
+                "sqlfn": "round",
+                "sqlSignatures": [
+                    sig(["tfloat", "integer"], "tfloat"),
+                    sig(["tgeompoint", "integer"], "tgeompoint"),
+                    sig(["trgeometry", "integer"], "trgeometry"),
+                    sig(["tpose[]", "integer"], "tpose[]"),
+                    sig(["tbool", "integer"], "tbool"),
+                ],
+            },
+            {
+                "name": "tgeo_rotate_z",
+                "sqlfn": "rotateZ",
+                "sqlSignatures": [
+                    sig(["tgeompoint", "float"], "tgeompoint"),
+                    sig(["tgeompoint", "float"], "tgeompoint", "rotate"),
+                ],
+            },
+            {
+                "name": "tnumber_abs",
+                "sqlfn": "abs",
+                "sqlSignatures": [sig(["tint"], "tint"), sig(["tfloat"], "tfloat")],
+            },
+            {
+                "name": "set_hash",
+                "sqlfn": "hash",
+                "sqlSignatures": [sig(["intset"], "integer"), sig(["floatset"], "integer")],
+            },
+            {
+                "name": "tbool_tand_transfn",
+                "sqlfn": "tAndTransition",
+                "sqlSignatures": [sig(["internal", "tbool"], "internal")],
+            },
+            {
+                "name": "temporal_start_value",
+                "sqlfn": "startValue",
+                "sqlSignatures": [
+                    sig(["tint"], "integer"),
+                    sig(["tfloat"], "float"),
+                    sig(["tgeompoint"], "geometry(Point)"),
+                    sig(["tpose"], "pose"),
+                    sig(["trgeometry"], "geometry"),
+                    sig(["tbool"], "boolean"),
+                ],
+            },
+        ],
+    }
 
 
 class AltSqlNameTests(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for sub, name, text in (("mdb", "w.c", WRAPPERS), ("sql", "s.in.sql", SQL),
-                                ("meos/src", "m.c", MEOS)):
+        for sub, name, text in (("mdb", "w.c", WRAPPERS), ("sql", "s.in.sql", SQL), ("meos/src", "m.c", MEOS)):
             (root / sub).mkdir(parents=True)
             (root / sub / name).write_text(text)
         self.idl, self.n, self.errors = attach_alt_sql_names(
-            catalog(), root / "meos" / "src", root / "mdb", root / "sql", facts())
+            catalog(), root / "meos" / "src", root / "mdb", root / "sql", facts()
+        )
         self.fns = {f["name"]: f["sqlSignatures"] for f in self.idl["functions"]}
 
     def tearDown(self):
@@ -211,8 +250,10 @@ class AltSqlNameTests(unittest.TestCase):
         block = " * @sqlfn rotateZ(), rotate()\n * @altsqlfn geoRotateZ(),\n *   geoRotate()\n"
         self.assertEqual(_tag_names(block, "sqlfn"), ["rotateZ", "rotate"])
         self.assertEqual(_tag_names(block, "altsqlfn"), ["geoRotateZ", "geoRotate"])
-        self.assertEqual(wrapper_names(Path(self.tmp.name) / "mdb")["Tgeo_rotate_z"],
-                         (["rotateZ", "rotate"], ["geoRotateZ", "geoRotate"]))
+        self.assertEqual(
+            wrapper_names(Path(self.tmp.name) / "mdb")["Tgeo_rotate_z"],
+            (["rotateZ", "rotate"], ["geoRotateZ", "geoRotate"]),
+        )
         self.assertNotIn("Temporal_start_value", wrapper_names(Path(self.tmp.name) / "mdb"))
 
     def test_several_sqlfn_names_pair_by_position(self):
@@ -248,8 +289,7 @@ class AltSqlNameTests(unittest.TestCase):
     def test_the_tag_beside_sqlaggfn_names_the_aggregate_never_the_transition(self):
         self.assertNotIn("Tbool_tand_transfn", wrapper_names(Path(self.tmp.name) / "mdb"))
         self.assertFalse(any("altSqlName" in s for s in self.fns["tbool_tand_transfn"]))
-        idl = {"aggregates": [{"sqlName": "tAnd", "args": ["tbool"]},
-                              {"sqlName": "tCount", "args": ["tbool"]}]}
+        idl = {"aggregates": [{"sqlName": "tAnd", "args": ["tbool"]}, {"sqlName": "tCount", "args": ["tbool"]}]}
         idl, n, errors = attach_aggregate_alt_sql_names(idl, Path(self.tmp.name) / "mdb")
         self.assertEqual((n, errors), (1, []))
         self.assertEqual(idl["aggregates"][0]["altSqlName"], "tAndAgg")

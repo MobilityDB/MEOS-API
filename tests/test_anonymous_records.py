@@ -12,6 +12,7 @@ The catalog half mirrors #StructLayoutTests of tests/test_struct_layout.py: it r
 generated IDL and skips where there is none; run ``python run.py`` first. The spelling
 half runs #_canonical_spelling of parser/extractors.py on the spellings libclang gives.
 """
+
 import json
 import re
 import unittest
@@ -44,8 +45,7 @@ class AnonymousRecordSpellingTests(unittest.TestCase):
             ("Span *", "struct Span *"): "struct Span *",
         }
         for (spelling, canonical), expected in cases.items():
-            self.assertEqual(_canonical_spelling(_Type(spelling, canonical)), expected,
-                             canonical)
+            self.assertEqual(_canonical_spelling(_Type(spelling, canonical)), expected, canonical)
 
 
 class AnonymousRecordCatalogTests(unittest.TestCase):
@@ -84,10 +84,14 @@ class AnonymousRecordCatalogTests(unittest.TestCase):
         if any(f["name"] == "ways_cache_lookup" for f in self.idl["functions"]):
             self.assertIn("ways_record", structs)
             self.assertNotIn("ways_fetch_fn", structs)
-            self.assertFalse(any(re.search(r"\bstruct\s+ways_record\b", p["canonical"])
-                                 for f in self.idl["functions"]
-                                 if f["name"] == "ways_cache_lookup"
-                                 for p in f["params"]))
+            self.assertFalse(
+                any(
+                    re.search(r"\bstruct\s+ways_record\b", p["canonical"])
+                    for f in self.idl["functions"]
+                    if f["name"] == "ways_cache_lookup"
+                    for p in f["params"]
+                )
+            )
 
 
 if __name__ == "__main__":

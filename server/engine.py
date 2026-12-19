@@ -51,8 +51,7 @@ class Engine:
         from the catalog's ``shape.outParams`` (#writer_outparams of server/app.py)."""
         raise NotImplementedError
 
-    def invoke_outparam(self, fn_name: str, args: list, out_ctype: str,
-                        presence: bool):
+    def invoke_outparam(self, fn_name: str, args: list, out_ctype: str, presence: bool):
         """``bool f(.., T *result)`` — return ``(present, value)``."""
         raise NotImplementedError
 
@@ -87,8 +86,7 @@ class StubEngine(Engine):
             return None
         if result_tag == "ptr":
             return {"_stub_handle": fn_name}
-        return {"str": "", "int": 0, "double": 0.0,
-                "bool": False, "enum": ""}.get(result_tag, "")
+        return {"str": "", "int": 0, "double": 0.0, "bool": False, "enum": ""}.get(result_tag, "")
 
     def encode(self, fn_name, handle, aux=(), outparams=()):
         return f"<stub:{fn_name}>"
@@ -123,13 +121,18 @@ class CtypesEngine(Engine):
         self._ct = ctypes
         self.lib = ctypes.CDLL(library_path)
         self._argmap = {
-            "ptr": ctypes.c_void_p, "str": ctypes.c_char_p,
-            "int": ctypes.c_long, "double": ctypes.c_double,
-            "bool": ctypes.c_int, "enum": ctypes.c_int,
+            "ptr": ctypes.c_void_p,
+            "str": ctypes.c_char_p,
+            "int": ctypes.c_long,
+            "double": ctypes.c_double,
+            "bool": ctypes.c_int,
+            "enum": ctypes.c_int,
         }
         self._retmap = {
-            "ptr": ctypes.c_void_p, "str": ctypes.c_char_p,
-            "int": ctypes.c_long, "double": ctypes.c_double,
+            "ptr": ctypes.c_void_p,
+            "str": ctypes.c_char_p,
+            "int": ctypes.c_long,
+            "double": ctypes.c_double,
             "bool": ctypes.c_int,
         }
         self._last_error = None
@@ -145,13 +148,10 @@ class CtypesEngine(Engine):
         # would kill the whole server. Replace it with one that records the
         # error so the request can be turned into a 400 instead.
         if hasattr(self.lib, "meos_initialize_error_handler"):
-            handler_t = ctypes.CFUNCTYPE(
-                None, ctypes.c_int, ctypes.c_int, ctypes.c_char_p)
+            handler_t = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_int, ctypes.c_char_p)
 
             def _on_error(level, code, msg):
-                self._last_error = (
-                    int(code),
-                    msg.decode(errors="replace") if msg else "MEOS error")
+                self._last_error = (int(code), msg.decode(errors="replace") if msg else "MEOS error")
 
             self._err_cb = handler_t(_on_error)  # keep a ref alive
             self.lib.meos_initialize_error_handler.argtypes = [handler_t]
@@ -172,8 +172,7 @@ class CtypesEngine(Engine):
 
     def _aux_ctypes(self, aux):
         types = [self._argmap[t] for t, _ in aux]
-        vals = [v.encode() if t == "str" and isinstance(v, str) else v
-                for t, v in aux]
+        vals = [v.encode() if t == "str" and isinstance(v, str) else v for t, v in aux]
         return types, vals
 
     def decode(self, fn_name, value, aux=()):
@@ -194,15 +193,13 @@ class CtypesEngine(Engine):
         ct = self._ct
         argtypes, cargs = [], []
         for tag, val in args:
-            if tag == "ptrarray":            # Elem **arr from a JSON list
-                arr = (ct.c_void_p * len(val))(*[ct.c_void_p(h)
-                                                 for h in val])
+            if tag == "ptrarray":  # Elem **arr from a JSON list
+                arr = (ct.c_void_p * len(val))(*[ct.c_void_p(h) for h in val])
                 argtypes.append(ct.POINTER(ct.c_void_p))
                 cargs.append(arr)
             else:
                 argtypes.append(self._argmap[tag])
-                cargs.append(val.encode() if tag == "str"
-                             and isinstance(val, str) else val)
+                cargs.append(val.encode() if tag == "str" and isinstance(val, str) else val)
         f.argtypes = argtypes
         f.restype = self._retmap.get(result_tag)  # None == void
         r = f(*cargs)
@@ -222,7 +219,7 @@ class CtypesEngine(Engine):
         atypes, avals = self._aux_ctypes(aux)
         outs = dict(outparams)
         argtypes, cargs, slots = [ct.c_void_p], [handle], {}
-        rest = iter(zip(atypes, avals))
+        rest = iter(zip(atypes, avals, strict=False))
         for pos in range(1, 1 + len(atypes) + len(outs)):
             if pos in outs:
                 slot = self._pointee_ctype(outs[pos])()
@@ -244,8 +241,7 @@ class CtypesEngine(Engine):
         self._raise_if_error()
         if not r:
             return None
-        sizes = [s.value for c, s in slots.values()
-                 if " ".join(c.replace("*", " ").split()) == "size_t"]
+        sizes = [s.value for c, s in slots.values() if " ".join(c.replace("*", " ").split()) == "size_t"]
         raw = ct.string_at(r, sizes[0]) if sizes else ct.string_at(r)
         # The size of a string MEOS writes counts its terminating NUL
         # (``datum_as_wkb`` sizes a hex buffer ``2 * size + 1``).
@@ -253,14 +249,18 @@ class CtypesEngine(Engine):
 
     def _pointee_ctype(self, out_ctype: str):
         ct = self._ct
-        base = " ".join(
-            out_ctype.replace("const", "").replace("*", " ").split())
+        base = " ".join(out_ctype.replace("const", "").replace("*", " ").split())
         return {
-            "double": ct.c_double, "float": ct.c_float,
-            "long long": ct.c_longlong, "unsigned long": ct.c_ulong,
-            "long": ct.c_long, "unsigned int": ct.c_uint,
-            "short": ct.c_short, "unsigned char": ct.c_ubyte,
-            "signed char": ct.c_byte, "size_t": ct.c_size_t,
+            "double": ct.c_double,
+            "float": ct.c_float,
+            "long long": ct.c_longlong,
+            "unsigned long": ct.c_ulong,
+            "long": ct.c_long,
+            "unsigned int": ct.c_uint,
+            "short": ct.c_short,
+            "unsigned char": ct.c_ubyte,
+            "signed char": ct.c_byte,
+            "size_t": ct.c_size_t,
         }.get(base, ct.c_int)
 
     def invoke_outparam(self, fn_name, args, out_ctype, presence):
@@ -269,13 +269,10 @@ class CtypesEngine(Engine):
         ct = self._ct
         # T **result -> the slot holds an opaque pointer (c_void_p);
         # T *result -> a scalar slot.
-        slot = (ct.c_void_p() if out_ctype.count("*") >= 2
-                else self._pointee_ctype(out_ctype)())
-        f.argtypes = [self._argmap[t] for t, _ in args] + [ct.POINTER(
-            type(slot))]
+        slot = ct.c_void_p() if out_ctype.count("*") >= 2 else self._pointee_ctype(out_ctype)()
+        f.argtypes = [self._argmap[t] for t, _ in args] + [ct.POINTER(type(slot))]
         f.restype = ct.c_int if presence else None
-        cargs = [v.encode() if t == "str" and isinstance(v, str) else v
-                 for t, v in args]
+        cargs = [v.encode() if t == "str" and isinstance(v, str) else v for t, v in args]
         ret = f(*cargs, ct.byref(slot))
         self._raise_if_error()
         present = bool(ret) if presence else True
@@ -288,11 +285,9 @@ class CtypesEngine(Engine):
         f = self._sym(fn_name)
         ct = self._ct
         n = ct.c_int()
-        f.argtypes = [self._argmap[t] for t, _ in args] + [
-            ct.POINTER(ct.c_int)]
+        f.argtypes = [self._argmap[t] for t, _ in args] + [ct.POINTER(ct.c_int)]
         f.restype = ct.c_void_p
-        cargs = [v.encode() if t == "str" and isinstance(v, str) else v
-                 for t, v in args]
+        cargs = [v.encode() if t == "str" and isinstance(v, str) else v for t, v in args]
         ret = f(*cargs, ct.byref(n))
         self._raise_if_error()
         count = n.value
@@ -310,11 +305,9 @@ class CtypesEngine(Engine):
         f = self._sym(fn_name)
         ct = self._ct
         n = ct.c_size_t()
-        f.argtypes = [self._argmap[t] for t, _ in args] + [
-            ct.POINTER(ct.c_size_t)]
+        f.argtypes = [self._argmap[t] for t, _ in args] + [ct.POINTER(ct.c_size_t)]
         f.restype = ct.c_void_p
-        cargs = [v.encode() if t == "str" and isinstance(v, str) else v
-                 for t, v in args]
+        cargs = [v.encode() if t == "str" and isinstance(v, str) else v for t, v in args]
         ret = f(*cargs, ct.byref(n))
         self._raise_if_error()
         if not ret:

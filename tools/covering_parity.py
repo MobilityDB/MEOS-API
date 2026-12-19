@@ -16,8 +16,7 @@ import sys
 from pathlib import Path
 
 IN_PATH = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("output/meos-idl.json")
-OUT_PATH = (Path(sys.argv[2]) if len(sys.argv) > 2
-            else Path("output/meos-covering-parity.json"))
+OUT_PATH = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("output/meos-covering-parity.json")
 
 
 def _meos_type_tokens(catalog: dict) -> set:
@@ -62,7 +61,7 @@ def build_parity(catalog: dict) -> dict:
     return {
         "symbolsTotal": total_sym,
         "symbolsBacked": backed_sym,
-        "symbolsMissing": missing_symbols,            # accessors to add/export
+        "symbolsMissing": missing_symbols,  # accessors to add/export
         "typesTotal": len(types),
         "typesValid": sum(1 for ok in types.values() if ok),
         "typesInvalid": invalid_types,
@@ -79,10 +78,13 @@ def main() -> None:
     rep = build_parity(json.loads(IN_PATH.read_text()))
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(rep, indent=2))
-    print(f"[covering-parity] {rep['symbolsBacked']}/{rep['symbolsTotal']} "
-          f"referenced symbols backed in the catalog ({rep['parityPct']}%); "
-          f"{rep['typesValid']}/{rep['typesTotal']} types valid "
-          f"→ {OUT_PATH}", file=sys.stderr)
+    print(
+        f"[covering-parity] {rep['symbolsBacked']}/{rep['symbolsTotal']} "
+        f"referenced symbols backed in the catalog ({rep['parityPct']}%); "
+        f"{rep['typesValid']}/{rep['typesTotal']} types valid "
+        f"→ {OUT_PATH}",
+        file=sys.stderr,
+    )
     for s in rep["symbolsMissing"]:
         print(f"  missing-symbol: {s!r} — add/export in MEOS", file=sys.stderr)
     for t in rep["typesInvalid"]:

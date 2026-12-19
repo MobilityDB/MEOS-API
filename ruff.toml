@@ -1,0 +1,31 @@
+line-length = 120
+indent-width = 4
+
+target-version = "py310"
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[lint]
+select = [
+    # pycodestyle
+    "E", "W",
+    # Pyflakes
+    "F",
+    # pyupgrade
+    "UP",
+    # flake8-bugbear
+    "B",
+    # flake8-simplify
+    "SIM",
+    # isort
+    "I",
+]
+ignore = [
+    "F405", "F403", # Allow star imports
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["E402"] # The tests put the repository root on sys.path before importing parser

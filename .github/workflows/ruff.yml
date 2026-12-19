@@ -1,0 +1,33 @@
+name: ruff
+
+# Holds the Python sources to the rules ruff.toml states, the rules of the
+# PyMEOS and PyMEOS-CFFI bindings: `ruff check` for the lint rules and
+# `ruff format --check` for the layout.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: Lint code with Ruff
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Name git's default branch
+        run: git config --global init.defaultBranch main
+
+      - uses: actions/checkout@v5
+
+      - name: Install Ruff
+        uses: astral-sh/ruff-action@v4.1.0
+        with:
+          args: "--version"
+
+      - name: Check rules
+        run: ruff check
+
+      - name: Check format
+        run: ruff format --check --diff

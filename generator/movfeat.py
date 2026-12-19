@@ -29,15 +29,16 @@ authored by ``parser/enrich.py``).
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 # Reuse the schema-building primitives from the generic OpenAPI generator so
 # component schemas and the MeosError response are byte-identical across the
 # two projections.
 from generator.openapi import (
-    _value_schema, _type_schema, _enum_schema,
+    _enum_schema,
+    _type_schema,
+    _value_schema,
 )
-
 
 # OGC API – Moving Features path map.
 #
@@ -59,72 +60,129 @@ from generator.openapi import (
 #   request body / response schemas are OGC-defined rather than MEOS-derived.
 _OGC_MOVFEAT_ROUTES: list[dict] = [
     # --- Collection-level (not MEOS-backed; persistence-layer in MobilityAPI) ---
-    {"path": "/collections", "method": "get",
-     "operationId": "listCollections", "meos": None,
-     "summary": "List feature collections."},
-    {"path": "/collections", "method": "post",
-     "operationId": "createCollection", "meos": None,
-     "summary": "Create a new feature collection."},
-    {"path": "/collections/{collectionId}", "method": "get",
-     "operationId": "getCollection", "meos": None,
-     "summary": "Retrieve a collection's metadata."},
-    {"path": "/collections/{collectionId}", "method": "put",
-     "operationId": "replaceCollection", "meos": None,
-     "summary": "Replace a collection's metadata."},
-    {"path": "/collections/{collectionId}", "method": "delete",
-     "operationId": "deleteCollection", "meos": None,
-     "summary": "Delete a collection."},
+    {
+        "path": "/collections",
+        "method": "get",
+        "operationId": "listCollections",
+        "meos": None,
+        "summary": "List feature collections.",
+    },
+    {
+        "path": "/collections",
+        "method": "post",
+        "operationId": "createCollection",
+        "meos": None,
+        "summary": "Create a new feature collection.",
+    },
+    {
+        "path": "/collections/{collectionId}",
+        "method": "get",
+        "operationId": "getCollection",
+        "meos": None,
+        "summary": "Retrieve a collection's metadata.",
+    },
+    {
+        "path": "/collections/{collectionId}",
+        "method": "put",
+        "operationId": "replaceCollection",
+        "meos": None,
+        "summary": "Replace a collection's metadata.",
+    },
+    {
+        "path": "/collections/{collectionId}",
+        "method": "delete",
+        "operationId": "deleteCollection",
+        "meos": None,
+        "summary": "Delete a collection.",
+    },
     # --- Item-level (MEOS-backed for the I/O paths) ---
-    {"path": "/collections/{collectionId}/items", "method": "get",
-     "operationId": "listItems", "meos": None,
-     "summary": "List moving-feature items in a collection."},
+    {
+        "path": "/collections/{collectionId}/items",
+        "method": "get",
+        "operationId": "listItems",
+        "meos": None,
+        "summary": "List moving-feature items in a collection.",
+    },
     # The temporal geometry of an item is an MF-JSON MovingPoint, the token
     # ``temporalTypes`` states for ``tgeompoint``, read by its public reader.
-    {"path": "/collections/{collectionId}/items", "method": "post",
-     "operationId": "createItem", "meos": "tgeompoint_from_mfjson",
-     "summary": "Create a moving-feature item from an MF-JSON payload."},
-    {"path": "/collections/{collectionId}/items/{featureId}", "method": "get",
-     "operationId": "getItem", "meos": "temporal_as_mfjson",
-     "summary": "Retrieve a moving-feature item as MF-JSON."},
-    {"path": "/collections/{collectionId}/items/{featureId}", "method": "delete",
-     "operationId": "deleteItem", "meos": None,
-     "summary": "Delete a moving-feature item."},
+    {
+        "path": "/collections/{collectionId}/items",
+        "method": "post",
+        "operationId": "createItem",
+        "meos": "tgeompoint_from_mfjson",
+        "summary": "Create a moving-feature item from an MF-JSON payload.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}",
+        "method": "get",
+        "operationId": "getItem",
+        "meos": "temporal_as_mfjson",
+        "summary": "Retrieve a moving-feature item as MF-JSON.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}",
+        "method": "delete",
+        "operationId": "deleteItem",
+        "meos": None,
+        "summary": "Delete a moving-feature item.",
+    },
     # --- Trajectory-derived (the MEOS-rich part of the MovFeat surface) ---
-    {"path": "/collections/{collectionId}/items/{featureId}/tgsequence",
-     "method": "get",
-     "operationId": "getTrajectory", "meos": "temporal_as_mfjson",
-     "summary": "Retrieve the full trajectory geometry as MF-JSON."},
-    {"path": "/collections/{collectionId}/items/{featureId}/tgsequence/velocity",
-     "method": "get",
-     "operationId": "getVelocity", "meos": "tpoint_speed",
-     "summary": "Retrieve the temporal velocity profile."},
-    {"path": "/collections/{collectionId}/items/{featureId}/tgsequence/acceleration",
-     "method": "get",
-     "operationId": "getAcceleration", "meos": "temporal_derivative",
-     "summary": "Retrieve the temporal acceleration profile."},
-    {"path": "/collections/{collectionId}/items/{featureId}/tgsequence/distance",
-     "method": "get",
-     "operationId": "getDistance", "meos": "tpoint_cumulative_length",
-     "summary": "Retrieve the cumulative-length distance profile."},
-    {"path": "/collections/{collectionId}/items/{featureId}/tgsequence/azimuth",
-     "method": "get",
-     "operationId": "getAzimuth", "meos": "tpoint_azimuth",
-     "summary": "Retrieve the temporal azimuth profile."},
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tgsequence",
+        "method": "get",
+        "operationId": "getTrajectory",
+        "meos": "temporal_as_mfjson",
+        "summary": "Retrieve the full trajectory geometry as MF-JSON.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tgsequence/velocity",
+        "method": "get",
+        "operationId": "getVelocity",
+        "meos": "tpoint_speed",
+        "summary": "Retrieve the temporal velocity profile.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tgsequence/acceleration",
+        "method": "get",
+        "operationId": "getAcceleration",
+        "meos": "temporal_derivative",
+        "summary": "Retrieve the temporal acceleration profile.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tgsequence/distance",
+        "method": "get",
+        "operationId": "getDistance",
+        "meos": "tpoint_cumulative_length",
+        "summary": "Retrieve the cumulative-length distance profile.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tgsequence/azimuth",
+        "method": "get",
+        "operationId": "getAzimuth",
+        "meos": "tpoint_azimuth",
+        "summary": "Retrieve the temporal azimuth profile.",
+    },
     # --- Property-level (per-name temporal property access) ---
-    {"path": "/collections/{collectionId}/items/{featureId}/tproperty/{propertyName}",
-     "method": "get",
-     "operationId": "getProperty", "meos": "temporal_as_mfjson",
-     "summary": "Retrieve a temporal property's MF-JSON encoding."},
-    {"path": "/collections/{collectionId}/items/{featureId}/tproperty/{propertyName}",
-     "method": "delete",
-     "operationId": "deleteProperty", "meos": None,
-     "summary": "Delete a temporal property."},
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tproperty/{propertyName}",
+        "method": "get",
+        "operationId": "getProperty",
+        "meos": "temporal_as_mfjson",
+        "summary": "Retrieve a temporal property's MF-JSON encoding.",
+    },
+    {
+        "path": "/collections/{collectionId}/items/{featureId}/tproperty/{propertyName}",
+        "method": "delete",
+        "operationId": "deleteProperty",
+        "meos": None,
+        "summary": "Delete a temporal property.",
+    },
 ]
 
 
 _PATH_PARAM_DESCRIPTIONS = {
     "collectionId": "Identifier of the feature collection.",
-    "featureId":    "Identifier of the moving-feature item within the collection.",
+    "featureId": "Identifier of the moving-feature item within the collection.",
     "propertyName": "Name of the temporal property.",
 }
 
@@ -132,15 +190,14 @@ _PATH_PARAM_DESCRIPTIONS = {
 def _path_parameters(path: str) -> list[dict]:
     """Extract `{name}` placeholders from `path` and return OpenAPI parameter objects."""
     import re
+
     return [
         {
             "name": name,
-            "in":   "path",
+            "in": "path",
             "required": True,
             "schema": {"type": "string"},
-            "description": _PATH_PARAM_DESCRIPTIONS.get(
-                name, f"Path parameter `{name}`."
-            ),
+            "description": _PATH_PARAM_DESCRIPTIONS.get(name, f"Path parameter `{name}`."),
         }
         for name in re.findall(r"\{(\w+)\}", path)
     ]
@@ -169,17 +226,20 @@ def _meos_request_body(meos_fn: dict, used_types: set, used_enums: set) -> dict 
             }
     return {
         "required": True,
-        "content": {"application/json": {"schema": {
-            "type": "object",
-            "required": required,
-            "additionalProperties": False,
-            "properties": props,
-        }}},
+        "content": {
+            "application/json": {
+                "schema": {
+                    "type": "object",
+                    "required": required,
+                    "additionalProperties": False,
+                    "properties": props,
+                }
+            }
+        },
     }
 
 
-def _meos_response_schema(meos_fn: dict, used_types: set,
-                          used_enums: set) -> tuple[dict | None, str | None]:
+def _meos_response_schema(meos_fn: dict, used_types: set, used_enums: set) -> tuple[dict | None, str | None]:
     """Build a response schema + encode-name from a MEOS function's wire result."""
     wire = meos_fn["wire"]
     result = wire["result"]
@@ -190,12 +250,11 @@ def _meos_response_schema(meos_fn: dict, used_types: set,
     return schema, encode
 
 
-def _build_operation(route: dict, fns_by_name: dict,
-                     used_types: set, used_enums: set) -> dict:
+def _build_operation(route: dict, fns_by_name: dict, used_types: set, used_enums: set) -> dict:
     op: dict = {
         "operationId": route["operationId"],
-        "summary":     route["summary"],
-        "tags":        ["MovingFeatures"],
+        "summary": route["summary"],
+        "tags": ["MovingFeatures"],
     }
     parameters = _path_parameters(route["path"])
     if parameters:
@@ -213,27 +272,29 @@ def _build_operation(route: dict, fns_by_name: dict,
                 op["requestBody"] = body
 
         if route["method"] in ("get", "post"):
-            schema, encode = _meos_response_schema(
-                meos_fn, used_types, used_enums
-            )
+            schema, encode = _meos_response_schema(meos_fn, used_types, used_enums)
             if schema is not None:
                 if encode:
                     op["x-meos-encode"] = encode
                 # MF-JSON is the OGC-standard MoveFeat encoding; advertise it
                 # as the primary content type when the MEOS encode is mfjson.
                 if encode == "as_mfjson":
-                    op["responses"] = {"200": {
-                        "description": "Result (MF-JSON)",
-                        "content": {
-                            "application/geo+json": {"schema": schema},
-                            "application/json":     {"schema": schema},
-                        },
-                    }}
+                    op["responses"] = {
+                        "200": {
+                            "description": "Result (MF-JSON)",
+                            "content": {
+                                "application/geo+json": {"schema": schema},
+                                "application/json": {"schema": schema},
+                            },
+                        }
+                    }
                 else:
-                    op["responses"] = {"200": {
-                        "description": "Result",
-                        "content": {"application/json": {"schema": schema}},
-                    }}
+                    op["responses"] = {
+                        "200": {
+                            "description": "Result",
+                            "content": {"application/json": {"schema": schema}},
+                        }
+                    }
             else:
                 op["responses"] = {"204": {"description": "No content"}}
     else:
@@ -243,9 +304,7 @@ def _build_operation(route: dict, fns_by_name: dict,
         op["responses"] = _persistence_layer_responses(route)
 
     op.setdefault("responses", {"204": {"description": "No content"}})
-    op["responses"]["default"] = {
-        "$ref": "#/components/responses/MeosError"
-    }
+    op["responses"]["default"] = {"$ref": "#/components/responses/MeosError"}
     return op
 
 
@@ -253,28 +312,34 @@ def _persistence_layer_responses(route: dict) -> dict:
     """Conservative default responses for OGC routes with no MEOS analogue."""
     method = route["method"]
     if method == "get":
-        return {"200": {
-            "description": "Resource",
-            "content": {"application/json": {"schema": {"type": "object"}}},
-        }}
+        return {
+            "200": {
+                "description": "Resource",
+                "content": {"application/json": {"schema": {"type": "object"}}},
+            }
+        }
     if method == "post":
-        return {"201": {
-            "description": "Created",
-            "content": {"application/json": {"schema": {"type": "object"}}},
-        }}
+        return {
+            "201": {
+                "description": "Created",
+                "content": {"application/json": {"schema": {"type": "object"}}},
+            }
+        }
     if method == "put":
-        return {"200": {
-            "description": "Replaced",
-            "content": {"application/json": {"schema": {"type": "object"}}},
-        }}
+        return {
+            "200": {
+                "description": "Replaced",
+                "content": {"application/json": {"schema": {"type": "object"}}},
+            }
+        }
     if method == "delete":
         return {"204": {"description": "Deleted"}}
     return {"200": {"description": "OK"}}
 
 
-def build_movfeat_openapi(catalog: dict, *,
-                          title: str = "MEOS API – OGC Moving Features",
-                          version: str = "0.1.0-draft") -> dict:
+def build_movfeat_openapi(
+    catalog: dict, *, title: str = "MEOS API – OGC Moving Features", version: str = "0.1.0-draft"
+) -> dict:
     """Build an OGC API – Moving Features OpenAPI 3.1 document.
 
     Routes whose ``meos`` field references a function not present in the
@@ -282,11 +347,7 @@ def build_movfeat_openapi(catalog: dict, *,
     routes and the number that have a MEOS backing are reported on
     ``info.x-meos-coverage``.
     """
-    functions = {
-        f["name"]: f
-        for f in catalog.get("functions", [])
-        if f.get("network", {}).get("exposable")
-    }
+    functions = {f["name"]: f for f in catalog.get("functions", []) if f.get("network", {}).get("exposable")}
     type_encodings = catalog.get("typeEncodings", {})
     enums = catalog.get("enums", [])
 
@@ -332,33 +393,41 @@ def build_movfeat_openapi(catalog: dict, *,
                 "Generated, do not edit by hand."
             ),
             "x-meos-coverage": {
-                "routes":           len(_OGC_MOVFEAT_ROUTES),
-                "meos_backed":      meos_backed,
+                "routes": len(_OGC_MOVFEAT_ROUTES),
+                "meos_backed": meos_backed,
                 "persistence_only": persistence_only,
                 "missing_in_catalog": sorted(set(missing)),
             },
         },
-        "tags": [{"name": "MovingFeatures",
-                  "description": (
-                      "OGC API – Moving Features operations. Trajectory-derived "
-                      "paths dispatch to MEOS via the `x-meos-function` "
-                      "extension; collection-level and item-level persistence "
-                      "paths are owned by the consuming server."
-                  )}],
+        "tags": [
+            {
+                "name": "MovingFeatures",
+                "description": (
+                    "OGC API – Moving Features operations. Trajectory-derived "
+                    "paths dispatch to MEOS via the `x-meos-function` "
+                    "extension; collection-level and item-level persistence "
+                    "paths are owned by the consuming server."
+                ),
+            }
+        ],
         "paths": dict(sorted(paths.items())),
         "components": {
             "schemas": schemas,
             "responses": {
                 "MeosError": {
                     "description": "MEOS error",
-                    "content": {"application/json": {"schema": {
-                        "type": "object",
-                        "properties": {
-                            "error": {"type": "string"},
-                            "code":  {"type": "integer"},
-                        },
-                        "required": ["error"],
-                    }}},
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "error": {"type": "string"},
+                                    "code": {"type": "integer"},
+                                },
+                                "required": ["error"],
+                            }
+                        }
+                    },
                 }
             },
         },
@@ -372,6 +441,5 @@ def _missing_summary(missing: Iterable[str]) -> str:
     if not missing:
         return ""
     return (
-        f"warning: {len(missing)} OGC route(s) reference MEOS functions absent "
-        f"from the catalog: {', '.join(missing)}"
+        f"warning: {len(missing)} OGC route(s) reference MEOS functions absent from the catalog: {', '.join(missing)}"
     )

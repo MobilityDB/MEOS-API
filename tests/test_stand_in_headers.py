@@ -11,6 +11,7 @@ out, as an install of MEOS does, so the catalog states neither its enums nor its
 The catalog half mirrors #StructLayoutTests of tests/test_struct_layout.py: it reads the
 generated IDL and skips where there is none; run ``python run.py`` first.
 """
+
 import json
 import os
 import re
@@ -19,7 +20,7 @@ import unittest
 from pathlib import Path
 
 from parser.families import all_families
-from parser.parser import meos_headers, build_entry_point, parse_all_headers
+from parser.parser import build_entry_point, meos_headers, parse_all_headers
 
 IDL = Path(__file__).resolve().parents[1] / "output" / "meos-idl.json"
 C_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -52,8 +53,7 @@ class StaticFunctionTests(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        (self.root / "CMakeLists.txt").write_text(
-            "if(ALL)\n  foreach(_family CBUFFER)\n  endforeach()\nendif()\n")
+        (self.root / "CMakeLists.txt").write_text("if(ALL)\n  foreach(_family CBUFFER)\n  endforeach()\nendif()\n")
         self.saved = os.environ.get("MDB_SRC_ROOT")
         os.environ["MDB_SRC_ROOT"] = str(self.root)
         all_families.cache_clear()
@@ -71,7 +71,8 @@ class StaticFunctionTests(unittest.TestCase):
         (include / "meos.h").write_text(
             "static inline unsigned int index_for(unsigned int n, unsigned int h)"
             " { return h % n; }\n"
-            "extern int exported_fn(int x);\n")
+            "extern int exported_fn(int x);\n"
+        )
         names = [f["name"] for f in parse_all_headers(include)["functions"]]
         self.assertEqual(names, ["exported_fn"])
 
@@ -88,8 +89,8 @@ class VariadicFunctionTests(unittest.TestCase):
         include = self.root / "include"
         include.mkdir()
         (include / "meos.h").write_text(
-            "extern void report(int level, const char *format, ...);\n"
-            "extern int fixed_fn(int x);\n")
+            "extern void report(int level, const char *format, ...);\nextern int fixed_fn(int x);\n"
+        )
         fns = {f["name"]: f for f in parse_all_headers(include)["functions"]}
         self.assertIs(fns["report"].get("variadic"), True)
         self.assertEqual([p["name"] for p in fns["report"]["params"]], ["level", "format"])
@@ -114,15 +115,14 @@ class CallbackTests(unittest.TestCase):
             "typedef Datum (*datum_func2)(Datum, Datum);\n"
             "typedef void *(*malloc_fn)(size_t size);\n"
             "typedef int plain_int;\n"
-            "extern void install(interrupt_handler_fn handler);\n")
+            "extern void install(interrupt_handler_fn handler);\n"
+        )
         cbs = {c["name"]: c for c in parse_all_headers(include)["callbacks"]}
         self.assertEqual(sorted(cbs), ["datum_func2", "interrupt_handler_fn", "malloc_fn"])
         self.assertEqual(cbs["interrupt_handler_fn"]["params"], [])
         self.assertEqual(cbs["datum_func2"]["returnType"]["c"], "Datum")
-        self.assertEqual([p["cType"] for p in cbs["datum_func2"]["params"]],
-                         ["Datum", "Datum"])
-        self.assertEqual([(p["name"], p["cType"]) for p in cbs["malloc_fn"]["params"]],
-                         [("size", "size_t")])
+        self.assertEqual([p["cType"] for p in cbs["datum_func2"]["params"]], ["Datum", "Datum"])
+        self.assertEqual([(p["name"], p["cType"]) for p in cbs["malloc_fn"]["params"]], [("size", "size_t")])
 
 
 class CatalogEnumNameTests(unittest.TestCase):

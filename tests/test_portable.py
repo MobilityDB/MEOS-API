@@ -14,17 +14,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from parser.portable import (attach_portable_aliases, attach_position_names,
-                             classify_backing_sqlfn)
+from parser.portable import attach_portable_aliases, attach_position_names, classify_backing_sqlfn
 
 MAP = ROOT / "meta" / "portable-aliases.json"
 SCHEMA = ROOT / "meta" / "portable-aliases.schema.json"
 _EXPECTED_FAMILY_SIZES = {
-    "temporalComparison": 6, "everComparison": 6,
-    "alwaysComparison": 6, "distance": 2, "same": 1,
+    "temporalComparison": 6,
+    "everComparison": 6,
+    "alwaysComparison": 6,
+    "distance": 2,
+    "same": 1,
 }
 _EXPECTED_POSITION_SIZES = {
-    "topology": 4, "timePosition": 4, "spaceX": 4, "spaceY": 4, "spaceZ": 4,
+    "topology": 4,
+    "timePosition": 4,
+    "spaceX": 4,
+    "spaceY": 4,
+    "spaceZ": 4,
 }
 
 
@@ -40,11 +46,16 @@ def _stbox_position_functions(skip=()):
     """One stbox function per position or topological operator, named as MobilityDB
     names it (`left_stbox_stbox`, @sqlfn stboxLeft, @sqlop <<)."""
     d = json.loads(MAP.read_text())
-    return [{"name": f"{p['position']}_stbox_stbox",
-             "sqlfn": "stbox" + p["position"][0].upper() + p["position"][1:],
-             "sqlop": p["operator"]}
-            for fam in d["positionFamilies"].values() for p in fam
-            if p["operator"] not in skip]
+    return [
+        {
+            "name": f"{p['position']}_stbox_stbox",
+            "sqlfn": "stbox" + p["position"][0].upper() + p["position"][1:],
+            "sqlop": p["operator"],
+        }
+        for fam in d["positionFamilies"].values()
+        for p in fam
+        if p["operator"] not in skip
+    ]
 
 
 class MappingFileTests(unittest.TestCase):
@@ -52,41 +63,48 @@ class MappingFileTests(unittest.TestCase):
         self.d = json.loads(MAP.read_text())
 
     def test_families_complete_and_sized(self):
-        self.assertEqual(set(self.d["families"]),
-                         set(_EXPECTED_FAMILY_SIZES))
+        self.assertEqual(set(self.d["families"]), set(_EXPECTED_FAMILY_SIZES))
         for fam, n in _EXPECTED_FAMILY_SIZES.items():
             self.assertEqual(len(self.d["families"][fam]), n, fam)
 
     def test_position_families_complete_and_sized(self):
-        self.assertEqual(set(self.d["positionFamilies"]),
-                         set(_EXPECTED_POSITION_SIZES))
+        self.assertEqual(set(self.d["positionFamilies"]), set(_EXPECTED_POSITION_SIZES))
         for fam, n in _EXPECTED_POSITION_SIZES.items():
             self.assertEqual(len(self.d["positionFamilies"][fam]), n, fam)
 
     def test_known_mappings_verbatim(self):
-        flat = {p["operator"]: p["bareName"]
-                for fam in self.d["families"].values() for p in fam}
-        for op, bn in [("#=", "tEqual"),
-                       ("#<>", "tNotEqual"), ("?=", "eEqual"), ("%=", "aEqual"),
-                       ("|=|", "nearestApproachDistance"), ("~=", "same")]:
+        flat = {p["operator"]: p["bareName"] for fam in self.d["families"].values() for p in fam}
+        for op, bn in [
+            ("#=", "tEqual"),
+            ("#<>", "tNotEqual"),
+            ("?=", "eEqual"),
+            ("%=", "aEqual"),
+            ("|=|", "nearestApproachDistance"),
+            ("~=", "same"),
+        ]:
             self.assertEqual(flat[op], bn)
         self.assertEqual(sum(_EXPECTED_FAMILY_SIZES.values()), 21)
         self.assertEqual(len(flat), 21)
 
     def test_known_positions_verbatim(self):
-        flat = {p["operator"]: p["position"]
-                for fam in self.d["positionFamilies"].values() for p in fam}
-        for op, pos in [("&&", "overlaps"), ("@>", "contains"),
-                        ("<@", "contained"), ("-|-", "adjacent"),
-                        ("<<#", "before"), ("#&>", "overafter"),
-                        ("<<", "left"), ("&>", "overright"),
-                        ("|&>", "overabove"), ("/&>", "overback")]:
+        flat = {p["operator"]: p["position"] for fam in self.d["positionFamilies"].values() for p in fam}
+        for op, pos in [
+            ("&&", "overlaps"),
+            ("@>", "contains"),
+            ("<@", "contained"),
+            ("-|-", "adjacent"),
+            ("<<#", "before"),
+            ("#&>", "overafter"),
+            ("<<", "left"),
+            ("&>", "overright"),
+            ("|&>", "overabove"),
+            ("/&>", "overback"),
+        ]:
             self.assertEqual(flat[op], pos)
         self.assertEqual(sum(_EXPECTED_POSITION_SIZES.values()), 20)
         self.assertEqual(len(flat), 20)
         # a position or topological operator has names by class, never a bare name
-        bare_ops = {p["operator"]
-                    for fam in self.d["families"].values() for p in fam}
+        bare_ops = {p["operator"] for fam in self.d["families"].values() for p in fam}
         self.assertFalse(set(flat) & bare_ops)
 
     def test_scope_correction_no_exclusion(self):
@@ -106,8 +124,7 @@ class MappingFileTests(unittest.TestCase):
         # PR #8 review item #2: every alreadyCanonical entry declares its
         # `kind` so downstream codegens discriminate by field, not by guessing.
         for entry in self.d["alreadyCanonical"]:
-            self.assertIn("kind", entry,
-                          f"alreadyCanonical entry missing `kind`: {entry}")
+            self.assertIn("kind", entry, f"alreadyCanonical entry missing `kind`: {entry}")
             self.assertIn(entry["kind"], ("family", "functions"))
             if entry["kind"] == "family":
                 for k in ("family", "operators", "pattern"):
@@ -116,18 +133,14 @@ class MappingFileTests(unittest.TestCase):
                 self.assertIn("functions", entry)
 
     def test_already_canonical_and_provenance(self):
-        funcs = {f for a in self.d["alreadyCanonical"]
-                 if a.get("kind") == "functions"
-                 for f in a["functions"]}
+        funcs = {f for a in self.d["alreadyCanonical"] if a.get("kind") == "functions" for f in a["functions"]}
         self.assertIn("eIntersects", funcs)
         self.assertIn("atTime", funcs)
-        self.assertEqual(self.d["provenance"]["nativePR"][:14],
-                         "MobilityDB#107")
+        self.assertEqual(self.d["provenance"]["nativePR"][:14], "MobilityDB#107")
 
     def test_explicit_backing_verified(self):
         # verified (not guessed): nearestApproachDistance ↔ nad_*
-        self.assertEqual(self.d["explicitBacking"],
-                         {"nearestApproachDistance": ["nad"]})
+        self.assertEqual(self.d["explicitBacking"], {"nearestApproachDistance": ["nad"]})
 
     def test_schema_validation(self):
         """PR #8 review item #3: catch shape regressions earlier than the
@@ -155,8 +168,7 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(len(pa["byOperator"]), 21)
         self.assertEqual(len(pa["byBareName"]), 21)
         self.assertIn("cbuffer", pa["scope"]["inScopeTypeFamilies"])
-        self.assertEqual(pa["explicitBacking"],
-                         {"nearestApproachDistance": ["nad"]})
+        self.assertEqual(pa["explicitBacking"], {"nearestApproachDistance": ["nad"]})
         # the 20 operators named by class, with their stem, and no bare name
         self.assertEqual(pa["byPositionOperator"]["<<"], "left")
         self.assertEqual(pa["byPositionOperator"]["<<#"], "before")
@@ -166,8 +178,7 @@ class AttachTests(unittest.TestCase):
         for op, name in (("<<", "left"), ("&&", "overlaps"), ("@>", "contains")):
             self.assertNotIn(op, pa["byOperator"])
             self.assertNotIn(name, pa["byBareName"])
-        self.assertEqual(set(pa["positionFamilies"]),
-                         set(_EXPECTED_POSITION_SIZES))
+        self.assertEqual(set(pa["positionFamilies"]), set(_EXPECTED_POSITION_SIZES))
 
     def test_missing_file_is_noop(self):
         idl = attach_portable_aliases({"x": 1}, ROOT / "nope.json")
@@ -179,12 +190,17 @@ class AttachTests(unittest.TestCase):
         # is the operator's bare alias. classify_backing_sqlfn must flag it and record
         # publicSqlName. A topological operator has names by class, so its tag is not a
         # backing tag of a bare name.
-        idl = attach_portable_aliases({"functions": [
-            {"name": "Same_stbox_stbox",     "sqlfn": "same_bbox",     "sqlop": "~="},
-            {"name": "Contains_tbox_tnumber", "sqlfn": "contains_bbox", "sqlop": "@>"},
-            {"name": "Left_stbox_stbox",     "sqlfn": "stboxLeft",     "sqlop": "<<"},
-            {"name": "Tpoint_trajectory",    "sqlfn": "trajectory"},
-        ]}, MAP)
+        idl = attach_portable_aliases(
+            {
+                "functions": [
+                    {"name": "Same_stbox_stbox", "sqlfn": "same_bbox", "sqlop": "~="},
+                    {"name": "Contains_tbox_tnumber", "sqlfn": "contains_bbox", "sqlop": "@>"},
+                    {"name": "Left_stbox_stbox", "sqlfn": "stboxLeft", "sqlop": "<<"},
+                    {"name": "Tpoint_trajectory", "sqlfn": "trajectory"},
+                ]
+            },
+            MAP,
+        )
         idl = classify_backing_sqlfn(idl)
         by = {f["name"]: f for f in idl["functions"]}
         # the _bbox backing tag of a bare name is flagged with that name
@@ -199,8 +215,7 @@ class AttachTests(unittest.TestCase):
 
     def test_backing_sqlfn_noop_without_aliases(self):
         # No portableAliases attached -> nothing to classify, no crash.
-        idl = classify_backing_sqlfn({"functions": [
-            {"name": "X", "sqlfn": "same_bbox", "sqlop": "~="}]})
+        idl = classify_backing_sqlfn({"functions": [{"name": "X", "sqlfn": "same_bbox", "sqlop": "~="}]})
         self.assertNotIn("sqlfnBackingOnly", idl["functions"][0])
 
     def test_position_names_by_class(self):
@@ -208,18 +223,17 @@ class AttachTests(unittest.TestCase):
         # @sqlfn of the functions whose @sqlop it is; the class is the name less
         # the stem.
         fns = _stbox_position_functions() + [
-            {"name": "left_set_set",         "sqlfn": "setLeft",  "sqlop": "<<"},
+            {"name": "left_set_set", "sqlfn": "setLeft", "sqlop": "<<"},
             {"name": "left_tnumber_tnumber", "sqlfn": "tboxLeft", "sqlop": "<<"},
-            {"name": "left_tbox_tbox",       "sqlfn": "tboxLeft", "sqlop": "<<"},
-            {"name": "contains_set_value",   "sqlfn": "setContains", "sqlop": "@>"},
-            {"name": "overlaps_span_span",   "sqlfn": "spanOverlaps", "sqlop": "&&"},
-            {"name": "same_stbox_stbox",     "sqlfn": "same_bbox", "sqlop": "~="},
+            {"name": "left_tbox_tbox", "sqlfn": "tboxLeft", "sqlop": "<<"},
+            {"name": "contains_set_value", "sqlfn": "setContains", "sqlop": "@>"},
+            {"name": "overlaps_span_span", "sqlfn": "spanOverlaps", "sqlop": "&&"},
+            {"name": "same_stbox_stbox", "sqlfn": "same_bbox", "sqlop": "~="},
         ]
         idl = attach_portable_aliases({"functions": fns}, MAP)
         pn = attach_position_names(idl)["portableAliases"]["positionNames"]
         self.assertEqual(len(pn), 20)
-        self.assertEqual(pn["<<"], {"set": "setLeft", "stbox": "stboxLeft",
-                                    "tbox": "tboxLeft"})
+        self.assertEqual(pn["<<"], {"set": "setLeft", "stbox": "stboxLeft", "tbox": "tboxLeft"})
         self.assertEqual(pn["&&"], {"span": "spanOverlaps", "stbox": "stboxOverlaps"})
         self.assertEqual(pn["@>"], {"set": "setContains", "stbox": "stboxContains"})
         self.assertEqual(pn["-|-"], {"stbox": "stboxAdjacent"})
@@ -231,10 +245,8 @@ class AttachTests(unittest.TestCase):
     def test_position_name_without_its_class_raises(self):
         # @sqlop << over an @sqlfn that is not <class>Left: the tags and the
         # mapping disagree, which must fail loudly rather than reach a binding.
-        for sqlfn, op in (("temporal_left", "<<"), ("Left", "<<"),
-                          ("contains_bbox", "@>"), ("overlaps", "&&")):
-            fns = _stbox_position_functions() + [
-                {"name": "x_temporal_temporal", "sqlfn": sqlfn, "sqlop": op}]
+        for sqlfn, op in (("temporal_left", "<<"), ("Left", "<<"), ("contains_bbox", "@>"), ("overlaps", "&&")):
+            fns = _stbox_position_functions() + [{"name": "x_temporal_temporal", "sqlfn": sqlfn, "sqlop": op}]
             idl = attach_portable_aliases({"functions": fns}, MAP)
             with self.assertRaises(ValueError):
                 attach_position_names(idl)
@@ -243,63 +255,65 @@ class AttachTests(unittest.TestCase):
         # #test_position_names_by_class on stable-1.3, which spells every name
         # <class>_<stem>, a temporal operand taking the class temporal; the class
         # is the name less _<stem>.
-        fns = [dict(f, sqlfn=f["sqlfn"].replace("stbox", "stbox_", 1).lower())
-               for f in _stbox_position_functions()] + [
+        fns = [dict(f, sqlfn=f["sqlfn"].replace("stbox", "stbox_", 1).lower()) for f in _stbox_position_functions()] + [
             {"name": "left_temporal_temporal", "sqlfn": "temporal_left", "sqlop": "<<"},
-            {"name": "left_span_span",         "sqlfn": "span_left",     "sqlop": "<<"},
+            {"name": "left_span_span", "sqlfn": "span_left", "sqlop": "<<"},
         ]
         idl = attach_portable_aliases({"functions": fns}, MAP)
         pn = attach_position_names(idl)["portableAliases"]["positionNames"]
-        self.assertEqual(pn["<<"], {"span": "span_left", "stbox": "stbox_left",
-                                    "temporal": "temporal_left"})
+        self.assertEqual(pn["<<"], {"span": "span_left", "stbox": "stbox_left", "temporal": "temporal_left"})
         self.assertEqual(pn["&</"], {"stbox": "stbox_overfront"})
 
     def test_position_names_in_two_spellings_raise(self):
         # #test_position_name_without_its_class_raises across spellings: one catalog
         # spells its names one way, so a <class>_<stem> name among <class><Stem>
         # ones, or the reverse, is a tag the release line does not state.
-        for fns in (_stbox_position_functions() + [
-                        {"name": "left_span_span", "sqlfn": "span_left", "sqlop": "<<"}],
-                    [dict(f, sqlfn=f["sqlfn"].replace("stbox", "stbox_", 1).lower())
-                     for f in _stbox_position_functions()] + [
-                        {"name": "left_span_span", "sqlfn": "spanLeft", "sqlop": "<<"}]):
+        for fns in (
+            _stbox_position_functions() + [{"name": "left_span_span", "sqlfn": "span_left", "sqlop": "<<"}],
+            [dict(f, sqlfn=f["sqlfn"].replace("stbox", "stbox_", 1).lower()) for f in _stbox_position_functions()]
+            + [{"name": "left_span_span", "sqlfn": "spanLeft", "sqlop": "<<"}],
+        ):
             idl = attach_portable_aliases({"functions": fns}, MAP)
             with self.assertRaisesRegex(ValueError, "spells"):
                 attach_position_names(idl)
 
     def test_position_operator_without_function_raises(self):
-        idl = attach_portable_aliases(
-            {"functions": _stbox_position_functions(skip=("/&>",))}, MAP)
+        idl = attach_portable_aliases({"functions": _stbox_position_functions(skip=("/&>",))}, MAP)
         with self.assertRaisesRegex(ValueError, "/&>"):
             attach_position_names(idl)
 
     def test_position_names_noop_without_aliases(self):
-        idl = attach_position_names({"functions": [
-            {"name": "left_stbox_stbox", "sqlfn": "stboxLeft", "sqlop": "<<"}]})
+        idl = attach_position_names({"functions": [{"name": "left_stbox_stbox", "sqlfn": "stboxLeft", "sqlop": "<<"}]})
         self.assertNotIn("portableAliases", idl)
 
     def test_duplicate_detection(self):
-        bad = {"families": {"a": [{"operator": "&&", "bareName": "x"},
-                                  {"operator": "@>", "bareName": "x"}]},
-               "positionFamilies": {},
-               "provenance": {}, "alreadyCanonical": [], "scope": {},
-               "notes": []}
+        bad = {
+            "families": {"a": [{"operator": "&&", "bareName": "x"}, {"operator": "@>", "bareName": "x"}]},
+            "positionFamilies": {},
+            "provenance": {},
+            "alreadyCanonical": [],
+            "scope": {},
+            "notes": [],
+        }
         with self.assertRaises(ValueError):
             _attach_map(bad)
 
     def test_position_duplicate_detection(self):
-        base = {"families": {"a": [{"operator": "&&", "bareName": "overlaps"}]},
-                "provenance": {}, "alreadyCanonical": [], "scope": {},
-                "notes": []}
+        base = {
+            "families": {"a": [{"operator": "&&", "bareName": "overlaps"}]},
+            "provenance": {},
+            "alreadyCanonical": [],
+            "scope": {},
+            "notes": [],
+        }
         for positions in (
-                # one operator both a bare name and a position
-                [{"operator": "&&", "position": "left"}],
-                # one operator two positions
-                [{"operator": "<<", "position": "left"},
-                 {"operator": "<<", "position": "right"}],
-                # one position two operators
-                [{"operator": "<<", "position": "left"},
-                 {"operator": ">>", "position": "left"}]):
+            # one operator both a bare name and a position
+            [{"operator": "&&", "position": "left"}],
+            # one operator two positions
+            [{"operator": "<<", "position": "left"}, {"operator": "<<", "position": "right"}],
+            # one position two operators
+            [{"operator": "<<", "position": "left"}, {"operator": ">>", "position": "left"}],
+        ):
             with self.assertRaises(ValueError):
                 _attach_map(dict(base, positionFamilies={"p": positions}))
 

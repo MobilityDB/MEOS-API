@@ -5,6 +5,7 @@ The synthetic SQL is written in a temporary directory as #CompositionTests of
 tests/test_compositions.py writes it; the contract tests read the generated catalog, as
 tests/test_sqltypes.py does. Plain unittest, no pytest dependency.
 """
+
 import json
 import sys
 import tempfile
@@ -52,17 +53,18 @@ CREATE CAST (int4range AS intspan) WITH FUNCTION span(int4range);
 
 
 def fn(name, wrapper, sigs, api="public"):
-    return {"name": name, "api": api, "mdbC": wrapper,
-            "sqlSignatures": [{"args": a} for a in sigs]}
+    return {"name": name, "api": api, "mdbC": wrapper, "sqlSignatures": [{"args": a} for a in sigs]}
 
 
 def _idl():
-    return {"functions": [
-        fn("tfloat_to_tint", "Tfloat_to_tint", [["tfloat"]]),
-        fn("int_to_set", "Value_to_set", [["integer"]]),
-        fn("float_to_set", "Value_to_set", [["float"]]),
-        fn("value_set", "Value_to_set", [["integer"], ["float"]], api="internal"),
-    ]}
+    return {
+        "functions": [
+            fn("tfloat_to_tint", "Tfloat_to_tint", [["tfloat"]]),
+            fn("int_to_set", "Value_to_set", [["integer"]]),
+            fn("float_to_set", "Value_to_set", [["float"]]),
+            fn("value_set", "Value_to_set", [["integer"], ["float"]], api="internal"),
+        ]
+    }
 
 
 class SqlCastTests(unittest.TestCase):
@@ -82,10 +84,16 @@ class SqlCastTests(unittest.TestCase):
         self.assertEqual((self.n, self.nfn), (6, 3))
 
     def test_a_cast_through_its_wrapper(self):
-        self.assertEqual(self.casts[("tfloat", "tint")], {
-            "source": "tfloat", "target": "tint", "context": "explicit",
-            "sqlFunction": {"name": "tint", "args": ["tfloat"]},
-            "function": "tfloat_to_tint"})
+        self.assertEqual(
+            self.casts[("tfloat", "tint")],
+            {
+                "source": "tfloat",
+                "target": "tint",
+                "context": "explicit",
+                "sqlFunction": {"name": "tint", "args": ["tfloat"]},
+                "function": "tfloat_to_tint",
+            },
+        )
 
     def test_a_generic_wrapper_told_apart_by_the_signature(self):
         self.assertEqual(self.casts[("integer", "intset")]["function"], "int_to_set")
@@ -99,9 +107,10 @@ class SqlCastTests(unittest.TestCase):
         self.assertNotIn("function", c)
 
     def test_a_binary_cast(self):
-        self.assertEqual(self.casts[("quadbin", "bigint")], {
-            "source": "quadbin", "target": "bigint", "context": "assignment",
-            "binary": True})
+        self.assertEqual(
+            self.casts[("quadbin", "bigint")],
+            {"source": "quadbin", "target": "bigint", "context": "assignment", "binary": True},
+        )
 
     def test_a_type_meos_does_not_have(self):
         self.assertNotIn("function", self.casts[("int4range", "intspan")])

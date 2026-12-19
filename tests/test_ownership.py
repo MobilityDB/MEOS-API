@@ -9,6 +9,7 @@ marks an argument the result replaces, when the result has its type, and one the
 modifies otherwise (#extract_param_directions). The sample functions name no MEOS
 function: each is the smallest declaration stating one case.
 """
+
 import copy
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ from pathlib import Path
 from parser.nullable import extract_param_docs
 from parser.ownership import attach_ownership
 
-SAMPLE = '''
+SAMPLE = """
 /**
  * @ingroup meos_temporal
  * @brief Free a tree
@@ -139,7 +140,7 @@ Cursor *
 cursor_open(const Tree *tree, const Box *query)
 {
 }
-'''
+"""
 
 
 def _param(name, ctype):
@@ -153,26 +154,25 @@ def _function(name, ret, params):
     return {"name": name, "returnType": {"c": ret, "canonical": ret}, "params": params}
 
 
-IDL = {"functions": [
-    _function("tree_free", "void", [_param("tree", "Tree *")]),
-    _function("value_arr_free", "void", [_param("arr", "Value *"), _param("count", "int")]),
-    _function("list_destroy", "void", [_param("list", "List *")]),
-    _function("list_destroy_all", "void", [_param("list", "List *")]),
-    _function("tree_make", "Tree *", []),
-    _function("type_name", "const char *", [_param("type", "int")]),
-    _function("list_make", "List *", []),
-    _function("value_transfn", "State *",
-              [_param("state", "State *"), _param("temp", "const Temporal *")]),
-    _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
-    _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
-    _function("library_context", "Context *", []),
-    _function("cursor_open", "Cursor *",
-              [_param("tree", "const Tree *"), _param("query", "const Box *")]),
-]}
+IDL = {
+    "functions": [
+        _function("tree_free", "void", [_param("tree", "Tree *")]),
+        _function("value_arr_free", "void", [_param("arr", "Value *"), _param("count", "int")]),
+        _function("list_destroy", "void", [_param("list", "List *")]),
+        _function("list_destroy_all", "void", [_param("list", "List *")]),
+        _function("tree_make", "Tree *", []),
+        _function("type_name", "const char *", [_param("type", "int")]),
+        _function("list_make", "List *", []),
+        _function("value_transfn", "State *", [_param("state", "State *"), _param("temp", "const Temporal *")]),
+        _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
+        _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
+        _function("library_context", "Context *", []),
+        _function("cursor_open", "Cursor *", [_param("tree", "const Tree *"), _param("query", "const Box *")]),
+    ]
+}
 
 
 class OwnershipTests(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         src = Path(self.tmp.name) / "src"
@@ -204,8 +204,7 @@ class OwnershipTests(unittest.TestCase):
 
     def test_a_type_with_two_releasers_states_none(self):
         self.assertNotIn("releasedBy", self.fn["list_make"])
-        self.assertEqual(self.counts["several"]["List *"],
-                         ["list_destroy", "list_destroy_all"])
+        self.assertEqual(self.counts["several"]["List *"], ["list_destroy", "list_destroy_all"])
 
     def test_a_freed_argument_beside_a_count_still_names_the_releaser(self):
         self.assertEqual(self.entry("value_arr_free", "arr")["ownership"], "freed")
@@ -225,8 +224,7 @@ class OwnershipTests(unittest.TestCase):
     def test_the_tag_leaves_the_parameter_description(self):
         docs = extract_param_docs(self.tmp.name)
         self.assertEqual(docs["value_arr_free"]["arr"], "Array")
-        self.assertEqual(docs["cursor_open"]["tree"],
-                         "Tree the cursor reads until it is closed")
+        self.assertEqual(docs["cursor_open"]["tree"], "Tree the cursor reads until it is closed")
 
     def test_an_argument_tagged_borrowed_is_borrowed_by_the_result(self):
         self.assertEqual(self.entry("cursor_open", "tree")["ownership"], "borrowed")
@@ -235,12 +233,11 @@ class OwnershipTests(unittest.TestCase):
 
     def test_a_borrowed_argument_counts_apart_from_borrowed_results(self):
         self.assertEqual(self.counts["borrowedParams"], 1)
-        self.assertEqual(self.counts["borrowed"],
-                         sum(f.get("ownership") == "borrowed" for f in self.fn.values()))
+        self.assertEqual(self.counts["borrowed"], sum(f.get("ownership") == "borrowed" for f in self.fn.values()))
 
 
 # Struct bodies a family header keeps, which the installed headers declare opaque.
-LAYOUTS = '''
+LAYOUTS = """
 struct Pose
 {
   int32 vl_len_;        /**< varlena header */
@@ -259,7 +256,7 @@ struct Walker
   int count;
   int (*step)(int);     /**< a callback */
 };
-'''
+"""
 
 
 class ReleaseTests(unittest.TestCase):

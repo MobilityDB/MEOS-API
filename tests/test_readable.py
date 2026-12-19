@@ -15,8 +15,11 @@ from parser.readable import attach_readable_names
 def _idl(*names):
     """An object model of one class whose operators take the names given, as #_idl of
     #EnumTextTest builds its enumerations."""
-    return {"objectModel": {"classes": {"Temporal": {
-        "methods": [], "operators": [{"function": n.lower(), "ooName": n} for n in names]}}}}
+    return {
+        "objectModel": {
+            "classes": {"Temporal": {"methods": [], "operators": [{"function": n.lower(), "ooName": n} for n in names]}}
+        }
+    }
 
 
 def _readable(idl):
@@ -26,7 +29,6 @@ def _readable(idl):
 
 
 class ReadableNameTest(unittest.TestCase):
-
     def test_ever_and_always_spell_out_their_reading(self):
         idl, n = attach_readable_names(_idl("eLessThan", "aIntersects"))
         self.assertEqual(_readable(idl), {"eLessThan": "everLessThan", "aIntersects": "alwaysIntersects"})

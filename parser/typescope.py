@@ -27,6 +27,7 @@ from outside. Rather than guess — one guess keeps a wrong signature list, the
 other drops a real registration — such a function must be listed in
 `meta/type-scope.json`, and `require_scopes` fails on any that is not.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,39 +38,45 @@ from parser.typerelations import MEOSTYPE_PARAM, catalog_rows, type_names
 
 # A declared scope of "*" means the function serves every overload its wrapper
 # declares — the legitimate generic case, stated rather than guessed.
-EVERY_OVERLOAD = '*'
+EVERY_OVERLOAD = "*"
 
-_META = Path(__file__).resolve().parent.parent / 'meta' / 'type-scope.json'
+_META = Path(__file__).resolve().parent.parent / "meta" / "type-scope.json"
 
-_PREDICATE = re.compile(r'^(\w+)\(' + MEOSTYPE_PARAM + r' type\)\n\{\n(.*?)\n\}', re.S | re.M)
-_MEOS_TYPE = re.compile(r'\bT_[A-Z0-9_]+\b')
-_VALIDATE = re.compile(r'\bVALIDATE_[A-Z0-9_]+\b')
-_C_PARAM = re.compile(r'\b(?:const\s+)?(\w+)\s*\*?\s*\w+\s*[,)]')
-_FN_OPEN = re.compile(r'^(\w+)\((.*)$')
+_PREDICATE = re.compile(r"^(\w+)\(" + MEOSTYPE_PARAM + r" type\)\n\{\n(.*?)\n\}", re.S | re.M)
+_MEOS_TYPE = re.compile(r"\bT_[A-Z0-9_]+\b")
+_VALIDATE = re.compile(r"\bVALIDATE_[A-Z0-9_]+\b")
+_C_PARAM = re.compile(r"\b(?:const\s+)?(\w+)\s*\*?\s*\w+\s*[,)]")
+_FN_OPEN = re.compile(r"^(\w+)\((.*)$")
 
 # The catalog fields relating a container type to the type it is built over.
-_RELATIONS = ('settype_basetype', 'spantype_basetype', 'temptype_basetype',
-              'spansettype_spantype')
+_RELATIONS = ("settype_basetype", "spantype_basetype", "temptype_basetype", "spansettype_spantype")
 
 # `T_UNKNOWN` is the catalog's placeholder, not a type a function can serve.
-_NOT_A_TYPE = {'unknown'}
+_NOT_A_TYPE = {"unknown"}
 
 # The C spelling of each MEOS base type. `GSERIALIZED` covers both geometry and
 # geography, which is why a C parameter of that type widens to the pair. A cell
 # identifier's C typedef is not its type name lowercased for every grid
 # (`S2CellId` spells `s2cell`), so the three grids are stated, not inferred.
 C_BASE_TYPES = {
-    'int': 'int4', 'int32': 'int4', 'int64': 'int8', 'double': 'float8',
-    'bool': 'bool', 'text': 'text', 'DateADT': 'date',
-    'TimestampTz': 'timestamptz', 'Interval': 'interval',
-    'GSERIALIZED': ('geometry', 'geography'),
-    'H3Index': 'h3index', 'Quadbin': 'quadbin', 'S2CellId': 's2cell',
+    "int": "int4",
+    "int32": "int4",
+    "int64": "int8",
+    "double": "float8",
+    "bool": "bool",
+    "text": "text",
+    "DateADT": "date",
+    "TimestampTz": "timestamptz",
+    "Interval": "interval",
+    "GSERIALIZED": ("geometry", "geography"),
+    "H3Index": "h3index",
+    "Quadbin": "quadbin",
+    "S2CellId": "s2cell",
 }
 
 # PostgreSQL's spelling of the MEOS base types: a SQL signature says `integer`
 # where `meostype_name` says `int4`, so a scope must be compared in both.
-SQL_ALIASES = {'int4': 'integer', 'int8': 'bigint', 'float8': 'float',
-               'bool': 'boolean'}
+SQL_ALIASES = {"int4": "integer", "int8": "bigint", "float8": "float", "bool": "boolean"}
 
 
 def sql_spellings(types):
@@ -82,22 +89,21 @@ class TypeFacts:
     MEOS's own catalog rather than restated here."""
 
     def __init__(self, meos_src: str | Path):
-        src = (Path(meos_src) / 'src/temporal/meos_catalog.c').read_text(errors='ignore')
+        src = (Path(meos_src) / "src/temporal/meos_catalog.c").read_text(errors="ignore")
         self.name = {e: n for e, n in type_names(src).items() if n not in _NOT_A_TYPE}
         self.names = set(self.name.values())
         self.klass = {}
         for m in _PREDICATE.finditer(src):
-            members = {self.name[t] for t in _MEOS_TYPE.findall(m.group(2))
-                       if t in self.name}
+            members = {self.name[t] for t in _MEOS_TYPE.findall(m.group(2)) if t in self.name}
             if members:
                 self.klass[m.group(1)] = members
         self.container = {}
-        for outer, fields in catalog_rows(src, 'MEOS_RELTYPE_CATALOG'):
+        for outer, fields in catalog_rows(src, "MEOS_RELTYPE_CATALOG"):
             for field in _RELATIONS:
                 inner = fields.get(field)
                 if outer in self.name and inner in self.name:
                     self.container.setdefault(self.name[inner], set()).add(self.name[outer])
-        self.validate = self._read_validate_macros(Path(meos_src) / 'include')
+        self.validate = self._read_validate_macros(Path(meos_src) / "include")
 
     def _read_validate_macros(self, include_dir: Path) -> dict:
         """What each `VALIDATE_*` macro constrains its argument to, read from the
@@ -106,15 +112,13 @@ class TypeFacts:
         through `ensure_tgeo_type_all` — a name-shaped guess would see only the
         first kind and miss every class macro."""
         out = {}
-        for hf in include_dir.rglob('*.h'):
-            text = hf.read_text(errors='ignore')
-            for m in re.finditer(r'#\s*define\s+(VALIDATE_[A-Z0-9_]+)\((.*?)\n(?=\s*#|\s*extern|\n)',
-                                 text, re.S):
+        for hf in include_dir.rglob("*.h"):
+            text = hf.read_text(errors="ignore")
+            for m in re.finditer(r"#\s*define\s+(VALIDATE_[A-Z0-9_]+)\((.*?)\n(?=\s*#|\s*extern|\n)", text, re.S):
                 name, body = m.group(1), m.group(2)
-                types = {self.name[t] for t in _MEOS_TYPE.findall(body)
-                         if t in self.name}
+                types = {self.name[t] for t in _MEOS_TYPE.findall(body) if t in self.name}
                 for pred, members in self.klass.items():
-                    if re.search(rf'\b(?:ensure_)?{re.escape(pred)}\s*\(', body):
+                    if re.search(rf"\b(?:ensure_)?{re.escape(pred)}\s*\(", body):
                         types |= members
                 if types:
                     out.setdefault(name, set()).update(types)
@@ -136,48 +140,49 @@ class TypeFacts:
 def read_bodies(meos_src: str | Path) -> tuple[dict, dict]:
     """Every MEOS function's body text and parameter list, keyed by name."""
     bodies, params = {}, {}
-    for cf in Path(meos_src, 'src').rglob('*.c'):
+    for cf in Path(meos_src, "src").rglob("*.c"):
         cur, buf = None, []
-        for line in cf.read_text(errors='ignore').split('\n'):
+        for line in cf.read_text(errors="ignore").split("\n"):
             m = _FN_OPEN.match(line)
             if m:
                 cur, buf = m.group(1), []
                 params.setdefault(cur, m.group(2))
             if cur is not None:
                 buf.append(line)
-                if line == '}':
-                    bodies.setdefault(cur, '\n'.join(buf))
+                if line == "}":
+                    bodies.setdefault(cur, "\n".join(buf))
                     cur = None
     return bodies, params
 
 
-def scope_signals(name: str, facts: TypeFacts, bodies: dict, params: dict,
-                  c_types: dict = C_BASE_TYPES):
+def scope_signals(name: str, facts: TypeFacts, bodies: dict, params: dict, c_types: dict = C_BASE_TYPES):
     """Every type scope MEOS states for this function, as ``(types, signal)``, in the
     order #scope_of trusts them."""
     body = bodies.get(name)
     if body is None:
         return
 
-    stated = {t for macro in _VALIDATE.findall(body)
-              for t in facts.validate.get(macro, ())}
+    stated = {t for macro in _VALIDATE.findall(body) for t in facts.validate.get(macro, ())}
     if stated:
-        yield facts.widen(stated), 'validate'
+        yield facts.widen(stated), "validate"
 
     literals = {facts.name[t] for t in _MEOS_TYPE.findall(body) if t in facts.name}
     if literals:
-        yield facts.widen(literals), 'meostype'
+        yield facts.widen(literals), "meostype"
 
-    members = {t for pred, types in facts.klass.items()
-               if re.search(rf'\b(?:ensure_)?{re.escape(pred)}\s*\(', body)
-               for t in types}
+    members = {
+        t
+        for pred, types in facts.klass.items()
+        if re.search(rf"\b(?:ensure_)?{re.escape(pred)}\s*\(", body)
+        for t in types
+    }
     if members:
-        yield members, 'class'
+        yield members, "class"
 
     # A C parameter names a base type (`int64 i` -> int8, `const Cbuffer *cb` ->
     # cbuffer), and the catalog says which containers are built over it.
     from_params = set()
-    for token in _C_PARAM.findall(params.get(name, '')):
+    for token in _C_PARAM.findall(params.get(name, "")):
         base = c_types.get(token)
         if base is not None:
             from_params.update((base,) if isinstance(base, str) else base)
@@ -186,20 +191,21 @@ def scope_signals(name: str, facts: TypeFacts, bodies: dict, params: dict,
     if from_params:
         widened = facts.widen(from_params)
         if widened - from_params:
-            yield widened, 'cparam'
+            yield widened, "cparam"
 
 
-def scope_of(name: str, facts: TypeFacts, bodies: dict, params: dict,
-             c_types: dict = C_BASE_TYPES) -> tuple[set | None, str]:
+def scope_of(
+    name: str, facts: TypeFacts, bodies: dict, params: dict, c_types: dict = C_BASE_TYPES
+) -> tuple[set | None, str]:
     """This function's type scope and the signal that states it, or
     ``(None, 'none')`` when MEOS states nothing."""
-    return next(scope_signals(name, facts, bodies, params, c_types), (None, 'none'))
+    return next(scope_signals(name, facts, bodies, params, c_types), (None, "none"))
 
 
 def declared_scopes(path: str | Path = _META) -> dict:
     """The scopes stated in `meta/type-scope.json`, keyed by function name."""
     doc = json.loads(Path(path).read_text())
-    return {name: entry['types'] for name, entry in doc['scopes'].items()}
+    return {name: entry["types"] for name, entry in doc["scopes"].items()}
 
 
 def resolve_scope(name, facts, bodies, params, declared):
@@ -209,7 +215,7 @@ def resolve_scope(name, facts, bodies, params, declared):
     a function declared generic, or ``None`` when nothing states it."""
     stated = declared.get(name)
     if stated is not None:
-        return (EVERY_OVERLOAD if stated == EVERY_OVERLOAD else set(stated)), 'declared'
+        return (EVERY_OVERLOAD if stated == EVERY_OVERLOAD else set(stated)), "declared"
     return scope_of(name, facts, bodies, params)
 
 
@@ -231,7 +237,7 @@ def scoped_signatures(name, sigs, facts, bodies, params, declared):
     stated = declared.get(name)
     if stated is not None:
         scope = EVERY_OVERLOAD if stated == EVERY_OVERLOAD else set(stated)
-        return signatures_for(name, sigs, scope), 'declared'
+        return signatures_for(name, sigs, scope), "declared"
     first = None
     for scope, signal in scope_signals(name, facts, bodies, params):
         kept = signatures_for(name, sigs, scope)
@@ -239,7 +245,7 @@ def scoped_signatures(name, sigs, facts, bodies, params, declared):
             return kept, signal
         if first is None:
             first = (kept, signal)
-    return first if first is not None else (list(sigs), 'none')
+    return first if first is not None else (list(sigs), "none")
 
 
 def require_scopes(claimants, facts, bodies, params, declared):
@@ -250,12 +256,12 @@ def require_scopes(claimants, facts, bodies, params, declared):
     registrations. Both are invisible downstream, so an underivable claimant is
     an error the catalog refuses to emit until someone states the answer in
     `meta/type-scope.json`."""
-    missing = sorted(n for n in claimants
-                     if resolve_scope(n, facts, bodies, params, declared)[0] is None)
+    missing = sorted(n for n in claimants if resolve_scope(n, facts, bodies, params, declared)[0] is None)
     if missing:
         raise ValueError(
-            'type scope underivable for %d function(s); state each in '
-            'meta/type-scope.json: %s' % (len(missing), ', '.join(missing)))
+            f"type scope underivable for {len(missing)} function(s); state each in "
+            f"meta/type-scope.json: {', '.join(missing)}"
+        )
 
 
 def signatures_for(name, sigs, scope):
@@ -268,9 +274,9 @@ def signatures_for(name, sigs, scope):
     covered = sql_spellings(scope)
     kept = []
     for sig in sigs:
-        named = set(sig.get('args') or ())
-        if sig.get('ret'):
-            named.add(sig['ret'])
+        named = set(sig.get("args") or ())
+        if sig.get("ret"):
+            named.add(sig["ret"])
         if named & covered:
             kept.append(sig)
     return kept

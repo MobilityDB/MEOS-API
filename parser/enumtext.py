@@ -21,6 +21,7 @@ This states for an enumeration what #state_type_encodings of parser/codecs.py st
 type, the functions that write and read its values as text, and reads a slot as that one does
 (#_cls of parser/codecs.py, #_ptr_depth of parser/enrich.py).
 """
+
 from __future__ import annotations
 
 from parser.codecs import _cls
@@ -36,15 +37,13 @@ def _slot(slot: dict) -> tuple:
 def _is_name(fn: dict, enum: str) -> bool:
     """Whether the function answers the text of a value: `const char *f(<enum>)`."""
     params = fn.get("params") or []
-    return (len(params) == 1 and _slot(params[0]) == (enum, 0)
-            and _slot(fn.get("returnType", {})) == ("char", 1))
+    return len(params) == 1 and _slot(params[0]) == (enum, 0) and _slot(fn.get("returnType", {})) == ("char", 1)
 
 
 def _is_from_string(fn: dict, enum: str) -> bool:
     """Whether the function answers the value of a text: `<enum> f(const char *)`."""
     params = fn.get("params") or []
-    return (len(params) == 1 and _slot(params[0]) == ("char", 1)
-            and _slot(fn.get("returnType", {})) == (enum, 0))
+    return len(params) == 1 and _slot(params[0]) == ("char", 1) and _slot(fn.get("returnType", {})) == (enum, 0)
 
 
 def attach_enum_text(idl: dict) -> tuple[dict, int]:

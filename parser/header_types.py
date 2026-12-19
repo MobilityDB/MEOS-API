@@ -21,25 +21,58 @@ import re
 from pathlib import Path
 
 _COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
-_DECL = re.compile(
-    r"\bextern\b\s+(?P<sig>[^;{}]+?\([^;{}]*\))\s*;", re.DOTALL)
-_FUNC = re.compile(r"^(?P<ret>.+?)\b(?P<name>\w+)\s*\((?P<params>.*)\)$",
-                   re.DOTALL)
+_DECL = re.compile(r"\bextern\b\s+(?P<sig>[^;{}]+?\([^;{}]*\))\s*;", re.DOTALL)
+_FUNC = re.compile(r"^(?P<ret>.+?)\b(?P<name>\w+)\s*\((?P<params>.*)\)$", re.DOTALL)
 
 _SCALARS = {
-    "void", "bool", "_Bool", "char", "signed char", "unsigned char",
-    "short", "unsigned short", "int", "unsigned int", "long",
-    "unsigned long", "long long", "unsigned long long", "size_t",
-    "float", "double", "long double",
+    "void",
+    "bool",
+    "_Bool",
+    "char",
+    "signed char",
+    "unsigned char",
+    "short",
+    "unsigned short",
+    "int",
+    "unsigned int",
+    "long",
+    "unsigned long",
+    "long long",
+    "unsigned long long",
+    "size_t",
+    "float",
+    "double",
+    "long double",
     # scalar typedefs we *want* left resolved to their integer form
-    "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32",
-    "uint64", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t",
-    "uint16_t", "uint32_t", "uint64_t", "TimestampTz", "TimeADT",
-    "DateADT", "Timestamp", "Datum", "meosType", "interpType",
+    "int8",
+    "int16",
+    "int32",
+    "int64",
+    "uint8",
+    "uint16",
+    "uint32",
+    "uint64",
+    "int8_t",
+    "int16_t",
+    "int32_t",
+    "int64_t",
+    "uint8_t",
+    "uint16_t",
+    "uint32_t",
+    "uint64_t",
+    "TimestampTz",
+    "TimeADT",
+    "DateADT",
+    "Timestamp",
+    "Datum",
+    "meosType",
+    "interpType",
     # H3Index / Quadbin / S2CellId are uint64 cell ids: typerecover resolves
     # them to uint64_t, so treat them as scalars here and leave that recovery
     # intact rather than restoring the opaque spelling from the header source.
-    "H3Index", "Quadbin", "S2CellId",
+    "H3Index",
+    "Quadbin",
+    "S2CellId",
 }
 
 
@@ -48,10 +81,7 @@ def _norm(t: str) -> str:
 
 
 def _base(t: str) -> str:
-    return " ".join(
-        re.sub(r"\b(const|volatile|struct|union|enum)\b", " ", t)
-        .replace("*", " ").split()
-    )
+    return " ".join(re.sub(r"\b(const|volatile|struct|union|enum)\b", " ", t).replace("*", " ").split())
 
 
 def _split_params(s: str) -> list:
@@ -75,7 +105,7 @@ def _param_type(p: str) -> str:
     p = p.strip()
     if p in ("void", ""):
         return "void"
-    p = re.sub(r"\[[^\]]*\]", " *", p)            # arr[] -> arr *
+    p = re.sub(r"\[[^\]]*\]", " *", p)  # arr[] -> arr *
     m = re.match(r"^(.*?)(\w+)\s*$", p, re.DOTALL)  # strip trailing name
     return _norm(m.group(1) if m and "*" not in m.group(2) else p)
 
@@ -102,8 +132,7 @@ def _restore(decl_canon: str, header_t: str, enums: set) -> str | None:
     says a distinct named *pointer* opaque type, else ``None``."""
     cb = _base(decl_canon)
     hb, hd = _base(header_t), header_t.count("*")
-    if (hd >= 1 and hb and hb not in _SCALARS and hb not in enums
-            and cb in _SCALARS):
+    if hd >= 1 and hb and hb not in _SCALARS and hb not in enums and cb in _SCALARS:
         return _norm(header_t)
     return None
 
@@ -120,7 +149,7 @@ def reconcile(idl: dict, headers_dir: Path) -> dict:
         fixed = _restore(rt["canonical"], h["ret"], enums)
         if fixed:
             rt["c"] = rt["canonical"] = fixed
-        for p, ht in zip(fn.get("params", []), h["params"]):
+        for p, ht in zip(fn.get("params", []), h["params"], strict=False):
             fixed = _restore(p["canonical"], ht, enums)
             if fixed:
                 p["cType"] = p["canonical"] = fixed
