@@ -349,6 +349,16 @@ indirection level through the `ensure_*` argument guards (tagged
 no-op and `errors.status = "source-unavailable"` — an honest signal,
 never a fabricated empty set.
 
+`objectModel.errors` also states the error every binding raises for a
+code: `base` names the base, `MeosException`, and every code but
+`MEOS_SUCCESS` carries `exception`, `Meos` + the code's words +
+`Exception`, the code read without `MEOS_ERR_` or `MEOS_`, each word
+capitalized and the acronyms spelled as the member names spell them
+(`MEOS_ERR_TEXT_INPUT`: `MeosTextInputException`, `MEOS_ERR_MFJSON_INPUT`:
+`MeosMFJSONInputException`, `MEOS_ERR_GEOJSON_OUTPUT`:
+`MeosGeoJSONOutputException`). A binding declares the base and one error
+directly under it per code, under these names, and derives none.
+
 ## Irregularities (corrections worklist)
 
 Making the implicit model explicit surfaces irregularities in *both*

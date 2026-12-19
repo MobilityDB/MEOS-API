@@ -1065,7 +1065,23 @@ _ACRONYMS = {"wkb": "WKB", "ewkb": "EWKB", "hexwkb": "HexWKB",
              "hexewkb": "HexEWKB", "wkt": "WKT", "ewkt": "EWKT",
              "mfjson": "MFJSON", "mvt": "MVT", "mvtgeom": "MVTGeom",
              "geojson": "GeoJSON",
-             "gml": "GML", "kml": "KML", "srid": "SRID", "srs": "SRS"}
+             "gml": "GML", "kml": "KML", "srid": "SRID", "srs": "SRS",
+             "json": "JSON", "sql": "SQL"}
+
+# The error every binding raises for a MEOS error code: one base and, under it,
+# one error per code but `MEOS_SUCCESS`, named `Meos` + the code's words +
+# `Exception`, the code read without `MEOS_ERR_` or `MEOS_`, each word
+# capitalized and the acronyms spelled as #_ACRONYMS states
+# (`MEOS_ERR_MFJSON_INPUT`: `MeosMFJSONInputException`). The catalog states each
+# name, so a binding declares it and derives none.
+ERROR_BASE = "MeosException"
+
+
+def exception_name(code: str) -> str:
+    """The name of the error a binding raises for the MEOS error code `code`."""
+    words = re.sub(r"^MEOS_(ERR_)?", "", code).lower().split("_")
+    return ("Meos" + "".join(_ACRONYMS.get(w, w[:1].upper() + w[1:]) for w in words)
+            + "Exception")
 
 # Generic superclass / companion tokens a method may carry when its scope is
 # not the leaf class itself (``temporal_*`` on a concrete type, ``set_*`` on a
@@ -1666,6 +1682,9 @@ def attach_object_model(idl: dict, path: Path,
 
     # Error contract
     errors = dict(model["errors"])
+    errors["base"] = ERROR_BASE
+    errors["codes"] = [dict(c, exception=exception_name(c["name"])) if c["value"] else dict(c)
+                       for c in model["errors"]["codes"]]
     if mobilitydb_src and Path(mobilitydb_src).exists():
         raises = _scan_errors(Path(mobilitydb_src), public)
         errors["status"] = "scanned"

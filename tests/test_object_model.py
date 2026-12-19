@@ -26,7 +26,8 @@ from parser.object_model import (MembershipUnavailable, byreference_basetypes,
                                   predicate_temptypes,
                                   release_nodes)
 from parser.object_model import (
-    _scan_errors, attach_object_model, find_mobilitydb_src)
+    ERROR_BASE, _scan_errors, attach_object_model, exception_name,
+    find_mobilitydb_src)
 
 MODEL = ROOT / "meta" / "object-model.json"
 _INTERNAL = {"T_TDOUBLE2", "T_TDOUBLE3", "T_TDOUBLE4"}  # not public classes
@@ -1123,8 +1124,27 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(om["errors"]["raises"], {})       # not fabricated
         # The contract's codes carry through with no source; how many there are
         # is the model's to state, and a literal here is one more copy of it.
-        self.assertEqual(om["errors"]["codes"],
+        self.assertEqual([{k: v for k, v in c.items() if k != "exception"}
+                          for c in om["errors"]["codes"]],
                          json.loads(MODEL.read_text())["errors"]["codes"])
+
+    def test_every_error_code_states_the_error_a_binding_raises(self):
+        errors = self._attach(["temporal_merge"])["objectModel"]["errors"]
+        self.assertEqual(errors["base"], ERROR_BASE)
+        named = {c["name"]: c["exception"] for c in errors["codes"] if c["value"]}
+        self.assertEqual(len(named), len(errors["codes"]) - 1)
+        self.assertNotIn("exception", errors["codes"][0])
+        self.assertEqual(len(set(named.values())), len(named))
+        self.assertEqual(named["MEOS_ERR_TEXT_INPUT"], "MeosTextInputException")
+        self.assertEqual(named["MEOS_ERR_MFJSON_INPUT"], "MeosMFJSONInputException")
+        self.assertEqual(named["MEOS_ERR_GEOJSON_OUTPUT"], "MeosGeoJSONOutputException")
+        self.assertEqual(named["MEOS_ERR_WKB_INPUT"], "MeosWKBInputException")
+
+    def test_exception_name_spells_the_acronyms_as_the_member_names_do(self):
+        self.assertEqual(exception_name("MEOS_ERR_SQL_JSON_ARRAY_NOT_FOUND"),
+                         "MeosSQLJSONArrayNotFoundException")
+        self.assertEqual(exception_name("MEOS_ERR_INVALID_ARG_VALUE"),
+                         "MeosInvalidArgValueException")
 
     def test_scanned_errors_are_sorted_for_reproducibility(self):
         # The raises map is keyed by the public function set; iterating a set is
