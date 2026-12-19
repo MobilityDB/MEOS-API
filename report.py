@@ -23,8 +23,7 @@ from pathlib import Path
 
 
 def _base(c: str) -> str:
-    return " ".join(re.sub(r"\b(const|volatile|struct|union|enum)\b", " ",
-                           c).replace("*", " ").split())
+    return " ".join(re.sub(r"\b(const|volatile|struct|union|enum)\b", " ", c).replace("*", " ").split())
 
 
 def _dep(c: str) -> int:
@@ -43,43 +42,47 @@ def _classify(fn: dict):
     ret = fn.get("returnType", {}).get("canonical", "")
 
     if tags & {"lifecycle", "index"}:
-        return ("plumbing",
-                "intentionally not exposed (process/library plumbing)")
+        return ("plumbing", "intentionally not exposed (process/library plumbing)")
     if fn.get("category") == "aggregate" or "SkipList" in detail:
-        return ("stateful",
-                "stateful aggregation — expose via a stateful endpoint, "
-                "not a stateless RPC")
+        return ("stateful", "stateful aggregation — expose via a stateful endpoint, not a stateless RPC")
     if "Datum" in detail or "MeosArray" in detail:
-        return ("internal-generic",
-                "Datum/array-generic — expose a typed variant; keep the "
-                "generic form internal")
+        return ("internal-generic", "Datum/array-generic — expose a typed variant; keep the generic form internal")
 
-    outptrs = [p for p in params if _dep(p["canonical"]) >= 2
-               or (_dep(p["canonical"]) == 1 and _base(p["canonical"]) in
-                   ("int", "long", "double", "float", "bool"))]
+    outptrs = [
+        p
+        for p in params
+        if _dep(p["canonical"]) >= 2
+        or (_dep(p["canonical"]) == 1 and _base(p["canonical"]) in ("int", "long", "double", "float", "bool"))
+    ]
     if "unsupported-return" in tags and _dep(ret) >= 1:
-        return ("array-return-shape",
-                f"array return `{ret}` lacks a length: add a trailing "
-                "`int *count` out-parameter (+ an element encoder)")
+        return (
+            "array-return-shape",
+            f"array return `{ret}` lacks a length: add a trailing `int *count` out-parameter (+ an element encoder)",
+        )
     if len(outptrs) >= 2:
-        return ("multi-out",
-                f"{len(outptrs)} out-parameters: return a struct (or split "
-                "into separate single-result accessors)")
+        return (
+            "multi-out",
+            f"{len(outptrs)} out-parameters: return a struct (or split into separate single-result accessors)",
+        )
     if len(outptrs) == 1 and outptrs[0]["name"] not in ("result", "value"):
-        return ("out-param-naming",
-                f"rename out-parameter `{outptrs[0]['name']}` to `result` "
-                "(`bool f(.., T *result)` convention)")
+        return (
+            "out-param-naming",
+            f"rename out-parameter `{outptrs[0]['name']}` to `result` (`bool f(.., T *result)` convention)",
+        )
     nocodec = sorted(d for d in detail if d[:1].isupper())
     if tags & {"no-decoder", "no-encoder"} and nocodec:
         t = nocodec[0]
-        return ("no-codec",
-                f"type `{t}` has no stateless codec: add a single-argument "
-                f"`{t.lower()}_in`/`{t.lower()}_out` wrapper, or keep it "
-                "internal")
+        return (
+            "no-codec",
+            f"type `{t}` has no stateless codec: add a single-argument "
+            f"`{t.lower()}_in`/`{t.lower()}_out` wrapper, or keep it "
+            "internal",
+        )
     if "array-or-out-param" in tags:
-        return ("array-shape",
-                "pass element arrays as an adjacent `(Elem **arr, int "
-                "count)`; use `bool f(.., T *result)` for out-values")
+        return (
+            "array-shape",
+            "pass element arrays as an adjacent `(Elem **arr, int count)`; use `bool f(.., T *result)` for out-values",
+        )
     return ("other", "regularize the signature to a stateless shape")
 
 
@@ -107,8 +110,7 @@ def build_report(catalog: dict) -> dict:
         if f["network"]["exposable"]:
             continue
         # collapse "tag:detail; tag:detail" to the set of distinct tags
-        tags = sorted({p.split(":")[0]
-                       for p in (f["network"]["reason"] or "").split("; ")})
+        tags = sorted({p.split(":")[0] for p in (f["network"]["reason"] or "").split("; ")})
         by_reason["; ".join(tags)].append(f["name"])
 
     worklist = []
@@ -116,11 +118,15 @@ def build_report(catalog: dict) -> dict:
         if f["network"]["exposable"]:
             continue
         klass, suggest = _classify(f)
-        worklist.append({
-            "name": f["name"], "file": f.get("file"),
-            "reason": f["network"]["reason"],
-            "class": klass, "suggest": suggest,
-        })
+        worklist.append(
+            {
+                "name": f["name"],
+                "file": f.get("file"),
+                "reason": f["network"]["reason"],
+                "class": klass,
+                "suggest": suggest,
+            }
+        )
     worklist.sort(key=lambda w: (w["class"], w["name"]))
     by_class = Counter(w["class"] for w in worklist)
 
@@ -140,9 +146,7 @@ def build_report(catalog: dict) -> dict:
         "gap": total - n_exp,
         "actionableGap": total - n_exp - by_design,
         "byClass": dict(by_class.most_common()),
-        "byReason": {k: sorted(v)
-                     for k, v in sorted(by_reason.items(),
-                                        key=lambda kv: -len(kv[1]))},
+        "byReason": {k: sorted(v) for k, v in sorted(by_reason.items(), key=lambda kv: -len(kv[1]))},
         # actionable: one upstream-change suggestion per gap function
         "worklist": worklist,
     }
@@ -159,12 +163,14 @@ def main() -> None:
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(rep, indent=2))
 
-    print(f"[coverage] actionable {rep['exposable']}/"
-          f"{rep['publicTotal'] - rep['byDesignExcluded']} "
-          f"({rep['coveragePct']}%), actionable gap {rep['actionableGap']}, "
-          f"{rep['byDesignExcluded']} by-design excluded, "
-          f"{rep['internalExcluded']} internal excluded → {OUT_PATH}",
-          file=sys.stderr)
+    print(
+        f"[coverage] actionable {rep['exposable']}/"
+        f"{rep['publicTotal'] - rep['byDesignExcluded']} "
+        f"({rep['coveragePct']}%), actionable gap {rep['actionableGap']}, "
+        f"{rep['byDesignExcluded']} by-design excluded, "
+        f"{rep['internalExcluded']} internal excluded → {OUT_PATH}",
+        file=sys.stderr,
+    )
     for klass, n in rep["byClass"].items():
         print(f"  {n:4d}  {klass}", file=sys.stderr)
 

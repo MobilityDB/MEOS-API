@@ -21,6 +21,7 @@ once, in the order of their source and target types:
 The casts are read under the same built SQL files #_text_casts reads, and each SQL function
 from the CREATE FUNCTION statements #sql_statements of parser/sqlfn.py yields.
 """
+
 import re
 
 from parser.compositions import _SCHEMA, _type
@@ -30,7 +31,9 @@ from parser.sqlfn import _bare_type, _strip_sql_comments, sql_statements
 _CAST_STMT = re.compile(
     r"CREATE\s+CAST\s*\(\s*([\w.]+)\s+AS\s+([\w.]+)\s*\)\s*"
     r"(?:(WITHOUT\s+FUNCTION)|WITH\s+FUNCTION\s+([\w.]+)\s*\(([^)]*)\))"
-    r"\s*(AS\s+IMPLICIT|AS\s+ASSIGNMENT)?", re.I)
+    r"\s*(AS\s+IMPLICIT|AS\s+ASSIGNMENT)?",
+    re.I,
+)
 
 
 def _context(clause):
@@ -52,9 +55,11 @@ def _functions(idl, sql_src):
     for st in stmts:
         name, argdecls, wrapper = st[0], st[1], st[3]
         args = tuple(_type(_bare_type(a)) for a in argdecls)
-        found = {f["name"] for f in by_wrapper.get(wrapper, [])
-                 if any(tuple(_type(a) for a in s.get("args", [])) == args
-                        for s in f.get("sqlSignatures") or [])}
+        found = {
+            f["name"]
+            for f in by_wrapper.get(wrapper, [])
+            if any(tuple(_type(a) for a in s.get("args", [])) == args for s in f.get("sqlSignatures") or [])
+        }
         if len(found) == 1:
             out[(name, args)] = found.pop()
     return out

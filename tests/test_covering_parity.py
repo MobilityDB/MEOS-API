@@ -21,12 +21,9 @@ _CATALOG = ROOT / "output" / "meos-idl.json"
 
 
 def _catalog(fn_names, enum_types=None):
-    cat = attach_temporal_covering(
-        {"functions": [{"name": n} for n in fn_names]}, MAP)
+    cat = attach_temporal_covering({"functions": [{"name": n} for n in fn_names]}, MAP)
     if enum_types is not None:
-        cat["enums"] = [{"name": "MeosType",
-                         "values": [{"name": "T_" + t.upper()}
-                                    for t in enum_types]}]
+        cat["enums"] = [{"name": "MeosType", "values": [{"name": "T_" + t.upper()} for t in enum_types]}]
     return cat
 
 
@@ -45,8 +42,7 @@ class ParityLogicTests(unittest.TestCase):
         present = [s for s in cov["symbols"] if s != "stbox_xmin"]
         r = build_parity(_catalog(present, enum_types=cov["types"]))
         self.assertIn("stbox_xmin", r["symbolsMissing"])
-        self.assertEqual(r["symbolsBacked"] + len(r["symbolsMissing"]),
-                         r["symbolsTotal"])
+        self.assertEqual(r["symbolsBacked"] + len(r["symbolsMissing"]), r["symbolsTotal"])
 
     def test_invalid_type_reported(self):
         # a type absent from the MeosType enum is flagged, not silently ok
@@ -54,7 +50,7 @@ class ParityLogicTests(unittest.TestCase):
         self.assertIn("tfloat", r["typesInvalid"])
 
     def test_types_unverified_without_enum(self):
-        r = build_parity(_catalog([]))           # no MeosType enum present
+        r = build_parity(_catalog([]))  # no MeosType enum present
         self.assertFalse(r["typesChecked"])
         self.assertEqual(r["typesInvalid"], [])
 
@@ -69,10 +65,8 @@ class LiveParityGate(unittest.TestCase):
         cat = json.loads(_CATALOG.read_text())
         cat = attach_temporal_covering(cat, MAP)
         r = build_parity(cat)
-        self.assertEqual(r["symbolsMissing"], [],
-                         "covering descriptor references unexported symbols")
-        self.assertEqual(r["typesInvalid"], [],
-                         "covering descriptor references non-MeosType types")
+        self.assertEqual(r["symbolsMissing"], [], "covering descriptor references unexported symbols")
+        self.assertEqual(r["typesInvalid"], [], "covering descriptor references non-MeosType types")
         self.assertEqual(r["parityPct"], 100.0)
 
 

@@ -17,6 +17,7 @@ The family token is the whole name: a family lives in ``meos/src/<token
 lowercased>/`` and is fronted by the public header ``meos_<token lowercased>.h``,
 so the subdirectory and header of a family not yet written are already known.
 """
+
 import os
 import re
 from functools import lru_cache
@@ -25,8 +26,7 @@ from pathlib import Path
 # The `if(ALL)` block of MobilityDB's top-level CMakeLists.txt, whose `foreach`
 # names every optional family. Matched together so that a `foreach` elsewhere in
 # the file cannot be read as the family list.
-_ALL_BLOCK_RE = re.compile(
-    r"if\s*\(\s*ALL\s*\).*?foreach\s*\(\s*_family\s+([^)]*)\)", re.S)
+_ALL_BLOCK_RE = re.compile(r"if\s*\(\s*ALL\s*\).*?foreach\s*\(\s*_family\s+([^)]*)\)", re.S)
 
 
 class FamiliesUnavailable(RuntimeError):
@@ -65,7 +65,8 @@ def read_all_families(cmakelists: Path) -> tuple[str, ...]:
             f"{cmakelists} carries no `if(ALL) foreach(_family ...)` list and no "
             "`option(<FAMILY>)` with a meos/src/<family> directory — the family "
             "source of truth moved; update parser/families.py to read it where "
-            "it now lives")
+            "it now lives"
+        )
     return tuple(sorted(set(stated)))
 
 
@@ -128,7 +129,8 @@ def all_families() -> tuple[str, ...]:
         raise FamiliesUnavailable(
             "MobilityDB's CMakeLists.txt is not reachable — set $MDB_SRC_ROOT "
             "to the checkout root (tools/provision-meos.sh does) or run "
-            "setup.py to create the _mobilitydb checkout")
+            "setup.py to create the _mobilitydb checkout"
+        )
     return read_all_families(root / "CMakeLists.txt")
 
 
@@ -159,8 +161,7 @@ def unbuilt_families() -> frozenset:
     source = root / "meos" / "include"
     if source.resolve() == _headers_dir.resolve():
         return frozenset()
-    return frozenset(f for h, f in header_family().items()
-                     if (source / h).exists() and not (_headers_dir / h).exists())
+    return frozenset(f for h, f in header_family().items() if (source / h).exists() and not (_headers_dir / h).exists())
 
 
 def built_files(root, pattern: str):
@@ -170,5 +171,4 @@ def built_files(root, pattern: str):
     do not carry state signatures no catalog function has."""
     root = Path(root)
     skip = {f.lower() for f in unbuilt_families()}
-    return [p for p in root.rglob(pattern)
-            if not skip & set(p.relative_to(root).parts[:-1])]
+    return [p for p in root.rglob(pattern) if not skip & set(p.relative_to(root).parts[:-1])]

@@ -37,8 +37,7 @@ _LITERAL_BY_TYPE = {
     "ttext": "{AA@2000-01-01, BB@2000-01-03, AA@2000-01-05}",
 }
 
-_KIND_TAG = {"integer": "int", "number": "double",
-             "boolean": "bool", "string": "str"}
+_KIND_TAG = {"integer": "int", "number": "double", "boolean": "bool", "string": "str"}
 
 
 def _aux(specs):
@@ -50,6 +49,7 @@ class CtypesIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from server.app import writer_outparams
+
         cls.eng = CtypesEngine(_LIB)
         catalog = json.loads(_CATALOG.read_text()) if _CATALOG.exists() else {}
         cls.outs = writer_outparams(catalog)
@@ -68,12 +68,10 @@ class CtypesIntegrationTests(unittest.TestCase):
         return self.eng.encode(writer, handle, aux, self.outs.get(writer, []))
 
     def read(self, sqltype, literal):
-        return self.eng.decode(self.readers[sqltype], literal,
-                               _aux(self.reader_aux[sqltype]))
+        return self.eng.decode(self.readers[sqltype], literal, _aux(self.reader_aux[sqltype]))
 
     def write(self, sqltype, handle):
-        return self.encode(self.writers[sqltype], handle,
-                           _aux(self.writer_aux[sqltype]))
+        return self.encode(self.writers[sqltype], handle, _aux(self.writer_aux[sqltype]))
 
     def test_each_type_states_its_own_reader_and_writer(self):
         for sqltype in _LITERAL_BY_TYPE:
@@ -100,22 +98,18 @@ class CtypesIntegrationTests(unittest.TestCase):
         # the value comes back through the byref out-parameter.
         h = self.eng.decode("floatset_in", "{1.0, 2.5, 3.0}")
         # MEOS *_value_n is 1-based: n=2 -> the second element.
-        present, val = self.eng.invoke_outparam(
-            "floatset_value_n", [("ptr", h), ("int", 2)], "double *", True)
+        present, val = self.eng.invoke_outparam("floatset_value_n", [("ptr", h), ("int", 2)], "double *", True)
         self.assertTrue(present)
         self.assertAlmostEqual(val, 2.5, places=6)
         # out-of-range index -> presence False, no value
-        present2, _ = self.eng.invoke_outparam(
-            "floatset_value_n", [("ptr", h), ("int", 99)], "double *", True)
+        present2, _ = self.eng.invoke_outparam("floatset_value_n", [("ptr", h), ("int", 99)], "double *", True)
         self.assertFalse(present2)
 
     def test_opaque_outparam_round_trip(self):
         # bool geoset_value_n(const Set *, int n, GSERIALIZED **result):
         # the opaque pointer comes back via byref and is then encoded.
         h = self.eng.decode("geomset_in", "{Point(1 1), Point(2 2)}")
-        present, ptr = self.eng.invoke_outparam(
-            "geoset_value_n", [("ptr", h), ("int", 1)], "GSERIALIZED **",
-            True)
+        present, ptr = self.eng.invoke_outparam("geoset_value_n", [("ptr", h), ("int", 1)], "GSERIALIZED **", True)
         self.assertTrue(present)
         self.assertTrue(ptr)
         # geo_as_ewkt(const GSERIALIZED *, int maxdd) takes TWO arguments, so
@@ -124,31 +118,26 @@ class CtypesIntegrationTests(unittest.TestCase):
         # maxdd reading whatever the register held. MEOS rejects it whenever
         # that junk is negative — measured failing 4 runs in 6, with a
         # different value each time, and passing 6 in 6 once maxdd is supplied.
-        self.assertIn("POINT",
-                      self.encode("geo_as_ewkt", ptr, [("int", 15)]).upper())
+        self.assertIn("POINT", self.encode("geo_as_ewkt", ptr, [("int", 15)]).upper())
 
     def test_input_array_builder_round_trip(self):
         # Temporal *temporal_merge_array(Temporal **temparr, int count):
         # a JSON list -> decoded element handles -> C array.
         h1 = self.eng.decode("tbool_in", "t@2000-01-01")
         h2 = self.eng.decode("tbool_in", "f@2000-01-03")
-        merged = self.eng.invoke(
-            "temporal_merge_array",
-            [("ptrarray", [h1, h2]), ("int", 2)], "ptr")
+        merged = self.eng.invoke("temporal_merge_array", [("ptrarray", [h1, h2]), ("int", 2)], "ptr")
         self.assertTrue(merged)
         out = self.write("tbool", merged)
         self.assertIn("@", out)
-        self.assertIn("2000-01-03", out)        # both instants merged in
+        self.assertIn("2000-01-03", out)  # both instants merged in
 
     def test_array_return_round_trip(self):
         # TSequence **temporal_sequences(const Temporal *, int *count):
         # MEOS allocates the array; engine returns the element handles.
-        h = self.eng.decode(
-            "tbool_in", "{[t@2000-01-01, f@2000-01-03], [t@2000-01-05]}")
+        h = self.eng.decode("tbool_in", "{[t@2000-01-01, f@2000-01-03], [t@2000-01-05]}")
         ptrs = self.eng.invoke_array("temporal_sequences", [("ptr", h)])
-        self.assertEqual(len(ptrs), 2)          # two composing sequences
-        outs = [self.encode("tsequence_out", p, [("int", 15)])
-                for p in ptrs]
+        self.assertEqual(len(ptrs), 2)  # two composing sequences
+        outs = [self.encode("tsequence_out", p, [("int", 15)]) for p in ptrs]
         self.assertTrue(all("@" in o for o in outs))
 
     def test_counted_array_return_round_trip(self):
@@ -156,8 +145,7 @@ class CtypesIntegrationTests(unittest.TestCase):
         # allocates an array as long as the argument array.
         h1 = self.eng.decode("tfloat_in", "1.23456@2000-01-01")
         h2 = self.eng.decode("tfloat_in", "7.65432@2000-01-03")
-        ptrs = self.eng.invoke_counted_array(
-            "temparr_round", [("ptrarray", [h1, h2]), ("int", 2), ("int", 2)], 2)
+        ptrs = self.eng.invoke_counted_array("temparr_round", [("ptrarray", [h1, h2]), ("int", 2), ("int", 2)], 2)
         self.assertEqual(len(ptrs), 2)
         outs = [self.encode("temporal_out", p, [("int", 15)]) for p in ptrs]
         self.assertIn("1.23@", outs[0])
@@ -169,10 +157,10 @@ class CtypesIntegrationTests(unittest.TestCase):
         Temporal with its SRID, as #test_each_type_round_trips_through_its_own_writer
         round-trips a value through its text."""
         import ctypes
+
         te = json.loads(_CATALOG.read_text())["typeEncodings"]["Temporal"]
         self.assertEqual((te["in"], te["out"]), ("temporal_from_hexwkb", "temporal_as_hexwkb"))
-        h = self.eng.decode("tgeompoint_in",
-                            "SRID=4326;[Point(1 1)@2000-01-01, Point(2 2)@2000-01-02]")
+        h = self.eng.decode("tgeompoint_in", "SRID=4326;[Point(1 1)@2000-01-01, Point(2 2)@2000-01-02]")
         variant = dict((a["name"], a["default"]) for a in te["out_aux"])["variant"]
         write = self.eng._sym(te["out"])
         write.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.POINTER(ctypes.c_size_t)]
@@ -184,8 +172,7 @@ class CtypesIntegrationTests(unittest.TestCase):
         self.assertEqual(srid, 4326)
         # the portable asHexWKB writer, variant 0, writes plain WKB without it
         plain = write(h, 0, ctypes.byref(size)).decode()
-        srid0 = self.eng.invoke("tspatial_srid",
-                                [("ptr", self.eng.decode(te["in"], plain))], "int")
+        srid0 = self.eng.invoke("tspatial_srid", [("ptr", self.eng.decode(te["in"], plain))], "int")
         self.assertEqual(srid0, 0)
 
     def test_each_hex_writer_round_trips_through_encode(self):
@@ -195,12 +182,10 @@ class CtypesIntegrationTests(unittest.TestCase):
         #test_each_type_round_trips_through_its_own_writer round-trips the text."""
         outs = self.outs
         for reader, literal, writer, back, out in (
-                ("intset_in", "{1, 2, 3}", "set_as_hexwkb", "set_from_hexwkb",
-                 "set_out"),
-                ("intspan_in", "[1, 5)", "span_as_hexwkb", "span_from_hexwkb",
-                 "span_out"),
-                ("tint_in", "{1@2000-01-01, 2@2000-01-02}", "temporal_as_hexwkb",
-                 "temporal_from_hexwkb", "temporal_out")):
+            ("intset_in", "{1, 2, 3}", "set_as_hexwkb", "set_from_hexwkb", "set_out"),
+            ("intspan_in", "[1, 5)", "span_as_hexwkb", "span_from_hexwkb", "span_out"),
+            ("tint_in", "{1@2000-01-01, 2@2000-01-02}", "temporal_as_hexwkb", "temporal_from_hexwkb", "temporal_out"),
+        ):
             self.assertEqual(outs[writer], [(2, "size_t *")], writer)
             h = self.eng.decode(reader, literal)
             hexwkb = self.encode(writer, h, [("int", 0)])
@@ -214,6 +199,7 @@ class CtypesIntegrationTests(unittest.TestCase):
         out-parameter of its result (#_string_size of parser/enrich.py), answers the
         string #test_each_type_round_trips_through_its_own_writer writes."""
         from server.app import _dispatch, build_routes
+
         route = build_routes(self.catalog)["/temporal_out"]
         self.assertEqual([p["name"] for p in route["params"]], ["temp", "maxdd"])
         self.assertEqual(route["result"]["size_outparam"], "size_out")

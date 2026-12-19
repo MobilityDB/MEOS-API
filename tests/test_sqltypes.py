@@ -5,6 +5,7 @@ The synthetic catalog follows the shape #fn of tests/test_codecs.py builds; the 
 read the generated catalog, as #TypeRecoverTests of tests/test_typerecover.py does. Plain
 unittest, no pytest dependency.
 """
+
 import json
 import sys
 import unittest
@@ -12,26 +13,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.sqltypes import attach_sql_types, _codec
+from parser.sqltypes import _codec, attach_sql_types
 
 IDL = Path(__file__).resolve().parents[1] / "output" / "meos-idl.json"
 
 
 def fn(name, ret, params, sigs=(), api="public", sqlfn="f", typedef=None):
-    f = {"name": name, "api": api, "sqlfn": sqlfn,
-         "returnType": {"c": ret, "canonical": ret},
-         "params": [{"name": n, "cType": t, "canonical": t,
-                     **({"typedef": typedef} if typedef and t == "uint64_t" else {})}
-                    for t, n in params],
-         "sqlSignatures": [{"args": a, "ret": r} for a, r in sigs]}
+    f = {
+        "name": name,
+        "api": api,
+        "sqlfn": sqlfn,
+        "returnType": {"c": ret, "canonical": ret},
+        "params": [
+            {"name": n, "cType": t, "canonical": t, **({"typedef": typedef} if typedef and t == "uint64_t" else {})}
+            for t, n in params
+        ],
+        "sqlSignatures": [{"args": a, "ret": r} for a, r in sigs],
+    }
     if typedef and ret == "uint64_t":
         f["returnType"]["typedef"] = typedef
     return f
 
 
 GEO_ENC = {
-    "readers": {"hexwkb": {"geometry": "geom_from_hexewkb"},
-                "hexewkb": {"geometry": "geom_from_hexewkb"}},
+    "readers": {"hexwkb": {"geometry": "geom_from_hexewkb"}, "hexewkb": {"geometry": "geom_from_hexewkb"}},
     "readerAux": {"hexwkb": {"geometry": []}, "hexewkb": {"geometry": []}},
     "encoders": {"hexwkb": "geo_as_hexwkb", "hexewkb": "geo_as_hexewkb"},
     "encoderAux": {"hexwkb": [{"name": "endian"}], "hexewkb": [{"name": "endian"}]},
@@ -39,26 +44,26 @@ GEO_ENC = {
 
 
 class CodecTests(unittest.TestCase):
-
     def test_hex_ewkb_keeps_the_srid(self):
         """A C type stating both hex WKB writers crosses in the extended one, which keeps the
         SRID: geometry is written by geo_as_hexewkb, never geo_as_hexwkb."""
-        c = _codec("geometry", "GSERIALIZED", GEO_ENC,
-                   {"geom_from_hexewkb", "geo_as_hexwkb", "geo_as_hexewkb"}, {}, True)
-        self.assertEqual((c["kind"], c["decoder"], c["encoder"]),
-                         ("wkb", "geom_from_hexewkb", "geo_as_hexewkb"))
+        c = _codec(
+            "geometry", "GSERIALIZED", GEO_ENC, {"geom_from_hexewkb", "geo_as_hexwkb", "geo_as_hexewkb"}, {}, True
+        )
+        self.assertEqual((c["kind"], c["decoder"], c["encoder"]), ("wkb", "geom_from_hexewkb", "geo_as_hexewkb"))
 
     def test_hex_wkb_where_no_extended_form(self):
         enc = {k: {e: v for e, v in d.items() if e == "hexwkb"} for k, d in GEO_ENC.items()}
-        c = _codec("geometry", "GSERIALIZED", enc,
-                   {"geom_from_hexewkb", "geo_as_hexwkb"}, {}, True)
+        c = _codec("geometry", "GSERIALIZED", enc, {"geom_from_hexewkb", "geo_as_hexwkb"}, {}, True)
         self.assertEqual(c["encoder"], "geo_as_hexwkb")
 
     def test_byte_codec_first(self):
-        e = {"bytes": {"decoder": "span_from_wkb", "encoder": "span_as_wkb"},
-             "decoders": {"text": "span_in"}, "encoders": {"text": "span_out"}}
-        c = _codec("tstzspan", "Span", e, {"span_from_wkb", "span_as_wkb", "span_in",
-                                           "span_out"}, {}, True)
+        e = {
+            "bytes": {"decoder": "span_from_wkb", "encoder": "span_as_wkb"},
+            "decoders": {"text": "span_in"},
+            "encoders": {"text": "span_out"},
+        }
+        c = _codec("tstzspan", "Span", e, {"span_from_wkb", "span_as_wkb", "span_in", "span_out"}, {}, True)
         self.assertEqual((c["kind"], c["decoder"]), ("bytes", "span_from_wkb"))
 
     def test_text_only_for_a_c_type_of_one_sql_type(self):
@@ -74,7 +79,6 @@ class CodecTests(unittest.TestCase):
 
 
 class AttachTests(unittest.TestCase):
-
     def catalog(self):
         return {
             "functions": [
@@ -84,12 +88,13 @@ class AttachTests(unittest.TestCase):
                 fn("temporal_as_wkb", "uint8_t *", [("const Temporal *", "temp")]),
                 fn("temporal_copy", "Temporal *", [("const Temporal *", "temp")]),
                 fn("temporal_mem_size", "size_t", [("const Temporal *", "temp")]),
-                fn("cell_parent", "uint64_t", [("uint64_t", "cell")], [(["h3index"], "h3index")],
-                   typedef="H3Index"),
+                fn("cell_parent", "uint64_t", [("uint64_t", "cell")], [(["h3index"], "h3index")], typedef="H3Index"),
             ],
             "typeEncodings": {
-                "Temporal": {"bytes": {"decoder": "temporal_from_wkb", "encoder": "temporal_as_wkb"},
-                             "image": {"copy": "temporal_copy", "size": "temporal_mem_size"}},
+                "Temporal": {
+                    "bytes": {"decoder": "temporal_from_wkb", "encoder": "temporal_as_wkb"},
+                    "image": {"copy": "temporal_copy", "size": "temporal_mem_size"},
+                },
                 "H3Index": {"bytes": {"decoder": "temporal_from_wkb", "encoder": "temporal_as_wkb"}},
             },
         }
@@ -110,8 +115,9 @@ class AttachTests(unittest.TestCase):
         cell's own SQL type keeps it, as #test_cell_by_value_keeps_no_image reads h3index:
         raquet_from_row reads its bigint block as a Quadbin, which bigint is not."""
         cat = self.catalog()
-        cat["functions"].append(fn("cell_from_bigint", "uint64_t", [("uint64_t", "block")],
-                                   [(["bigint"], "h3index")], typedef="H3Index"))
+        cat["functions"].append(
+            fn("cell_from_bigint", "uint64_t", [("uint64_t", "block")], [(["bigint"], "h3index")], typedef="H3Index")
+        )
         st = attach_sql_types(cat)["sqlTypes"]
         self.assertNotIn("bigint", st)
         self.assertEqual(st["h3index"]["cType"], "H3Index")
@@ -128,24 +134,39 @@ class ElementTests(unittest.TestCase):
     def catalog(self):
         """An integer[] signature, the core io reader and writer of int32_t, and two decoys: an int
         writer of category transformation and an int reader of the JSON family (#AttachTests.catalog)."""
+
         def io(name, ret, params, family="CORE", category="io", shape=None):
             f = fn(name, ret, params, sqlfn=None)
             f.update({"family": family, "category": category})
             if shape:
                 f["shape"] = shape
             return f
-        arr = fn("intset_make", "Set *", [("const int *", "values"), ("int", "count")],
-                 [(["integer[]"], "intset")])
-        arr["shape"] = {"inputArrays": [{"param": "values", "lengthFrom": {"kind": "param", "name": "count"},
-                                         "element": {"c": "int", "canonical": "int"}}]}
-        return {"functions": [
-            arr,
-            io("int32_in", "int32_t", [("const char *", "str")]),
-            io("int32_out", "char *", [("int32_t", "num"), ("size_t *", "size_out")],
-               shape={"outParams": ["size_out"]}),
-            io("geo_typename", "char *", [("int", "type")], category="transformation"),
-            io("other_in", "int32_t", [("const char *", "str")], family="JSON"),
-        ], "typeEncodings": {}}
+
+        arr = fn("intset_make", "Set *", [("const int *", "values"), ("int", "count")], [(["integer[]"], "intset")])
+        arr["shape"] = {
+            "inputArrays": [
+                {
+                    "param": "values",
+                    "lengthFrom": {"kind": "param", "name": "count"},
+                    "element": {"c": "int", "canonical": "int"},
+                }
+            ]
+        }
+        return {
+            "functions": [
+                arr,
+                io("int32_in", "int32_t", [("const char *", "str")]),
+                io(
+                    "int32_out",
+                    "char *",
+                    [("int32_t", "num"), ("size_t *", "size_out")],
+                    shape={"outParams": ["size_out"]},
+                ),
+                io("geo_typename", "char *", [("int", "type")], category="transformation"),
+                io("other_in", "int32_t", [("const char *", "str")], family="JSON"),
+            ],
+            "typeEncodings": {},
+        }
 
     def test_element_of_an_integer_array(self):
         """integer[] is read and written by the core io functions of int32_t, as
@@ -166,7 +187,6 @@ class ElementTests(unittest.TestCase):
 
 @unittest.skipUnless(IDL.exists(), "output/meos-idl.json is generated by run.py")
 class ContractTests(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.idl = json.loads(IDL.read_text())
@@ -187,11 +207,15 @@ class ContractTests(unittest.TestCase):
         """Each SQL scalar whose array a signature passes or answers states the C element of the
         array and the core reader and writer of that element, over the generated catalog as
         #ContractTests.test_geometry_and_geography_keep_their_srid reads it."""
-        want = {"integer": ("int32_t", "int32_in", "int32_out"), "bigint": ("int64_t", "int64_in", "int64_out"),
-                "boolean": ("bool", "bool_in", "bool_out"), "float": ("double", "float8_in", "float8_out"),
-                "date": ("DateADT", "date_in", "date_out"),
-                "timestamptz": ("TimestampTz", "timestamptz_in", "timestamptz_out"),
-                "text": ("text *", "text_in", "text_out")}
+        want = {
+            "integer": ("int32_t", "int32_in", "int32_out"),
+            "bigint": ("int64_t", "int64_in", "int64_out"),
+            "boolean": ("bool", "bool_in", "bool_out"),
+            "float": ("double", "float8_in", "float8_out"),
+            "date": ("DateADT", "date_in", "date_out"),
+            "timestamptz": ("TimestampTz", "timestamptz_in", "timestamptz_out"),
+            "text": ("text *", "text_in", "text_out"),
+        }
         for sql, (ct, dec, enc) in want.items():
             e = self.st[sql]["element"]
             self.assertEqual((e["cType"], e["codec"]["decoder"], e["codec"]["encoder"]), (ct, dec, enc), sql)

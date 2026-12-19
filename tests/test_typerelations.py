@@ -6,6 +6,7 @@ A hermetic fixture exercises the parse and the inversion; a source check
 asserts the canonical numeric mappings against the live MobilityDB tree when it
 is available (skipped, never fabricated, when it is not).
 """
+
 import os
 import re
 import sys
@@ -16,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from parser.typerelations import attach_type_relations, locate_catalog, type_names
 from parser.object_model import find_mobilitydb_src
+from parser.typerelations import attach_type_relations, locate_catalog, type_names
 
 _FIXTURE = """
 static const char *MEOS_TYPE_NAMES[] =
@@ -54,7 +55,9 @@ static const reltype_catalog_struct MEOS_RELTYPE_CATALOG[] =
 # _FIXTURE as a release line older than MEOS_RELTYPE_CATALOG states it (stable-1.3): a table
 # of {outer, inner} pairs per relation, headed by the relation's two names. The temporal
 # table lists tgeometry before tgeompoint, against MeosType order.
-_PAIR_FIXTURE = _FIXTURE[:_FIXTURE.index("static const reltype_catalog_struct")] + """
+_PAIR_FIXTURE = (
+    _FIXTURE[: _FIXTURE.index("static const reltype_catalog_struct")]
+    + """
 static const settype_catalog_struct MEOS_SETTYPE_CATALOG[] =
 {
   /* settype        basetype */
@@ -80,10 +83,10 @@ static const temptype_catalog_struct MEOS_TEMPTYPE_CATALOG[] =
   {T_TFLOAT,     T_FLOAT8},
 };
 """
+)
 
 
 class TypeRelationsParseTest(unittest.TestCase):
-
     def _attach(self, text):
         with tempfile.TemporaryDirectory() as d:
             catalog = Path(d) / "temporal"
@@ -93,9 +96,10 @@ class TypeRelationsParseTest(unittest.TestCase):
 
     def test_full_numeric_base_resolves_all_four_templates(self):
         by_base = self._attach(_FIXTURE)
-        self.assertEqual(by_base["float8"], {
-            "temporal": ["tfloat"], "set": "floatset",
-            "span": "floatspan", "spanset": "floatspanset"})
+        self.assertEqual(
+            by_base["float8"],
+            {"temporal": ["tfloat"], "set": "floatset", "span": "floatspan", "spanset": "floatspanset"},
+        )
 
     def test_non_orderable_base_has_set_but_no_span(self):
         # text has a set and a temporal type but no span/span set.
@@ -116,24 +120,26 @@ class TypeRelationsParseTest(unittest.TestCase):
         # release line older than the relation array: the same registry, the temporal role
         # still in MeosType order although the table lists tgeometry first.
         self.assertEqual(self._attach(_PAIR_FIXTURE), self._attach(_FIXTURE))
-        self.assertEqual(self._attach(_PAIR_FIXTURE)["geometry"]["temporal"],
-                         ["tgeompoint", "tgeometry"])
+        self.assertEqual(self._attach(_PAIR_FIXTURE)["geometry"]["temporal"], ["tgeompoint", "tgeometry"])
 
     def test_names_beside_their_camelcase_names_resolve_as_the_names_alone_do(self):
         # #test_pair_tables_resolve_as_the_relation_array_does over the table whose rows
         # also hold the CamelCase name of the type, `[T_X] = { "x", "X" }`: the name is
         # the first string of the row, so the registry is the same, and a PostgreSQL type
         # no binding names keeps its name beside a NULL.
-        head = _FIXTURE[:_FIXTURE.index("static const reltype_catalog_struct")]
-        rows = re.sub(r'\[(T_\w+)\] = "(\w+)",',
-                      lambda m: f'[{m.group(1)}] = {{ "{m.group(2)}", '
-                                f'"{m.group(2).capitalize()}" }},', head)
-        rows = rows.replace("static const char *MEOS_TYPE_NAMES[] =",
-                            "static const struct\n{\n  const char *name;\n"
-                            "  const char *camel;\n} MEOS_TYPE_NAMES[] =")
+        head = _FIXTURE[: _FIXTURE.index("static const reltype_catalog_struct")]
+        rows = re.sub(
+            r'\[(T_\w+)\] = "(\w+)",',
+            lambda m: f'[{m.group(1)}] = {{ "{m.group(2)}", "{m.group(2).capitalize()}" }},',
+            head,
+        )
+        rows = rows.replace(
+            "static const char *MEOS_TYPE_NAMES[] =",
+            "static const struct\n{\n  const char *name;\n  const char *camel;\n} MEOS_TYPE_NAMES[] =",
+        )
         rows = rows.replace("};", '  [T_INT4RANGE] = { "int4range", NULL },\n};', 1)
         self.assertIn('{ "tgeompoint", "Tgeompoint" }', rows)
-        both = rows + _FIXTURE[_FIXTURE.index("static const reltype_catalog_struct"):]
+        both = rows + _FIXTURE[_FIXTURE.index("static const reltype_catalog_struct") :]
         self.assertEqual(self._attach(both), self._attach(_FIXTURE))
         self.assertEqual(type_names(both)["T_INT4RANGE"], "int4range")
 
@@ -141,7 +147,7 @@ class TypeRelationsParseTest(unittest.TestCase):
         # A located catalog the parse reads no relation out of is a lost array, not a
         # catalog without types: it must raise rather than attach an empty registry that
         # silently degrades every consumer resolving a concrete collection type.
-        names_only = _FIXTURE[:_FIXTURE.index("static const reltype_catalog_struct")]
+        names_only = _FIXTURE[: _FIXTURE.index("static const reltype_catalog_struct")]
         with self.assertRaises(ValueError):
             self._attach(names_only)
 
@@ -173,7 +179,9 @@ class TypeRelationsParseTest(unittest.TestCase):
         self.assertEqual(by_base["float8"]["spanset"], "floatspanset")
 
 
-_PREDICATES = _FIXTURE + """
+_PREDICATES = (
+    _FIXTURE
+    + """
 bool
 numspan_type(MeosType type)
 {
@@ -221,10 +229,10 @@ alternative_type(MeosType type)
 #endif
 }
 """
+)
 
 
 class TypePredicatesParseTest(unittest.TestCase):
-
     def _predicates(self, text):
         with tempfile.TemporaryDirectory() as d:
             catalog = Path(d) / "temporal"
@@ -242,8 +250,7 @@ class TypePredicatesParseTest(unittest.TestCase):
 
     def test_a_family_guard_admits_its_members(self):
         # The catalog describes the build with every family, so a member behind `#if` is one
-        self.assertEqual(self._predicates(_PREDICATES)["tspatial_type"],
-                         ["tgeompoint", "tgeometry"])
+        self.assertEqual(self._predicates(_PREDICATES)["tspatial_type"], ["tgeompoint", "tgeometry"])
 
     def test_what_states_no_membership_is_left_out(self):
         # an ensure_ raises rather than states a category, and a body with an alternative
@@ -254,7 +261,6 @@ class TypePredicatesParseTest(unittest.TestCase):
 
 
 class TypeRelationsSourceTest(unittest.TestCase):
-
     def test_canonical_numeric_mappings(self):
         # Resolve the tree the way the extractor does, so the live assertion runs wherever the
         # extractor runs: find_mobilitydb_src reads $MOBILITYDB_SRC, while the provisioning that
@@ -266,9 +272,9 @@ class TypeRelationsSourceTest(unittest.TestCase):
             self.skipTest("MobilityDB source not available")
         by_base = attach_type_relations({}, src)["typeRelations"]["byBase"]
         self.assertEqual(by_base["float8"]["spanset"], "floatspanset")
-        self.assertEqual(by_base["int4"], {
-            "temporal": ["tint"], "set": "intset",
-            "span": "intspan", "spanset": "intspanset"})
+        self.assertEqual(
+            by_base["int4"], {"temporal": ["tint"], "set": "intset", "span": "intspan", "spanset": "intspanset"}
+        )
         self.assertEqual(by_base["int8"]["span"], "bigintspan")
         self.assertNotIn("span", by_base["text"])
         # The three bases MEOS instantiates Temporal<T> over more than once. Reading one

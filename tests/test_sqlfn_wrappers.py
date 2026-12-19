@@ -10,6 +10,7 @@ ever/always pair — and any commuted overload — was invisible to bindings.
 
 Plain unittest, no pytest dependency; synthetic sources via a temp dir.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -121,12 +122,10 @@ def _attach(names):
 
 
 class EveryClaimedWrapperTests(unittest.TestCase):
-
     def test_a_commuted_wrapper_contributes_its_overload(self):
         """The argument order a commuted wrapper registers is part of the surface."""
         f = _attach(["nad_tgeo_stbox"])["nad_tgeo_stbox"]
-        self.assertEqual([s["args"] for s in f["sqlSignatures"]],
-                         [["tgeompoint", "stbox"], ["stbox", "tgeompoint"]])
+        self.assertEqual([s["args"] for s in f["sqlSignatures"]], [["tgeompoint", "stbox"], ["stbox", "tgeompoint"]])
 
     def test_the_primary_wrapper_still_names_the_function(self):
         """The union widens the signatures; it does not move `sqlfn` or `mdbC`."""
@@ -138,8 +137,7 @@ class EveryClaimedWrapperTests(unittest.TestCase):
     def test_both_halves_of_an_ever_always_pair_are_kept(self):
         """`ea_*` backs two SQL names, and each is a registration a binding emits."""
         f = _attach(["ea_dwithin_tgeo_geo"])["ea_dwithin_tgeo_geo"]
-        self.assertEqual([s["sqlName"] for s in f["sqlSignatures"]],
-                         ["eDwithin", "aDwithin"])
+        self.assertEqual([s["sqlName"] for s in f["sqlSignatures"]], ["eDwithin", "aDwithin"])
 
     def test_a_signature_from_a_second_wrapper_widens_the_arity(self):
         f = _attach(["ea_dwithin_tgeo_geo"])["ea_dwithin_tgeo_geo"]
@@ -147,7 +145,6 @@ class EveryClaimedWrapperTests(unittest.TestCase):
 
 
 class ReturnTypeTests(unittest.TestCase):
-
     def test_an_attribute_between_returns_and_as_is_not_part_of_the_type(self):
         """PostgreSQL accepts the attributes in any order, so SUPPORT may precede
         the body — `aTouches(tcbuffer, cbuffer)` is the one place MobilityDB

@@ -14,8 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.enrich import (_aux_specs, build_type_encodings, classify_category,
-                           enrich_idl, restate_wire)
+from parser.enrich import _aux_specs, build_type_encodings, classify_category, enrich_idl, restate_wire
 from parser.sqltypes import param_sql_types
 
 
@@ -36,100 +35,106 @@ FUNCTIONS = [
     fn("temporal_in", "struct Temporal *", ("const char *", "str")),
     fn("temporal_out", "char *", (T, "temp")),
     fn("temporal_from_mfjson", "struct Temporal *", ("const char *", "str")),
-    fn("temporal_as_hexwkb", "char *",
-       (T, "temp"), ("unsigned char", "variant"), ("int *", "size_out")),
+    fn("temporal_as_hexwkb", "char *", (T, "temp"), ("unsigned char", "variant"), ("int *", "size_out")),
     fn("bigintset_in", "struct Set *", ("const char *", "str")),
     fn("bigintset_out", "char *", ("const struct Set *", "set")),
     fn("temporal_eq", "int", (T, "temp1"), (T, "temp2")),
     fn("tpoint_speed", "struct Temporal *", (T, "temp")),
     fn("tjsonb_to_ttext", "struct Temporal *", (T, "temp")),
-    fn("union_set_set", "struct Set *",
-       ("const struct Set *", "s1"), ("const struct Set *", "s2")),
+    fn("union_set_set", "struct Set *", ("const struct Set *", "s1"), ("const struct Set *", "s2")),
     fn("temporal_num_instants", "int", (T, "temp")),
-    fn("tsequence_make", "struct TSequence *",
-       ("struct TInstant **", "instants"), ("int", "count"),
-       ("interpType", "interp")),
-    fn("tjsonb_value_at_timestamptz", "int",
-       (T, "temp"), ("long", "t"), ("int", "strict"),
-       ("struct Jsonb **", "value")),
-    fn("temporal_set_interp", "struct Temporal *",
-       (T, "temp"), ("interpType", "interp")),
+    fn(
+        "tsequence_make",
+        "struct TSequence *",
+        ("struct TInstant **", "instants"),
+        ("int", "count"),
+        ("interpType", "interp"),
+    ),
+    fn(
+        "tjsonb_value_at_timestamptz",
+        "int",
+        (T, "temp"),
+        ("long", "t"),
+        ("int", "strict"),
+        ("struct Jsonb **", "value"),
+    ),
+    fn("temporal_set_interp", "struct Temporal *", (T, "temp"), ("interpType", "interp")),
     fn("meos_initialize", "void"),
-    fn("rtree_insert", "void",
-       ("struct RTree *", "rtree"), ("void *", "box"), ("long", "id")),
+    fn("rtree_insert", "void", ("struct RTree *", "rtree"), ("void *", "box"), ("long", "id")),
     fn("temporal_timestamps", "int *", (T, "temp"), ("int *", "count")),
     # aux args: a defaultable formatting scalar (maxdd) is allowed and
     # defaulted; a semantic *type tag disqualifies the helper entirely.
     fn("box_in", "struct Box *", ("const char *", "str")),
-    fn("box_out", "char *",
-       ("const struct Box *", "box"), ("int", "maxdd")),
-    fn("weird_in", "struct Weird *",
-       ("const char *", "str"), ("int", "basetype")),
+    fn("box_out", "char *", ("const struct Box *", "box"), ("int", "maxdd")),
+    fn("weird_in", "struct Weird *", ("const char *", "str"), ("int", "basetype")),
     # The byte codec: a reader of (bytes, length) and a writer of (value,
     # variant, *size_out). Box has a writer and no reader, so no byte codec.
-    fn("temporal_from_wkb", "struct Temporal *",
-       ("const uint8_t *", "wkb"), ("size_t", "size")),
-    fn("temporal_as_wkb", "uint8_t *",
-       (T, "temp"), ("uint8_t", "variant"), ("size_t *", "size_out")),
-    fn("box_as_wkb", "uint8_t *",
-       ("const struct Box *", "box"), ("uint8_t", "variant"),
-       ("size_t *", "size_out")),
+    fn("temporal_from_wkb", "struct Temporal *", ("const uint8_t *", "wkb"), ("size_t", "size")),
+    fn("temporal_as_wkb", "uint8_t *", (T, "temp"), ("uint8_t", "variant"), ("size_t *", "size_out")),
+    fn("box_as_wkb", "uint8_t *", ("const struct Box *", "box"), ("uint8_t", "variant"), ("size_t *", "size_out")),
     # An otherwise-exposable function carrying an internal doxygen group: it
     # must be policy-excluded (api=internal), like the programmer Datum API.
-    dict(fn("internal_op", "struct Temporal *", (T, "temp")),
-         file="meos_internal.h", group="meos_internal_temporal"),
+    dict(fn("internal_op", "struct Temporal *", (T, "temp")), file="meos_internal.h", group="meos_internal_temporal"),
     # Scalar out-parameter accessor: bool f(.., int *result) — the value is
     # returned through the trailing out-param, the bool is a presence flag.
-    fn("setspan_value_n", "int",
-       ("const struct Set *", "s"), ("int", "n"), ("int *", "result")),
+    fn("setspan_value_n", "int", ("const struct Set *", "s"), ("int", "n"), ("int *", "result")),
     # Opaque out-parameter accessor: bool f(.., Box **result) — the value
     # comes back as an opaque pointer, serialised via the type's encoder.
-    fn("boxset_value_n", "int",
-       ("const struct Set *", "s"), ("int", "n"),
-       ("struct Box **", "result")),
+    fn("boxset_value_n", "int", ("const struct Set *", "s"), ("int", "n"), ("struct Box **", "result")),
     # Input-array builder: f(Elem **arr, int count) — the (array,count) pair
     # becomes one JSON-array wire param; the count is implicit.
-    fn("temporal_merge_array", "struct Temporal *",
-       ("struct Temporal **", "temparr"), ("int", "count")),
+    fn("temporal_merge_array", "struct Temporal *", ("struct Temporal **", "temparr"), ("int", "count")),
     # Array return: Elem **f(.., int *count) — a freshly-allocated element
     # array; the count out-param is implicit, result is a JSON array.
-    fn("temporal_components", "struct Temporal **",
-       (T, "temp"), ("int *", "count")),
+    fn("temporal_components", "struct Temporal **", (T, "temp"), ("int *", "count")),
     # Array return as long as an array argument: Elem **f(Elem **arr, int count, ..)
     # returns `count` elements, as `shape.arrayReturn` states; the response is a JSON
     # array as long as the request's.
-    dict(fn("temparr_round", "struct Temporal **",
-            ("struct Temporal **", "temp"), ("int", "count"), ("int", "maxdd")),
-         shape={"arrayReturn": {"lengthFrom": {"kind": "param", "name": "count"},
-                                "element": {"c": "struct Temporal *",
-                                            "canonical": "struct Temporal *"}}}),
+    dict(
+        fn("temparr_round", "struct Temporal **", ("struct Temporal **", "temp"), ("int", "count"), ("int", "maxdd")),
+        shape={
+            "arrayReturn": {
+                "lengthFrom": {"kind": "param", "name": "count"},
+                "element": {"c": "struct Temporal *", "canonical": "struct Temporal *"},
+            }
+        },
+    ),
     # The same return counted by an array of structs the request carries as one value:
     # its length is not the request's, so it is refused naming that argument.
-    dict(fn("boxarr_round", "struct Box *",
-            ("const struct Box *", "boxarr"), ("int", "count"), ("int", "maxdd")),
-         shape={"inputArrays": [{"param": "boxarr",
-                                 "lengthFrom": {"kind": "param", "name": "count"},
-                                 "element": {"c": "struct Box",
-                                             "canonical": "struct Box"}}],
-                "arrayReturn": {"lengthFrom": {"kind": "param", "name": "count"},
-                                "element": {"c": "struct Box",
-                                            "canonical": "struct Box"}}}),
+    dict(
+        fn("boxarr_round", "struct Box *", ("const struct Box *", "boxarr"), ("int", "count"), ("int", "maxdd")),
+        shape={
+            "inputArrays": [
+                {
+                    "param": "boxarr",
+                    "lengthFrom": {"kind": "param", "name": "count"},
+                    "element": {"c": "struct Box", "canonical": "struct Box"},
+                }
+            ],
+            "arrayReturn": {
+                "lengthFrom": {"kind": "param", "name": "count"},
+                "element": {"c": "struct Box", "canonical": "struct Box"},
+            },
+        },
+    ),
 ]
 
-STRUCTS = [{"name": n, "fields": []} for n in
-           ("Temporal", "TSequence", "Set", "RTree", "Jsonb", "TInstant",
-            "Box", "Weird")]
+STRUCTS = [
+    {"name": n, "fields": []} for n in ("Temporal", "TSequence", "Set", "RTree", "Jsonb", "TInstant", "Box", "Weird")
+]
 ENUMS = [{"name": "interpType", "values": []}]
 
 
 def make_idl():
-    return enrich_idl({
-        "functions": [dict(f, returnType=dict(f["returnType"]),
-                           params=[dict(p) for p in f["params"]])
-                      for f in FUNCTIONS],
-        "structs": [dict(s) for s in STRUCTS],
-        "enums": [dict(e) for e in ENUMS],
-    })
+    return enrich_idl(
+        {
+            "functions": [
+                dict(f, returnType=dict(f["returnType"]), params=[dict(p) for p in f["params"]]) for f in FUNCTIONS
+            ],
+            "structs": [dict(s) for s in STRUCTS],
+            "enums": [dict(e) for e in ENUMS],
+        }
+    )
 
 
 def by_name(idl):
@@ -142,7 +147,7 @@ class CategoryTests(unittest.TestCase):
         self.assertEqual(c["temporal_in"], "io")
         self.assertEqual(c["temporal_from_mfjson"], "io")
         self.assertEqual(c["temporal_as_hexwkb"], "io")
-        self.assertEqual(c["temporal_eq"], "predicate")     # returns int
+        self.assertEqual(c["temporal_eq"], "predicate")  # returns int
         self.assertEqual(c["tpoint_speed"], "transformation")
         self.assertEqual(c["tjsonb_to_ttext"], "conversion")
         self.assertEqual(c["union_set_set"], "setop")
@@ -154,15 +159,13 @@ class CategoryTests(unittest.TestCase):
 
 class TypeEncodingTests(unittest.TestCase):
     def setUp(self):
-        self.te = build_type_encodings(
-            FUNCTIONS, {s["name"] for s in STRUCTS})
+        self.te = build_type_encodings(FUNCTIONS, {s["name"] for s in STRUCTS})
 
     def test_struct_prefix_stripped_and_round_trip(self):
-        self.assertIn("Temporal", self.te)              # not "struct Temporal"
+        self.assertIn("Temporal", self.te)  # not "struct Temporal"
         # temporal_as_hexwkb is still excluded — its `size_out` is a pointer
         # (out-param), not a defaultable scalar — so no wkb encoder here.
-        self.assertEqual(self.te["Temporal"]["encodings"],
-                         ["mfjson", "text"])
+        self.assertEqual(self.te["Temporal"]["encodings"], ["mfjson", "text"])
         self.assertEqual(self.te["Temporal"]["in"], "temporal_in")
         self.assertEqual(self.te["Temporal"]["out"], "temporal_out")
         self.assertEqual(self.te["Set"]["in"], "bigintset_in")
@@ -171,9 +174,7 @@ class TypeEncodingTests(unittest.TestCase):
     def test_defaultable_aux_accepted_type_tag_rejected(self):
         # box_out(box, int maxdd) qualifies; maxdd defaults to 15.
         self.assertEqual(self.te["Box"]["out"], "box_out")
-        self.assertEqual(self.te["Box"]["out_aux"],
-                         [{"name": "maxdd", "kind": "integer",
-                           "default": 15}])
+        self.assertEqual(self.te["Box"]["out_aux"], [{"name": "maxdd", "kind": "integer", "default": 15}])
         self.assertEqual(self.te["Box"]["in"], "box_in")
         self.assertEqual(self.te["Box"]["in_aux"], [])
         # weird_in(str, int basetype): the *type tag disqualifies it, so
@@ -184,21 +185,20 @@ class TypeEncodingTests(unittest.TestCase):
         """A string writer stating its size through a ``size_t *`` its
         ``shape.outParams`` lists is an encoder as #test_struct_prefix_stripped_and_round_trip
         reads one; the same parameter left unlisted is a pointer input and disqualifies it."""
-        listed = dict(fn("temporal_out", "char *", (T, "temp"), ("int", "maxdd"),
-                         ("size_t *", "size_out")), shape={"outParams": ["size_out"]})
+        listed = dict(
+            fn("temporal_out", "char *", (T, "temp"), ("int", "maxdd"), ("size_t *", "size_out")),
+            shape={"outParams": ["size_out"]},
+        )
         te = build_type_encodings([FUNCTIONS[0], listed], {"Temporal"})
         self.assertEqual(te["Temporal"]["out"], "temporal_out")
-        self.assertEqual(te["Temporal"]["out_aux"],
-                         [{"name": "maxdd", "kind": "integer", "default": 15}])
+        self.assertEqual(te["Temporal"]["out_aux"], [{"name": "maxdd", "kind": "integer", "default": 15}])
         unlisted = fn("temporal_out", "char *", (T, "temp"), ("size_t *", "size_out"))
         te = build_type_encodings([FUNCTIONS[0], unlisted], {"Temporal"})
         self.assertIsNone(te["Temporal"]["out"])
 
     def test_byte_codec_beside_the_wire_encodings(self):
         # the byte-codec twin of #test_struct_prefix_stripped_and_round_trip
-        self.assertEqual(self.te["Temporal"]["bytes"],
-                         {"decoder": "temporal_from_wkb",
-                          "encoder": "temporal_as_wkb"})
+        self.assertEqual(self.te["Temporal"]["bytes"], {"decoder": "temporal_from_wkb", "encoder": "temporal_as_wkb"})
         # the bytes are no wire string: the encodings stay the string forms
         self.assertEqual(self.te["Temporal"]["encodings"], ["mfjson", "text"])
         # a writer without a reader states no codec
@@ -206,7 +206,7 @@ class TypeEncodingTests(unittest.TestCase):
         self.assertNotIn("bytes", self.te["Set"])
 
     def test_no_primitive_or_intermediate_false_positives(self):
-        self.assertNotIn("int", self.te)        # was a real false positive
+        self.assertNotIn("int", self.te)  # was a real false positive
         self.assertNotIn("char", self.te)
         self.assertNotIn("TSequence", self.te)  # builder-only type
         for k in self.te:
@@ -227,8 +227,7 @@ class ExposabilityTests(unittest.TestCase):
 
     def test_int_returning_predicate_exposable(self):
         self.assertTrue(self.n("temporal_eq")["exposable"])
-        self.assertEqual(self.fns["temporal_eq"]["wire"]["result"],
-                         {"kind": "json", "json": "integer"})
+        self.assertEqual(self.fns["temporal_eq"]["wire"]["result"], {"kind": "json", "json": "integer"})
 
     def test_serialized_round_trip(self):
         w = self.fns["tpoint_speed"]["wire"]
@@ -240,13 +239,12 @@ class ExposabilityTests(unittest.TestCase):
     def test_enum_param_is_scalar_and_exposable(self):
         f = self.fns["temporal_set_interp"]
         self.assertTrue(f["network"]["exposable"])
-        self.assertEqual(f["wire"]["params"][1],
-                         {"name": "interp", "kind": "json",
-                          "json": "string", "enum": "interpType"})
+        self.assertEqual(
+            f["wire"]["params"][1], {"name": "interp", "kind": "json", "json": "string", "enum": "interpType"}
+        )
 
     def test_io_parse_serialize_exposable(self):
-        for name in ("temporal_in", "temporal_out", "temporal_from_mfjson",
-                     "bigintset_in", "bigintset_out"):
+        for name in ("temporal_in", "temporal_out", "temporal_from_mfjson", "bigintset_in", "bigintset_out"):
             self.assertTrue(self.n(name)["exposable"], name)
 
     def test_out_param_not_exposable(self):
@@ -261,22 +259,25 @@ class ExposabilityTests(unittest.TestCase):
         exposable, the size no input and stated on the result, as
         #test_array_return_as_long_as_an_array_argument states its count; the same
         size left unlisted is refused as #test_out_param_not_exposable refuses one."""
-        listed = dict(fn("geom_relate", "char *", ("const struct Jsonb *", "js"),
-                         ("int", "maxdd"), ("size_t *", "size_out")),
-                      shape={"outParams": ["size_out"]})
-        unlisted = fn("geom_relate2", "char *", ("const struct Jsonb *", "js"),
-                      ("size_t *", "size_out"))
-        fns = by_name(enrich_idl({
-            "functions": [listed, unlisted,
-                          fn("jsonb_in", "struct Jsonb *", ("const char *", "str"))],
-            "structs": [{"name": "Jsonb", "fields": []}], "enums": []}))
+        listed = dict(
+            fn("geom_relate", "char *", ("const struct Jsonb *", "js"), ("int", "maxdd"), ("size_t *", "size_out")),
+            shape={"outParams": ["size_out"]},
+        )
+        unlisted = fn("geom_relate2", "char *", ("const struct Jsonb *", "js"), ("size_t *", "size_out"))
+        fns = by_name(
+            enrich_idl(
+                {
+                    "functions": [listed, unlisted, fn("jsonb_in", "struct Jsonb *", ("const char *", "str"))],
+                    "structs": [{"name": "Jsonb", "fields": []}],
+                    "enums": [],
+                }
+            )
+        )
         f = fns["geom_relate"]
         self.assertTrue(f["network"]["exposable"])
         self.assertEqual([p["name"] for p in f["wire"]["params"]], ["js", "maxdd"])
-        self.assertEqual(f["wire"]["result"],
-                         {"kind": "json", "json": "string", "size_outparam": "size_out"})
-        self.assertIn("array-or-out-param:size_out",
-                      fns["geom_relate2"]["network"]["reason"])
+        self.assertEqual(f["wire"]["result"], {"kind": "json", "json": "string", "size_outparam": "size_out"})
+        self.assertIn("array-or-out-param:size_out", fns["geom_relate2"]["network"]["reason"])
 
     def test_array_param_and_missing_encoder(self):
         r = self.n("tsequence_make")["reason"]
@@ -317,41 +318,39 @@ class ValueTypeTests(unittest.TestCase):
     function taking or returning it is exposable."""
 
     def setUp(self):
-        idl = {"functions": [
-            fn("timestamptz_in", "TimestampTz", ("const char *", "str"),
-               ("int32_t", "typmod")),
-            fn("timestamptz_out", "char *", ("TimestampTz", "tstz")),
-            fn("timetz_in", "TimeTzADT *", ("const char *", "str"),
-               ("int32_t", "typmod")),
-            fn("pg_timetz_in", "TimeTzADT *", ("const char *", "str"),
-               ("int32_t", "typmod")),
-            fn("timetz_out", "char *", ("const TimeTzADT *", "timetz")),
-            fn("pg_timetz_out", "char *", ("const TimeTzADT *", "timetz")),
-            fn("temporal_start_timestamptz", "TimestampTz", (T, "temp")),
-            fn("tbool_at_timestamptz", "struct Temporal *", (T, "temp"),
-               ("TimestampTz", "t")),
-            fn("tbool_in", "struct Temporal *", ("const char *", "str")),
-            fn("temporal_out", "char *", (T, "temp")),
-            fn("datum_hash", "uint32_t", ("Datum", "d")),
-        ], "structs": [{"name": "Temporal", "fields": []}], "enums": []}
+        idl = {
+            "functions": [
+                fn("timestamptz_in", "TimestampTz", ("const char *", "str"), ("int32_t", "typmod")),
+                fn("timestamptz_out", "char *", ("TimestampTz", "tstz")),
+                fn("timetz_in", "TimeTzADT *", ("const char *", "str"), ("int32_t", "typmod")),
+                fn("pg_timetz_in", "TimeTzADT *", ("const char *", "str"), ("int32_t", "typmod")),
+                fn("timetz_out", "char *", ("const TimeTzADT *", "timetz")),
+                fn("pg_timetz_out", "char *", ("const TimeTzADT *", "timetz")),
+                fn("temporal_start_timestamptz", "TimestampTz", (T, "temp")),
+                fn("tbool_at_timestamptz", "struct Temporal *", (T, "temp"), ("TimestampTz", "t")),
+                fn("tbool_in", "struct Temporal *", ("const char *", "str")),
+                fn("temporal_out", "char *", (T, "temp")),
+                fn("datum_hash", "uint32_t", ("Datum", "d")),
+            ],
+            "structs": [{"name": "Temporal", "fields": []}],
+            "enums": [],
+        }
         self.idl = enrich_idl(idl)
         self.te = self.idl["typeEncodings"]
         self.fns = by_name(self.idl)
 
     def test_a_value_type_reads_and_writes_through_its_functions(self):
-        self.assertEqual((self.te["TimestampTz"]["in"], self.te["TimestampTz"]["out"]),
-                         ("timestamptz_in", "timestamptz_out"))
+        self.assertEqual(
+            (self.te["TimestampTz"]["in"], self.te["TimestampTz"]["out"]), ("timestamptz_in", "timestamptz_out")
+        )
 
     def test_a_value_parameter_and_result_are_on_the_wire(self):
         self.assertTrue(self.fns["tbool_at_timestamptz"]["network"]["exposable"])
-        self.assertEqual(self.fns["tbool_at_timestamptz"]["wire"]["params"][1]["decode"],
-                         "timestamptz_in")
-        self.assertEqual(self.fns["temporal_start_timestamptz"]["wire"]["result"]["encode"],
-                         "timestamptz_out")
+        self.assertEqual(self.fns["tbool_at_timestamptz"]["wire"]["params"][1]["decode"], "timestamptz_in")
+        self.assertEqual(self.fns["temporal_start_timestamptz"]["wire"]["result"]["encode"], "timestamptz_out")
 
     def test_the_postgresql_spelling_yields_to_the_meos_name(self):
-        self.assertEqual((self.te["TimeTzADT"]["in"], self.te["TimeTzADT"]["out"]),
-                         ("timetz_in", "timetz_out"))
+        self.assertEqual((self.te["TimeTzADT"]["in"], self.te["TimeTzADT"]["out"]), ("timetz_in", "timetz_out"))
 
     def test_a_value_type_without_a_codec_registers_nothing(self):
         self.assertNotIn("Datum", self.te)
@@ -377,8 +376,9 @@ class RestatedWireTests(unittest.TestCase):
         self.assertEqual(w["result"]["encode"], "temporal_as_mfjson")
 
     def test_the_exposable_count_follows_the_wire(self):
-        self.assertEqual(self.idl["enrichment"]["exposableFunctions"],
-                         sum(f["network"]["exposable"] for f in self.idl["functions"]))
+        self.assertEqual(
+            self.idl["enrichment"]["exposableFunctions"], sum(f["network"]["exposable"] for f in self.idl["functions"])
+        )
 
 
 class ReaderBySqlTypeTests(unittest.TestCase):
@@ -390,24 +390,35 @@ class ReaderBySqlTypeTests(unittest.TestCase):
 
     def setUp(self):
         G = "const GSERIALIZED *"
+
         def geo(name, *sigs):
             f = fn(name, "double", (G, "gs"))
             f["sqlSignatures"] = [{"args": [a], "ret": "float"} for a in sigs]
             return f
-        self.idl = enrich_idl({"functions": [
-            fn("geom_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
-            fn("geog_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
-            fn("geo_as_ewkt", "char *", (G, "gs"), ("int", "precision")),
-            geo("geom_area", "geometry"),
-            geo("geog_area", "geography(Point)"),
-            geo("geo_npoints", "geometry", "geography"),
-            geo("geo_copy"),
-        ], "structs": []})
+
+        self.idl = enrich_idl(
+            {
+                "functions": [
+                    fn("geom_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
+                    fn("geog_from_ewkt", "GSERIALIZED *", ("const char *", "ewkt")),
+                    fn("geo_as_ewkt", "char *", (G, "gs"), ("int", "precision")),
+                    geo("geom_area", "geometry"),
+                    geo("geog_area", "geography(Point)"),
+                    geo("geo_npoints", "geometry", "geography"),
+                    geo("geo_copy"),
+                ],
+                "structs": [],
+            }
+        )
         self.idl["typeEncodings"]["GSERIALIZED"] = {
-            "encodings": ["ewkt", "wkb"], "decoders": {}, "encoders": {"ewkt": "geo_as_ewkt"},
-            "in": None, "in_aux": [], "out": "geo_as_ewkt", "out_aux": [],
-            "readers": {"ewkt": {"geometry": "geom_from_ewkt",
-                                 "geography": "geog_from_ewkt"}},
+            "encodings": ["ewkt", "wkb"],
+            "decoders": {},
+            "encoders": {"ewkt": "geo_as_ewkt"},
+            "in": None,
+            "in_aux": [],
+            "out": "geo_as_ewkt",
+            "out_aux": [],
+            "readers": {"ewkt": {"geometry": "geom_from_ewkt", "geography": "geog_from_ewkt"}},
             "readerAux": {"ewkt": {"geometry": [], "geography": []}},
         }
         restate_wire(self.idl)
@@ -417,8 +428,9 @@ class ReaderBySqlTypeTests(unittest.TestCase):
         for name, reader in (("geom_area", "geom_from_ewkt"), ("geog_area", "geog_from_ewkt")):
             p = self.fns[name]["wire"]["params"][0]
             self.assertTrue(self.fns[name]["network"]["exposable"], name)
-            self.assertEqual((p["kind"], p["decode"], p["decode_aux"], p["encodings"]),
-                             ("serialized", reader, [], ["ewkt"]))
+            self.assertEqual(
+                (p["kind"], p["decode"], p["decode_aux"], p["encodings"]), ("serialized", reader, [], ["ewkt"])
+            )
 
     def test_a_parameter_of_both_sql_types_or_of_none_has_no_reader(self):
         for name in ("geo_npoints", "geo_copy"):
@@ -442,16 +454,13 @@ class WireCatalogTests(unittest.TestCase):
         for f in idl["functions"]:
             w = f["wire"]
             sql = param_sql_types(f)
-            vals = [(p, "decode", "in", p["name"]) for p in w["params"]
-                    if p["kind"] == "serialized"]
-            vals += [(p["element"], "decode", "in", None) for p in w["params"]
-                     if p["kind"] == "array"]
+            vals = [(p, "decode", "in", p["name"]) for p in w["params"] if p["kind"] == "serialized"]
+            vals += [(p["element"], "decode", "in", None) for p in w["params"] if p["kind"] == "array"]
             if w["result"].get("kind") == "serialized":
                 vals.append((w["result"], "encode", "out", None))
             for v, key, side, pname in vals:
-                cls = " ".join(v["cType"].replace("const", " ").replace("struct", " ")
-                               .replace("*", " ").split())
-                cls = te[cls].get("through", cls)       # TInstant reads as Temporal
+                cls = " ".join(v["cType"].replace("const", " ").replace("struct", " ").replace("*", " ").split())
+                cls = te[cls].get("through", cls)  # TInstant reads as Temporal
                 if side == "in" and te[cls]["in"] is None and pname:
                     (t,) = sql[pname]
                     if v[key] in {rs[t] for rs in te[cls]["readers"].values() if t in rs}:
@@ -467,29 +476,30 @@ class StandardIntegerTests(unittest.TestCase):
     reads as an integer, as the builtin spellings in #ExposabilityTests do."""
 
     def setUp(self):
-        self.fns = by_name(enrich_idl({
-            "functions": [
-                fn("bigint_to_set", "struct Set *", ("int64_t", "i")),
-                fn("set_round", "struct Set *",
-                   ("const struct Set *", "s"), ("int32_t", "maxdd")),
-                fn("set_hash", "uint32_t", ("const struct Set *", "s")),
-                fn("bigintset_in", "struct Set *", ("const char *", "str")),
-                fn("bigintset_out", "char *", ("const struct Set *", "set")),
-            ],
-            "structs": [{"name": "Set", "fields": []}],
-            "enums": [],
-        }))
+        self.fns = by_name(
+            enrich_idl(
+                {
+                    "functions": [
+                        fn("bigint_to_set", "struct Set *", ("int64_t", "i")),
+                        fn("set_round", "struct Set *", ("const struct Set *", "s"), ("int32_t", "maxdd")),
+                        fn("set_hash", "uint32_t", ("const struct Set *", "s")),
+                        fn("bigintset_in", "struct Set *", ("const char *", "str")),
+                        fn("bigintset_out", "char *", ("const struct Set *", "set")),
+                    ],
+                    "structs": [{"name": "Set", "fields": []}],
+                    "enums": [],
+                }
+            )
+        )
 
     def test_a_standard_integer_parameter_is_a_json_integer(self):
         f = self.fns["bigint_to_set"]
-        self.assertEqual(f["wire"]["params"][0],
-                         {"name": "i", "kind": "json", "json": "integer"})
+        self.assertEqual(f["wire"]["params"][0], {"name": "i", "kind": "json", "json": "integer"})
         self.assertTrue(f["network"]["exposable"])
         self.assertEqual(self.fns["set_round"]["wire"]["params"][1]["json"], "integer")
 
     def test_a_standard_integer_result_is_a_json_integer(self):
-        self.assertEqual(self.fns["set_hash"]["wire"]["result"],
-                         {"kind": "json", "json": "integer"})
+        self.assertEqual(self.fns["set_hash"]["wire"]["result"], {"kind": "json", "json": "integer"})
 
 
 class CallLiteralDefaultTests(unittest.TestCase):
@@ -521,8 +531,7 @@ class CallLiteralCatalogTests(unittest.TestCase):
             self.skipTest(f"{idl_path} not generated; run `python run.py` first")
         te = json.loads(idl_path.read_text())["typeEncodings"]
         for cls in ("Interval", "TimeTzADT"):
-            self.assertEqual(te[cls]["in_aux"],
-                             [{"name": "typmod", "kind": "integer", "default": -1}], cls)
+            self.assertEqual(te[cls]["in_aux"], [{"name": "typmod", "kind": "integer", "default": -1}], cls)
         # The numeric is out of binding scope and has no class, so no reader of it is
         # stated, its type modifier with it
         self.assertIsNone(te["NumericData"].get("in"))
@@ -538,13 +547,16 @@ class ValueTypeCatalogTests(unittest.TestCase):
         if not idl_path.exists():
             self.skipTest(f"{idl_path} not generated; run `python run.py` first")
         te = json.loads(idl_path.read_text())["typeEncodings"]
-        self.assertEqual({c: (te[c]["in"], te[c]["out"]) for c in
-                          ("TimestampTz", "Timestamp", "TimeADT", "DateADT", "TimeTzADT")},
-                         {"TimestampTz": ("timestamptz_in", "timestamptz_out"),
-                          "Timestamp": ("timestamp_in", "timestamp_out"),
-                          "TimeADT": ("time_in", "time_out"),
-                          "DateADT": ("date_in", "date_out"),
-                          "TimeTzADT": ("timetz_in", "timetz_out")})
+        self.assertEqual(
+            {c: (te[c]["in"], te[c]["out"]) for c in ("TimestampTz", "Timestamp", "TimeADT", "DateADT", "TimeTzADT")},
+            {
+                "TimestampTz": ("timestamptz_in", "timestamptz_out"),
+                "Timestamp": ("timestamp_in", "timestamp_out"),
+                "TimeADT": ("time_in", "time_out"),
+                "DateADT": ("date_in", "date_out"),
+                "TimeTzADT": ("timetz_in", "timetz_out"),
+            },
+        )
 
 
 class ApiClassificationTests(unittest.TestCase):
@@ -564,31 +576,32 @@ class ApiClassificationTests(unittest.TestCase):
     def test_no_group_is_internal(self):
         # A function with no doxygen @ingroup is internal (not documented,
         # not part of the public surface), even in a public header.
-        idl = enrich_idl({
-            "functions": [{k: v for k, v in fn("ungrouped_op", "int",
-                                               (T, "temp")).items()
-                           if k != "group"}],
-            "structs": [dict(s) for s in STRUCTS], "enums": [],
-        })
+        idl = enrich_idl(
+            {
+                "functions": [{k: v for k, v in fn("ungrouped_op", "int", (T, "temp")).items() if k != "group"}],
+                "structs": [dict(s) for s in STRUCTS],
+                "enums": [],
+            }
+        )
         self.assertEqual(idl["functions"][0]["api"], "internal")
 
     def test_scalar_outparam_projected_as_result(self):
         f = self.fns["setspan_value_n"]
         self.assertTrue(f["network"]["exposable"])
         pnames = [p["name"] for p in f["wire"]["params"]]
-        self.assertEqual(pnames, ["s", "n"])          # 'result' not a param
+        self.assertEqual(pnames, ["s", "n"])  # 'result' not a param
         r = f["wire"]["result"]
         self.assertEqual(r["kind"], "json")
         self.assertEqual(r["json"], "integer")
         self.assertEqual(r["from_outparam"], "result")
-        self.assertTrue(r["presence_return"])         # int return = presence
+        self.assertTrue(r["presence_return"])  # int return = presence
 
     def test_opaque_outparam_projected_as_serialized(self):
         f = self.fns["boxset_value_n"]
         self.assertTrue(f["network"]["exposable"])
         self.assertEqual([p["name"] for p in f["wire"]["params"]], ["s", "n"])
         r = f["wire"]["result"]
-        self.assertEqual(r["kind"], "serialized")     # opaque -> encoded
+        self.assertEqual(r["kind"], "serialized")  # opaque -> encoded
         self.assertEqual(r["encode"], "box_out")
         self.assertEqual(r["from_outparam"], "result")
         self.assertTrue(r["presence_return"])
@@ -607,7 +620,7 @@ class ApiClassificationTests(unittest.TestCase):
         f = self.fns["temporal_merge_array"]
         self.assertTrue(f["network"]["exposable"])
         params = f["wire"]["params"]
-        self.assertEqual(len(params), 1)              # count is implicit
+        self.assertEqual(len(params), 1)  # count is implicit
         a = params[0]
         self.assertEqual(a["name"], "temparr")
         self.assertEqual(a["kind"], "array")
@@ -621,7 +634,7 @@ class SummaryTests(unittest.TestCase):
     def test_enrichment_summary(self):
         e = make_idl()["enrichment"]
         self.assertEqual(sum(e["categoryCounts"].values()), len(FUNCTIONS))
-        self.assertEqual(e["internalFunctions"], 1)        # internal_op
+        self.assertEqual(e["internalFunctions"], 1)  # internal_op
         self.assertEqual(e["publicFunctions"], len(FUNCTIONS) - 1)
         # 13 + setspan_value_n + boxset_value_n + temporal_merge_array
         # + temporal_components (array return) + temparr_round (array return as

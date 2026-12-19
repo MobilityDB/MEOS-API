@@ -27,9 +27,14 @@ import os
 import re
 from pathlib import Path
 
-from parser.typerelations import (MEOSTYPE_PARAM, locate_catalog, temptype_basetypes,
-                                 type_camel_names,
-                                  type_names, type_relations)
+from parser.typerelations import (
+    MEOSTYPE_PARAM,
+    locate_catalog,
+    temptype_basetypes,
+    type_camel_names,
+    type_names,
+    type_relations,
+)
 from parser.typescope import sql_spellings
 
 
@@ -64,9 +69,7 @@ def find_mobilitydb_src(headers_dir: Path | None = None) -> Path | None:
     return None
 
 
-_SUBTYPE_SUFFIX = [("seqset", "SeqSet", "TSequenceSet"),
-                   ("seq",    "Seq",    "TSequence"),
-                   ("inst",   "Inst",   "TInstant")]
+_SUBTYPE_SUFFIX = [("seqset", "SeqSet", "TSequenceSet"), ("seq", "Seq", "TSequence"), ("inst", "Inst", "TInstant")]
 
 # Extra real prefixes for concrete collection nodes whose C prefix is not the
 # lower-cased node name (verified against the headers, not guessed).
@@ -76,21 +79,50 @@ _COMPANION_PREFIX_ALIASES: dict[str, list[str]] = {}
 #: The roles whose first parameter is the value the method is called on. A
 #: constructor builds one out of something else and an aggregate takes the
 #: accumulator, so neither says what the class's instances are.
-_RECEIVER_ROLES = frozenset({"accessor", "predicate", "conversion",
-                             "restriction", "output"})
+_RECEIVER_ROLES = frozenset({"accessor", "predicate", "conversion", "restriction", "output"})
 
 _QUALIFIER_RE = re.compile(r"\b(?:const|struct)\b")
 
 #: What a class's instances are never a pointer to. A `char *` is a string in
 #: every binding and a scalar pointer is a buffer or an out-parameter, so
 #: neither says anything about the type a class stands for.
-_NOT_A_CLASS_POINTEE = frozenset({
-    "char", "void", "bool", "int", "int8", "int8_t", "uint8", "uint8_t",
-    "short", "int16", "int16_t", "uint16", "uint16_t", "int32", "int32_t",
-    "uint32", "uint32_t", "float", "Oid", "DateADT", "long", "int64",
-    "int64_t", "uint64", "uint64_t", "double", "float8", "Datum", "Timestamp",
-    "TimestampTz", "TimeADT", "TimeOffset", "size_t",
-})
+_NOT_A_CLASS_POINTEE = frozenset(
+    {
+        "char",
+        "void",
+        "bool",
+        "int",
+        "int8",
+        "int8_t",
+        "uint8",
+        "uint8_t",
+        "short",
+        "int16",
+        "int16_t",
+        "uint16",
+        "uint16_t",
+        "int32",
+        "int32_t",
+        "uint32",
+        "uint32_t",
+        "float",
+        "Oid",
+        "DateADT",
+        "long",
+        "int64",
+        "int64_t",
+        "uint64",
+        "uint64_t",
+        "double",
+        "float8",
+        "Datum",
+        "Timestamp",
+        "TimestampTz",
+        "TimeADT",
+        "TimeOffset",
+        "size_t",
+    }
+)
 
 
 def _pointee(c_type: str) -> str | None:
@@ -126,9 +158,12 @@ def _byvalue_classes(model: dict) -> set:
     """The companion leaves the model marks `byValue`, read over the families
     #_companion_families names: classes whose values MEOS passes by value, so
     their C type is no pointer."""
-    return {name for fam in _companion_families(model)
-            for name, spec in model["companions"][fam]["nodes"].items()
-            if not name.startswith("_") and spec.get("byValue")}
+    return {
+        name
+        for fam in _companion_families(model)
+        for name, spec in model["companions"][fam]["nodes"].items()
+        if not name.startswith("_") and spec.get("byValue")
+    }
 
 
 def _companion_families(model: dict) -> list:
@@ -138,6 +173,7 @@ def _companion_families(model: dict) -> list:
     classified, trees derived and published with no edit in this file.
     """
     return [k for k in model["companions"] if not k.startswith("_")]
+
 
 _MEOS_ERROR_RE = re.compile(r"\bmeos_error\s*\(\s*[^,]+,\s*([A-Z][A-Z0-9_]+)")
 _ENSURE_CALL_RE = re.compile(r"\b(ensure_[a-z0-9_]+)\s*\(")
@@ -176,17 +212,23 @@ def _candidates(model: dict) -> list:
     out = []
     lat = {k: v for k, v in model["lattice"].items() if not k.startswith("_")}
     for name, spec in lat.items():
-        scope = {"root": "superclass", "abstract": "family",
-                 "leaf": "exact"}[spec["kind"]]
+        scope = {"root": "superclass", "abstract": "family", "leaf": "exact"}[spec["kind"]]
         for pref in spec.get("prefixes", []):
-            out.append((pref, {"class": name, "scope": scope,
-                               "axis": "typeFamily"}))
+            out.append((pref, {"class": name, "scope": scope, "axis": "typeFamily"}))
             if spec["kind"] == "leaf":
                 for tok, suf, _sub in _SUBTYPE_SUFFIX:
-                    out.append((pref + tok,
-                                {"class": name + suf, "scope": "constructor",
-                                 "axis": "concrete", "concreteOf": name,
-                                 "subtype": _sub}))
+                    out.append(
+                        (
+                            pref + tok,
+                            {
+                                "class": name + suf,
+                                "scope": "constructor",
+                                "axis": "concrete",
+                                "concreteOf": name,
+                                "subtype": _sub,
+                            },
+                        )
+                    )
             elif spec["kind"] == "abstract":
                 # The constructor of a subtype of an abstract class (`tpointinst_make`,
                 # a point instant from a geometry and a timestamp) builds the leaf its
@@ -194,24 +236,29 @@ def _candidates(model: dict) -> list:
                 # class names it: it is a constructor of the abstract class itself,
                 # whose value the binding's factory wraps in its concrete class.
                 for tok, _suf, _sub in _SUBTYPE_SUFFIX:
-                    out.append((pref + tok,
-                                {"class": name, "scope": "constructor",
-                                 "axis": "concrete", "concreteOf": name,
-                                 "subtype": _sub}))
+                    out.append(
+                        (
+                            pref + tok,
+                            {
+                                "class": name,
+                                "scope": "constructor",
+                                "axis": "concrete",
+                                "concreteOf": name,
+                                "subtype": _sub,
+                            },
+                        )
+                    )
     for v in model["axes"]["subtype"]["values"]:
         if v["prefix"]:
-            out.append((v["prefix"], {"class": v["class"], "scope": "subtype",
-                                      "axis": "subtype"}))
+            out.append((v["prefix"], {"class": v["class"], "scope": "subtype", "axis": "subtype"}))
     for fam in _companion_families(model):
-        fnodes = {k: x for k, x in model["companions"][fam]["nodes"].items()
-                  if not k.startswith("_")}
+        fnodes = {k: x for k, x in model["companions"][fam]["nodes"].items() if not k.startswith("_")}
         for name, spec in fnodes.items():
             prefs = list(spec.get("prefixes", []))
             if spec["kind"] == "leaf":
                 prefs += _COMPANION_PREFIX_ALIASES.get(name, [name.lower()])
             for pref in prefs:
-                out.append((pref, {"class": name, "scope": "companion",
-                                   "axis": fam.lower()}))
+                out.append((pref, {"class": name, "scope": "companion", "axis": fam.lower()}))
     # The bounding box of a leaf's values: a `bbox` relation of the algebra
     # (TNumber -> TBox) makes `<leaf prefix>box` a prefix of the box class for
     # each leaf below its source, so `tintbox_expand` is a TBox member, named
@@ -223,9 +270,18 @@ def _candidates(model: dict) -> list:
             if spec["kind"] != "leaf" or rel["from"] not in _lattice_ancestors(name, lat):
                 continue
             for pref in spec.get("prefixes", []):
-                out.append((pref + "box", {"class": rel["to"], "scope": "companion",
-                                           "axis": "valueBox", "valueOf": name,
-                                           "valueToken": pref}))
+                out.append(
+                    (
+                        pref + "box",
+                        {
+                            "class": rel["to"],
+                            "scope": "companion",
+                            "axis": "valueBox",
+                            "valueOf": name,
+                            "valueToken": pref,
+                        },
+                    )
+                )
     # The ever and always forms of a class's members: MEOS writes the letter of
     # ever (`e`) or always (`a`) before the class token (`eraster_value`, the ever
     # form of `raster_value`), so `e<prefix>` and `a<prefix>` are prefixes of the
@@ -317,7 +373,7 @@ def _classify_operator(fn: dict, candidates: list, ctypes: dict):
         pref, tgt = _classify(tail, candidates)
         if tgt is None:
             continue
-        other = tail[len(pref) + 1:]
+        other = tail[len(pref) + 1 :]
         if other and len(params) < 2:
             continue
         if not other and len(params) != 1:
@@ -333,19 +389,16 @@ def _classify_operator(fn: dict, candidates: list, ctypes: dict):
         for i in range(1, len(parts) - 1):
             if parts[i] != _POINT_TOKEN:
                 continue
-            other = "_".join(parts[i + 1:])
+            other = "_".join(parts[i + 1 :])
             opref, _ = _classify(other, candidates)
             if other != _POINT_TOKEN and opref != other:
                 continue
             pref, tgt = _classify("geo_" + other, candidates)
-            if tgt is not None and pref == "geo" and \
-                    _operator_receiver(params[0], tgt["class"], ctypes):
-                return tgt["class"], _operator_entry(
-                    fn, "_".join(parts[:i]), "left", other)
+            if tgt is not None and pref == "geo" and _operator_receiver(params[0], tgt["class"], ctypes):
+                return tgt["class"], _operator_entry(fn, "_".join(parts[:i]), "left", other)
     # Reflected: the class token is the LAST type token and its value the
     # second parameter, the first being no class value.
-    if len(params) == 2 and not any(
-            _operator_receiver(params[0], c, ctypes) for c in ctypes):
+    if len(params) == 2 and not any(_operator_receiver(params[0], c, ctypes) for c in ctypes):
         for j in range(len(parts) - 1, 1, -1):
             tail = "_".join(parts[j:])
             pref, tgt = _classify(tail, candidates)
@@ -353,7 +406,7 @@ def _classify_operator(fn: dict, candidates: list, ctypes: dict):
                 continue
             if not _operator_receiver(params[1], tgt["class"], ctypes):
                 continue
-            op, other = "_".join(parts[:j - 1]), parts[j - 1]
+            op, other = "_".join(parts[: j - 1]), parts[j - 1]
             return tgt["class"], _operator_entry(fn, "r_" + op, "right", other)
     return None
 
@@ -375,8 +428,7 @@ def _sql_type_classes(model: dict) -> dict:
     return out
 
 
-def _sql_receiver_class(fn: dict, entry: dict, sql_classes: dict,
-                        parents: dict) -> str | None:
+def _sql_receiver_class(fn: dict, entry: dict, sql_classes: dict, parents: dict) -> str | None:
     """The nearest class common to every type the SQL signatures of an operator
     call it on, or None.
 
@@ -424,7 +476,7 @@ def _answers_receiver(fn: dict, at: int, sql_classes: dict) -> bool:
     receivers = _sql_classes_by_signature(fn, at, sql_classes)
     if not receivers:
         return False
-    for sig, cls in zip(fn.get("sqlSignatures") or [], receivers):
+    for sig, cls in zip(fn.get("sqlSignatures") or [], receivers, strict=False):
         ret = re.sub(r"\s*\(.*\)$", "", (sig.get("ret") or "").strip())
         if sql_classes.get(ret) != cls:
             return False
@@ -443,7 +495,7 @@ def _sql_return_instantiations(fn: dict, at: int, sql_classes: dict) -> list | N
     if not receivers:
         return None
     pairs = set()
-    for sig, cls in zip(fn.get("sqlSignatures") or [], receivers):
+    for sig, cls in zip(fn.get("sqlSignatures") or [], receivers, strict=False):
         ret = sql_classes.get(re.sub(r"\s*\(.*\)$", "", (sig.get("ret") or "").strip()))
         if ret is None:
             return None
@@ -473,13 +525,14 @@ def _sql_named_signatures(fn: dict):
     function's ``sqlfn`` otherwise, as #_sql_operator reads a signature."""
     for sig in fn.get("sqlSignatures") or []:
         if not sig.get("retSet"):
-            yield (sig.get("sqlName") or fn.get("sqlfn"),
-                   [re.sub(r"\s*\(.*\)$", "", a.strip()) for a in sig.get("args") or []],
-                   re.sub(r"\s*\(.*\)$", "", (sig.get("ret") or "").strip()))
+            yield (
+                sig.get("sqlName") or fn.get("sqlfn"),
+                [re.sub(r"\s*\(.*\)$", "", a.strip()) for a in sig.get("args") or []],
+                re.sub(r"\s*\(.*\)$", "", (sig.get("ret") or "").strip()),
+            )
 
 
-def _mark_collection_sizes(classes: dict, by_name: dict, function_to_class: dict,
-                           parents: dict, by_base: dict) -> int:
+def _mark_collection_sizes(classes: dict, by_name: dict, function_to_class: dict, parents: dict, by_base: dict) -> int:
     """Mark ``ooSugar: "size"`` on the member counting the members of a set or a
     span set, so a binding gives the class its language's size member
     (``__len__``, ``Count``, ``size()``, ``Len()``, ``length``).
@@ -512,18 +565,15 @@ def _mark_collection_sizes(classes: dict, by_name: dict, function_to_class: dict
             if method["role"] != "accessor" or method.get("ooExclude"):
                 continue
             sigs = list(_sql_named_signatures(by_name.get(method["function"]) or {}))
-            if not sigs or not all(len(a) == 1 and a[0] in members and r == "integer"
-                                   for _s, a, r in sigs):
+            if not sigs or not all(len(a) == 1 and a[0] in members and r == "integer" for _s, a, r in sigs):
                 continue
-            if all(_counts_members(sql, args[0], cls, nth, members, parents)
-                   for sql, args, _r in sigs):
+            if all(_counts_members(sql, args[0], cls, nth, members, parents) for sql, args, _r in sigs):
                 method["ooSugar"] = method.get("ooSugar", []) + ["size"]
                 marked += 1
     return marked
 
 
-def _counts_members(sql: str | None, coll: str, cls: str, nth: dict,
-                    members: dict, parents: dict) -> bool:
+def _counts_members(sql: str | None, coll: str, cls: str, nth: dict, members: dict, parents: dict) -> bool:
     """Whether the count ``sql`` of `cls` on the collection `coll` pairs with an
     n-th accessor of `cls` or a class below it answering a member of `coll`, the
     test #_mark_collection_sizes makes of each signature."""
@@ -531,8 +581,10 @@ def _counts_members(sql: str | None, coll: str, cls: str, nth: dict,
     if m is None:
         return False
     stem = m.group(1)
-    return any(ret in members[coll] and (owner == cls or cls in _ancestors_of(owner, parents))
-               for owner, ret in nth.get((stem[0].lower() + stem[1:] + "N", coll), []))
+    return any(
+        ret in members[coll] and (owner == cls or cls in _ancestors_of(owner, parents))
+        for owner, ret in nth.get((stem[0].lower() + stem[1:] + "N", coll), [])
+    )
 
 
 def _sql_classes_by_signature(fn: dict, at: int, sql_classes: dict) -> list | None:
@@ -546,7 +598,7 @@ def _sql_classes_by_signature(fn: dict, at: int, sql_classes: dict) -> list | No
     found = []
     for sig in sigs:
         args = sig.get("args") or []
-        order = sig.get("sqlArgParams") or [p["name"] for p in params][:len(args)]
+        order = sig.get("sqlArgParams") or [p["name"] for p in params][: len(args)]
         if pname not in order or order.index(pname) >= len(args):
             return None
         sqltype = re.sub(r"\s*\(.*\)$", "", args[order.index(pname)].strip())
@@ -574,7 +626,7 @@ def _sql_instantiations(fn: dict, entry: dict, sql_classes: dict) -> list | None
     others = _sql_classes_by_signature(fn, 1 - at, sql_classes)
     if receivers is None or others is None:
         return None
-    pairs = sorted(set(zip(receivers, others)))
+    pairs = sorted(set(zip(receivers, others, strict=False)))
     if len(pairs) < 2:
         return None
     return [{"receiverClass": r, "otherClass": o} for r, o in pairs]
@@ -645,10 +697,12 @@ def _built_of_its_arguments(fn: dict) -> bool:
     head = name.rsplit("_to_", 1)[0]
     params = fn.get("params") or []
     sigs = [s for s in fn.get("sqlSignatures") or [] if not s.get("typeSupport")]
-    return (len(params) >= 2 and len(head.split("_")) == len(params) and bool(sigs)
-            and all(len(s.get("args") or []) >= 2
-                    and (s.get("sqlName") or fn.get("sqlfn")) == s.get("ret")
-                    for s in sigs))
+    return (
+        len(params) >= 2
+        and len(head.split("_")) == len(params)
+        and bool(sigs)
+        and all(len(s.get("args") or []) >= 2 and (s.get("sqlName") or fn.get("sqlfn")) == s.get("ret") for s in sigs)
+    )
 
 
 def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
@@ -675,7 +729,7 @@ def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     suffix = ""
     pref, tgt = _classify(tail, candidates)
     if tgt is not None and pref != tail and tail.startswith(pref + "_"):
-        rest = tail[len(pref) + 1:]
+        rest = tail[len(pref) + 1 :]
         if rest in {p.get("name") for p in fn.get("params") or []}:
             suffix = "_" + rest
             tail = pref
@@ -684,8 +738,13 @@ def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     cls = tgt["class"]
     if not ctypes.get(cls) or _slot_pointee(fn.get("returnType", {})) != ctypes[cls]:
         return None
-    entry = {"function": name, "role": "constructor", "scope": "fromBase",
-             "backing": name, "ooName": _camel("from_" + head + suffix)}
+    entry = {
+        "function": name,
+        "role": "constructor",
+        "scope": "fromBase",
+        "backing": name,
+        "ooName": _camel("from_" + head + suffix),
+    }
     if fn.get("api") != "public":
         entry["ooExclude"] = True
     return cls, entry
@@ -722,9 +781,12 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
     an operator answering the type its ancestor's members answer
     (``tboxContains`` beside ``spanContains``) is the same operation on another
     class and keeps the shared name, as #_sql_receiver_class keeps it."""
+
     def ret(fn):
-        return " ".join((((by_name.get(fn) or {}).get("returnType") or {})
-                         .get("c") or "").replace("const ", "").split())
+        return " ".join(
+            (((by_name.get(fn) or {}).get("returnType") or {}).get("c") or "").replace("const ", "").split()
+        )
+
     named, methods = {}, {}
     for cls, spec in classes.items():
         for m in spec.get("methods", []) + spec.get("operators", []):
@@ -737,8 +799,8 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
     for cls, spec in classes.items():
         for entry in spec.get("operators", []):
             taken = methods.get((cls, entry["ooName"]), []) + [
-                f for a in _ancestors_of(cls, parents)
-                for f in named.get((a, entry["ooName"]), [])]
+                f for a in _ancestors_of(cls, parents) for f in named.get((a, entry["ooName"]), [])
+            ]
             if not taken or ret(entry["function"]) in {ret(f) for f in taken}:
                 continue
             sql = (by_name.get(entry["function"]) or {}).get("sqlfn")
@@ -754,8 +816,7 @@ def _sql_operator(fn: dict | None, args: tuple[str, str] | None = None) -> dict 
     SQL signature, over ``args`` when given, or ``None``."""
     for sig in (fn or {}).get("sqlSignatures") or []:
         a = sig.get("args") or []
-        if sig.get("operator") and len(a) == 2 and (
-                args is None or (str(a[0]).lower(), str(a[1]).lower()) == args):
+        if sig.get("operator") and len(a) == 2 and (args is None or (str(a[0]).lower(), str(a[1]).lower()) == args):
             return sig["operator"]
     return None
 
@@ -793,6 +854,7 @@ def _reflected_by_commutator(classes: dict, by_name: dict) -> dict[str, int]:
             symbol, commutator = next(iter(ops))
             return {"symbol": symbol, "commutator": commutator}
         return None
+
     for spec in classes.values():
         ops = spec.get("operators", [])
         forward = {}
@@ -803,8 +865,7 @@ def _reflected_by_commutator(classes: dict, by_name: dict) -> dict[str, int]:
                     forward.setdefault(op["symbol"], []).append(e)
         for e in ops:
             name = e.get("ooName") or ""
-            if e.get("receiver") != "right" or not (len(name) > 1 and name[0] == "r"
-                                                    and name[1].isupper()):
+            if e.get("receiver") != "right" or not (len(name) > 1 and name[0] == "r" and name[1].isupper()):
                 continue
             fwd_name = name[1].lower() + name[2:]
             op = operator_of(by_name.get(e.get("function")))
@@ -846,8 +907,7 @@ def _sql_named_lifted_operations(classes: dict, by_name: dict) -> int:
             if not re.fullmatch(r"[tea][A-Z][A-Za-z0-9]*", sql):
                 continue
             name = entry.get("ooName") or ""
-            reflected = (entry.get("receiver") == "right" and len(name) > 1
-                         and name[0] == "r" and name[1].isupper())
+            reflected = entry.get("receiver") == "right" and len(name) > 1 and name[0] == "r" and name[1].isupper()
             new = "r" + sql[0].upper() + sql[1:] if reflected else sql
             if new != name:
                 entry["ooName"] = new
@@ -883,15 +943,17 @@ def _sql_named_class_operations(classes: dict, by_name: dict) -> int:
             if op is None:
                 continue
             name = entry.get("ooName") or ""
-            reflected = (entry.get("receiver") == "right" and len(name) > 1
-                         and name[0] == "r" and name[1].isupper())
+            reflected = entry.get("receiver") == "right" and len(name) > 1 and name[0] == "r" and name[1].isupper()
             if name in (sql, "r" + sql[0].upper() + sql[1:]):
                 continue
             new = "r" + op if reflected else op[0].lower() + op[1:]
-            if new == name or any(o is not entry and o.get("ooName") == new
-                                  and o.get("other") == entry.get("other")
-                                  and o.get("receiver") == entry.get("receiver")
-                                  for o in ops):
+            if new == name or any(
+                o is not entry
+                and o.get("ooName") == new
+                and o.get("other") == entry.get("other")
+                and o.get("receiver") == entry.get("receiver")
+                for o in ops
+            ):
                 continue
             entry["ooName"] = new
             n += 1
@@ -933,22 +995,23 @@ def _sql_named_instantiations(classes: dict, by_name: dict, sql_classes: dict) -
     def member(sql):
         op = _class_operation(sql or "", prefixes)
         return op[0].lower() + op[1:] if op else None
+
     n = 0
     for spec in classes.values():
         for entry in spec.get("operators", []):
             fn = by_name.get(entry.get("function")) or {}
-            if entry.get("receiver") != "left" or \
-                    entry.get("ooName") != member(fn.get("sqlfn")):
+            if entry.get("receiver") != "left" or entry.get("ooName") != member(fn.get("sqlfn")):
                 continue
             receivers = _sql_classes_by_signature(fn, 0, sql_classes)
             others = _sql_classes_by_signature(fn, 1, sql_classes)
             if receivers is None or others is None:
                 continue
             names: dict[tuple, set] = {}
-            for sig, pair in zip(fn.get("sqlSignatures") or [], zip(receivers, others)):
+            for sig, pair in zip(fn.get("sqlSignatures") or [], zip(receivers, others, strict=False), strict=False):
                 names.setdefault(pair, set()).add(member(sig.get("sqlName") or fn["sqlfn"]))
-            named = {p: next(iter(s)) for p, s in names.items()
-                     if len(s) == 1 and None not in s and s != {entry["ooName"]}}
+            named = {
+                p: next(iter(s)) for p, s in names.items() if len(s) == 1 and None not in s and s != {entry["ooName"]}
+            }
             if not named:
                 continue
             pairs = []
@@ -985,9 +1048,13 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     and a SQL type the functions' SQL signatures name: the ``h3index`` of
     ``toH3indexSet`` is one, the ``tint`` of ``tintersects`` and the ``pose`` of
     ``asGeopose`` are none."""
-    types = {t.lower() for f in by_name.values() for s in f.get("sqlSignatures") or []
-             for t in list(s.get("args") or []) + [s.get("ret")]
-             if isinstance(t, str) and len(t) > 3 and t.isalnum()}
+    types = {
+        t.lower()
+        for f in by_name.values()
+        for s in f.get("sqlSignatures") or []
+        for t in list(s.get("args") or []) + [s.get("ret")]
+        if isinstance(t, str) and len(t) > 3 and t.isalnum()
+    }
     n = 0
     for spec in classes.values():
         for entry in spec.get("methods", []) + spec.get("operators", []):
@@ -995,13 +1062,14 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
             sql = (by_name.get(entry.get("function")) or {}).get("sqlfn")
             # A reflected member is r and its operation (#_operator_entry): the operation
             # is spelled as the forward member is, then follows the r as a word.
-            reflected = (entry.get("receiver") == "right" and name and len(name) > 1
-                         and name[0] == "r" and name[1].isupper())
+            reflected = (
+                entry.get("receiver") == "right" and name and len(name) > 1 and name[0] == "r" and name[1].isupper()
+            )
             if reflected:
                 name = name[1].lower() + name[2:]
             if not name or not sql or len(sql) < len(name):
                 continue
-            tail = sql[len(sql) - len(name):]
+            tail = sql[len(sql) - len(name) :]
             if tail.lower() != name.lower() or tail == name:
                 continue
             if not (len(tail) > 1 and tail[1].isupper()):
@@ -1021,9 +1089,14 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
 
 def _operator_entry(fn: dict, op: str, receiver: str, other: str) -> dict:
     """One operator of a class: the method the receiver-typed rule names."""
-    entry = {"function": fn["name"], "role": "operator", "scope": "operator",
-             "backing": fn["name"], "ooName": _camel(op),
-             "receiver": receiver}
+    entry = {
+        "function": fn["name"],
+        "role": "operator",
+        "scope": "operator",
+        "backing": fn["name"],
+        "ooName": _camel(op),
+        "receiver": receiver,
+    }
     if other:
         entry["other"] = other
     if fn.get("api") != "public":
@@ -1033,25 +1106,48 @@ def _operator_entry(fn: dict, op: str, receiver: str, other: str) -> dict:
 
 def _role(fn_name: str) -> str:
     n = fn_name
-    if n.endswith("_make") or "_from_base" in n or "_from_mfjson" in n \
-            or n.endswith("_in") or n.endswith("_from_wkb") \
-            or n.endswith("_from_hexwkb") or n.endswith("_copy"):
+    if (
+        n.endswith("_make")
+        or "_from_base" in n
+        or "_from_mfjson" in n
+        or n.endswith("_in")
+        or n.endswith("_from_wkb")
+        or n.endswith("_from_hexwkb")
+        or n.endswith("_copy")
+    ):
         return "constructor"
-    if n.endswith("_out") or "_as_text" in n or "_as_wkb" in n \
-            or "_as_hexwkb" in n or "_as_mfjson" in n or "_as_ewkt" in n:
+    if (
+        n.endswith("_out")
+        or "_as_text" in n
+        or "_as_wkb" in n
+        or "_as_hexwkb" in n
+        or "_as_mfjson" in n
+        or "_as_ewkt" in n
+    ):
         return "output"
     if "_to_" in n or n.endswith("_to_tbox") or n.endswith("_to_stbox"):
         return "conversion"
-    if "_at_" in n or "_minus_" in n or n.endswith("_at_value") \
-            or n.endswith("_minus_value"):
+    if "_at_" in n or "_minus_" in n or n.endswith("_at_value") or n.endswith("_minus_value"):
         return "restriction"
-    for agg in ("_tagg", "_extent_transfn", "_transfn", "_finalfn",
-                "_combinefn", "_tcount"):
+    for agg in ("_tagg", "_extent_transfn", "_transfn", "_finalfn", "_combinefn", "_tcount"):
         if agg in n:
             return "aggregate"
-    if any(n.endswith(c) for c in ("_eq", "_ne", "_lt", "_le", "_gt", "_ge",
-                                   "_cmp", "_overlaps", "_contains",
-                                   "_intersects", "_eq_temporal")):
+    if any(
+        n.endswith(c)
+        for c in (
+            "_eq",
+            "_ne",
+            "_lt",
+            "_le",
+            "_gt",
+            "_ge",
+            "_cmp",
+            "_overlaps",
+            "_contains",
+            "_intersects",
+            "_eq_temporal",
+        )
+    ):
         return "predicate"
     return "accessor"
 
@@ -1061,12 +1157,24 @@ def _role(fn_name: str) -> str:
 # ``asGeoJSON``, ``asMVTGeom``, ``setSRID``), so a binding's case transform
 # renders it as the portable name does (Go ``AsHexWKB``, JS ``asHexWKB``); the
 # tokens no SQL name carries are upper-case, as PostGIS's ``ST_AsGML``.
-_ACRONYMS = {"wkb": "WKB", "ewkb": "EWKB", "hexwkb": "HexWKB",
-             "hexewkb": "HexEWKB", "wkt": "WKT", "ewkt": "EWKT",
-             "mfjson": "MFJSON", "mvt": "MVT", "mvtgeom": "MVTGeom",
-             "geojson": "GeoJSON",
-             "gml": "GML", "kml": "KML", "srid": "SRID", "srs": "SRS",
-             "json": "JSON", "sql": "SQL"}
+_ACRONYMS = {
+    "wkb": "WKB",
+    "ewkb": "EWKB",
+    "hexwkb": "HexWKB",
+    "hexewkb": "HexEWKB",
+    "wkt": "WKT",
+    "ewkt": "EWKT",
+    "mfjson": "MFJSON",
+    "mvt": "MVT",
+    "mvtgeom": "MVTGeom",
+    "geojson": "GeoJSON",
+    "gml": "GML",
+    "kml": "KML",
+    "srid": "SRID",
+    "srs": "SRS",
+    "json": "JSON",
+    "sql": "SQL",
+}
 
 # The error every binding raises for a MEOS error code: one base and, under it,
 # one error per code but `MEOS_SUCCESS`, named `Meos` + the code's words +
@@ -1080,14 +1188,13 @@ ERROR_BASE = "MeosException"
 def exception_name(code: str) -> str:
     """The name of the error a binding raises for the MEOS error code `code`."""
     words = re.sub(r"^MEOS_(ERR_)?", "", code).lower().split("_")
-    return ("Meos" + "".join(_ACRONYMS.get(w, w[:1].upper() + w[1:]) for w in words)
-            + "Exception")
+    return "Meos" + "".join(_ACRONYMS.get(w, w[:1].upper() + w[1:]) for w in words) + "Exception"
+
 
 # Generic superclass / companion tokens a method may carry when its scope is
 # not the leaf class itself (``temporal_*`` on a concrete type, ``set_*`` on a
 # collection). Tried after the class's own token, longest first.
-_GENERIC_TOKENS = ("temporal", "tnumber", "tspatial", "tgeo", "tpoint",
-                   "spanset", "span", "set", "box")
+_GENERIC_TOKENS = ("temporal", "tnumber", "tspatial", "tgeo", "tpoint", "spanset", "span", "set", "box")
 
 # The token MEOS gives a geometry operand where the operation takes a point
 # (``bearing_point_tpoint``); #_classify_operator reads it as the ``geo``
@@ -1115,8 +1222,7 @@ _OONAME_OVERRIDES: dict[str, str] = {
 # `asEWKB`). The member is read once the class token is stripped
 # (#_strip_class_token), so `temporal_as_wkb` and `set_from_wkb` are both
 # named here.
-_FORMAT_MEMBERS: dict[str, str] = {"as_wkb": "asBinary",
-                                   "from_wkb": "fromBinary"}
+_FORMAT_MEMBERS: dict[str, str] = {"as_wkb": "asBinary", "from_wkb": "fromBinary"}
 
 
 def _strip_class_token(fn_name: str, cls: str, prefix: str = "") -> str:
@@ -1129,13 +1235,12 @@ def _strip_class_token(fn_name: str, cls: str, prefix: str = "") -> str:
     name is reached by — `geom_*` for Geometry, `geog_*` for Geography — and
     without it those members keep the prefix twice over, as `geomBuffer` on a
     Geometry."""
-    tokens = sorted({cls.lower(), prefix, *_GENERIC_TOKENS} - {""},
-                    key=len, reverse=True)
+    tokens = sorted({cls.lower(), prefix, *_GENERIC_TOKENS} - {""}, key=len, reverse=True)
     for tok in tokens:
         if fn_name == tok:
             return ""
         if fn_name.startswith(tok + "_"):
-            return fn_name[len(tok) + 1:]
+            return fn_name[len(tok) + 1 :]
     return fn_name
 
 
@@ -1178,9 +1283,7 @@ def _oo_excluded(fn: dict, role: str) -> bool:
         return True
     if any(name.endswith(s) for s in _OONAME_EXCLUDE_SUFFIXES):
         return True
-    if role == "predicate" and not fn.get("sqlfn"):
-        return True
-    return False
+    return role == "predicate" and not fn.get("sqlfn")
 
 
 def _scan_errors(src_root: Path, public: set) -> dict:
@@ -1192,7 +1295,7 @@ def _scan_errors(src_root: Path, public: set) -> dict:
     via="direct"|"ensure"; nothing is asserted that is not textually
     present in the source.
     """
-    raw: dict[str, dict[str, set]] = {}      # fn -> {direct:set, ens:set}
+    raw: dict[str, dict[str, set]] = {}  # fn -> {direct:set, ens:set}
     for cf in sorted(src_root.glob("**/*.c")):
         try:
             lines = cf.read_text(errors="ignore").splitlines()
@@ -1218,8 +1321,7 @@ def _scan_errors(src_root: Path, public: set) -> dict:
                 cur = None
             prev = ln if not ln.strip().endswith((";", "}", "{")) else ""
 
-    ensure_codes = {f: v["direct"] for f, v in raw.items()
-                    if f.startswith("ensure_")}
+    ensure_codes = {f: v["direct"] for f, v in raw.items() if f.startswith("ensure_")}
     result = {}
     for fn in sorted(public):
         rec = raw.get(fn)
@@ -1265,18 +1367,18 @@ def _predicate_body(cat_src: str, name: str) -> str:
     """The body of the ``name(MeosType ...)`` membership predicate."""
     # The parameter may carry an attribute macro, as `tcellindex_type(MeosType
     # type UNUSED)` does when no cell family is compiled in.
-    m = re.search(r"\n" + re.escape(name) + r"\(" + MEOSTYPE_PARAM
-                  + r" \w+(?:\s+[A-Z_]+)?\)\s*", cat_src)
+    m = re.search(r"\n" + re.escape(name) + r"\(" + MEOSTYPE_PARAM + r" \w+(?:\s+[A-Z_]+)?\)\s*", cat_src)
     if not m:
         raise MembershipUnavailable(
             f"meos/src/temporal declares no `{name}` predicate — the lattice "
-            "names a membership oracle MEOS does not have")
+            "names a membership oracle MEOS does not have"
+        )
     i = cat_src.index("{", m.end())
     depth, j = 0, i
     while j < len(cat_src):
         depth += (cat_src[j] == "{") - (cat_src[j] == "}")
         if depth == 0:
-            return cat_src[i:j + 1]
+            return cat_src[i : j + 1]
         j += 1
     return cat_src[i:]
 
@@ -1305,8 +1407,7 @@ def byreference_basetypes(cat_src: str) -> list:
     this reads them instead of listing the answer.
     """
     byvalue = set(predicate_types(cat_src, "basetype_byvalue"))
-    return [t for t in predicate_types(cat_src, "meos_basetype")
-            if t not in byvalue and t not in _INTERNAL_BASETYPES]
+    return [t for t in predicate_types(cat_src, "meos_basetype") if t not in byvalue and t not in _INTERNAL_BASETYPES]
 
 
 def predicate_temptypes(cat_src: str, name: str) -> list:
@@ -1333,8 +1434,9 @@ def release_nodes(nodes: dict, cat_src: str) -> dict:
     named = type_names(cat_src)
     if not named:
         return nodes
-    return {k: v for k, v in nodes.items()
-            if v.get("kind") != "leaf" or all(t in named for t in v.get("temptypes") or ())}
+    return {
+        k: v for k, v in nodes.items() if v.get("kind") != "leaf" or all(t in named for t in v.get("temptypes") or ())
+    }
 
 
 def check_class_names(model: dict, cat_src: str) -> None:
@@ -1349,16 +1451,18 @@ def check_class_names(model: dict, cat_src: str) -> None:
     if not camel:
         return
     wrong = []
-    for nodes in [model["lattice"]] + [model["companions"][fam]["nodes"]
-                                        for fam in _companion_families(model)]:
+    for nodes in [model["lattice"]] + [model["companions"][fam]["nodes"] for fam in _companion_families(model)]:
         for name, spec in nodes.items():
             if name.startswith("_") or spec.get("kind") != "leaf":
                 continue
             types = list(spec.get("temptypes") or [])
             if isinstance(spec.get("temptype"), str):
                 types.append(spec["temptype"])
-            wrong += [f"{name} models {t}, which MEOS_TYPE_NAMES names {camel[t]}"
-                      for t in types if t in camel and camel[t] != name]
+            wrong += [
+                f"{name} models {t}, which MEOS_TYPE_NAMES names {camel[t]}"
+                for t in types
+                if t in camel and camel[t] != name
+            ]
     if wrong:
         raise ValueError("classes the catalog names otherwise: " + "; ".join(wrong))
 
@@ -1371,11 +1475,14 @@ def check_scope_classes(classes: dict, model: dict) -> None:
     #_SCOPE_LISTS, so a class wrapping one would hand every binding what the ruling
     keeps out."""
     from parser.codecs import _SCOPE_LISTS
+
     scope = model.get("scope") or {}
-    listed = {t: key for key, _value in _SCOPE_LISTS
-              for t in (scope.get(key) or {}).get("types") or ()}
-    wrong = sorted(f"{cls} wraps {c['cType']}, which scope.{listed[c['cType']]} lists"
-                   for cls, c in classes.items() if c.get("cType") in listed)
+    listed = {t: key for key, _value in _SCOPE_LISTS for t in (scope.get(key) or {}).get("types") or ()}
+    wrong = sorted(
+        f"{cls} wraps {c['cType']}, which scope.{listed[c['cType']]} lists"
+        for cls, c in classes.items()
+        if c.get("cType") in listed
+    )
     if wrong:
         raise ValueError("classes of types out of the object layer: " + "; ".join(wrong))
 
@@ -1411,14 +1518,13 @@ def derive_membership(nodes: dict, cat_src: str, basetypes: dict) -> None:
         if spec.get("kind") == "leaf" and temptypes:
             temptype = temptypes[0]
             if temptype not in basetypes:
-                raise MembershipUnavailable(
-                    f"{name} models {temptype}, which the relation catalog "
-                    "gives no base type")
+                raise MembershipUnavailable(f"{name} models {temptype}, which the relation catalog gives no base type")
             spec["cBaseType"] = basetypes[temptype]
 
 
-def _class_ctypes(classes: dict, functions: dict, parents: dict,
-                  subtype_classes: dict, byvalue: frozenset = frozenset()) -> dict:
+def _class_ctypes(
+    classes: dict, functions: dict, parents: dict, subtype_classes: dict, byvalue: frozenset = frozenset()
+) -> dict:
     """The C type each class's instances are a pointer to, read through
     #_slot_pointee, or carry by value, read through #_slot_value_type.
 
@@ -1477,16 +1583,13 @@ def _class_ctypes(classes: dict, functions: dict, parents: dict,
             resolved[cls] = made[cls]
         else:
             parent = parents.get(cls)
-            resolved[cls] = (resolve(parent, walked | {cls})
-                             if parent and parent not in walked | {cls}
-                             else None)
+            resolved[cls] = resolve(parent, walked | {cls}) if parent and parent not in walked | {cls} else None
         return resolved[cls]
 
     return {cls: resolve(cls) for cls in classes}
 
 
-def attach_object_model(idl: dict, path: Path,
-                        mobilitydb_src: Path | None = None) -> dict:
+def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = None) -> dict:
     """Attach ``idl["objectModel"]`` from the canonical lattice file."""
     if not Path(path).exists():
         return idl
@@ -1498,10 +1601,8 @@ def attach_object_model(idl: dict, path: Path,
     # base type the relation catalog gives it, so a type MEOS adds reaches the
     # published model with no edit here.
     catalog = locate_catalog(mobilitydb_src)
-    lattice_nodes = {k: v for k, v in model["lattice"].items()
-                     if not k.startswith("_")}
-    trait_nodes = {k: v for k, v in model["traits"].items()
-                   if not k.startswith("_")}
+    lattice_nodes = {k: v for k, v in model["lattice"].items() if not k.startswith("_")}
+    trait_nodes = {k: v for k, v in model["traits"].items() if not k.startswith("_")}
     if catalog is not None:
         cat_src = catalog.read_text(errors="ignore")
         basetypes = temptype_basetypes(cat_src)
@@ -1519,8 +1620,7 @@ def attach_object_model(idl: dict, path: Path,
 
     lat = _tree(lattice_nodes)
     for fam in _companion_families(model):
-        _tree({k: v for k, v in model["companions"][fam]["nodes"].items()
-               if not k.startswith("_")})
+        _tree({k: v for k, v in model["companions"][fam]["nodes"].items() if not k.startswith("_")})
 
     candidates = _candidates(model)
     functions = idl.get("functions", [])
@@ -1537,24 +1637,26 @@ def attach_object_model(idl: dict, path: Path,
         if _built_of_its_arguments(fn):
             function_to_class[name] = {
                 "class": None,
-                "reason": "built of its arguments, a constructor of the type it returns"}
+                "reason": "built of its arguments, a constructor of the type it returns",
+            }
             unclassified.append(name)
             continue
         pref, tgt = _classify(name, candidates)
         if tgt is None:
-            function_to_class[name] = {
-                "class": None,
-                "reason": "no-prefix-match (operator/base-helper/plumbing)"}
+            function_to_class[name] = {"class": None, "reason": "no-prefix-match (operator/base-helper/plumbing)"}
             unclassified.append(name)
             continue
         cls = tgt["class"]
         rec = classes.setdefault(cls, {"methods": []})
         role = _role(name)
-        method = {"function": name, "role": role,
-                  "scope": tgt["scope"], "backing": name,
-                  "ooName": (_ever_always_ooname(name, cls, tgt) if tgt.get("everAlways")
-                             else _ooname(name, cls, pref))
-                            + (_value_box_suffix(tgt["valueToken"]) if tgt.get("valueToken") else "")}
+        method = {
+            "function": name,
+            "role": role,
+            "scope": tgt["scope"],
+            "backing": name,
+            "ooName": (_ever_always_ooname(name, cls, tgt) if tgt.get("everAlways") else _ooname(name, cls, pref))
+            + (_value_box_suffix(tgt["valueToken"]) if tgt.get("valueToken") else ""),
+        }
         if _oo_excluded(fn, role):
             method["ooExclude"] = True
         sugar = []
@@ -1568,8 +1670,13 @@ def attach_object_model(idl: dict, path: Path,
             method["ooSugar"] = sugar
         rec["methods"].append(method)
         function_to_class[name] = {
-            "class": cls, "scope": tgt["scope"], "axis": tgt["axis"],
-            "matchedPrefix": pref, "via": "prefix", "backing": name}
+            "class": cls,
+            "scope": tgt["scope"],
+            "axis": tgt["axis"],
+            "matchedPrefix": pref,
+            "via": "prefix",
+            "backing": name,
+        }
         if "concreteOf" in tgt:
             function_to_class[name]["concreteOf"] = tgt["concreteOf"]
             function_to_class[name]["subtype"] = tgt["subtype"]
@@ -1587,8 +1694,7 @@ def attach_object_model(idl: dict, path: Path,
             if leaf + suffix in classes:
                 subtype_classes[leaf + suffix] = subtype
     byvalue = frozenset(_byvalue_classes(model))
-    ctypes = _class_ctypes(classes, {f["name"]: f for f in functions},
-                           parents, subtype_classes, byvalue)
+    ctypes = _class_ctypes(classes, {f["name"]: f for f in functions}, parents, subtype_classes, byvalue)
     for cls, ctype in ctypes.items():
         if ctype:
             classes[cls]["cType"] = ctype
@@ -1621,8 +1727,12 @@ def attach_object_model(idl: dict, path: Path,
             continue
         spec["methods"].append(entry)
         function_to_class[name] = {
-            "class": cls, "scope": "fromBase", "axis": "fromBase",
-            "via": "fromBase", "backing": name}
+            "class": cls,
+            "scope": "fromBase",
+            "axis": "fromBase",
+            "via": "fromBase",
+            "backing": name,
+        }
     unclassified = still
 
     # The operators no prefix reaches, now that each class states its C type.
@@ -1637,8 +1747,9 @@ def attach_object_model(idl: dict, path: Path,
         if refined and refined != cls and cls in _ancestors_of(refined, parents):
             entry["refinedFrom"] = cls
             cls = refined
-        other = (_sql_other_class(by_name[name], entry, sql_classes, parents)
-                 or _token_other_class(by_name[name], entry, candidates, ctypes))
+        other = _sql_other_class(by_name[name], entry, sql_classes, parents) or _token_other_class(
+            by_name[name], entry, candidates, ctypes
+        )
         if other:
             entry["otherClass"] = other
         pairs = _sql_instantiations(by_name[name], entry, sql_classes)
@@ -1646,8 +1757,12 @@ def attach_object_model(idl: dict, path: Path,
             entry["instantiations"] = pairs
         classes.setdefault(cls, {"methods": []}).setdefault("operators", []).append(entry)
         function_to_class[name] = {
-            "class": cls, "scope": "operator", "axis": "operator",
-            "via": "operator", "backing": name}
+            "class": cls,
+            "scope": "operator",
+            "axis": "operator",
+            "via": "operator",
+            "backing": name,
+        }
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
     _sql_named_lifted_operations(classes, by_name)
@@ -1677,14 +1792,14 @@ def attach_object_model(idl: dict, path: Path,
     # The member counting a collection's members, once every class holds all its
     # methods: the n-th accessor a count pairs with may sit on a class below it.
     relations = idl.get("typeRelations") or (type_relations(catalog) if catalog else {})
-    _mark_collection_sizes(classes, by_name, function_to_class, parents,
-                           relations.get("byBase") or {})
+    _mark_collection_sizes(classes, by_name, function_to_class, parents, relations.get("byBase") or {})
 
     # Error contract
     errors = dict(model["errors"])
     errors["base"] = ERROR_BASE
-    errors["codes"] = [dict(c, exception=exception_name(c["name"])) if c["value"] else dict(c)
-                       for c in model["errors"]["codes"]]
+    errors["codes"] = [
+        dict(c, exception=exception_name(c["name"])) if c["value"] else dict(c) for c in model["errors"]["codes"]
+    ]
     if mobilitydb_src and Path(mobilitydb_src).exists():
         raises = _scan_errors(Path(mobilitydb_src), public)
         errors["status"] = "scanned"
@@ -1696,12 +1811,9 @@ def attach_object_model(idl: dict, path: Path,
         errors["raisesCount"] = 0
 
     leaves = sorted(n for n, s in lat.items() if s["kind"] == "leaf")
-    abstracts = sorted(n for n, s in lat.items()
-                       if s["kind"] in ("root", "abstract"))
-    companion_nodes = {n for fam in _companion_families(model)
-                       for n in model["companions"][fam]["nodes"]}
-    concretes = sorted(c for c in classes
-                       if c not in lat and c not in companion_nodes)
+    abstracts = sorted(n for n, s in lat.items() if s["kind"] in ("root", "abstract"))
+    companion_nodes = {n for fam in _companion_families(model) for n in model["companions"][fam]["nodes"]}
+    concretes = sorted(c for c in classes if c not in lat and c not in companion_nodes)
 
     idl["objectModel"] = {
         "provenance": model["provenance"],
@@ -1727,13 +1839,12 @@ def attach_object_model(idl: dict, path: Path,
             "functionsTotal": len(functions),
             "unclassified": len(unclassified),
             "unclassifiedNames": sorted(unclassified),
-            "coveragePct": (round((len(functions) - len(unclassified))
-                                  * 100 / len(functions), 1)
-                            if functions else 0.0),
+            "coveragePct": (
+                round((len(functions) - len(unclassified)) * 100 / len(functions), 1) if functions else 0.0
+            ),
             "errorStatus": errors["status"],
             "ooMethods": sum(len(c["methods"]) for c in classes.values()),
-            "ooExcluded": sum(1 for c in classes.values()
-                              for m in c["methods"] if m.get("ooExclude")),
+            "ooExcluded": sum(1 for c in classes.values() for m in c["methods"] if m.get("ooExclude")),
         },
     }
     return idl

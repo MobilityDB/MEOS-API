@@ -20,19 +20,15 @@ def main() -> None:
         sys.exit(f"Catalog not found: {IN_PATH} — run `python run.py` first.")
 
     catalog = json.loads(IN_PATH.read_text())
-    if "functions" not in catalog or not any(
-        "network" in f for f in catalog["functions"]
-    ):
-        sys.exit(f"{IN_PATH} is not enriched (no `network` fields). "
-                 "Run the enrichment pass first.")
+    if "functions" not in catalog or not any("network" in f for f in catalog["functions"]):
+        sys.exit(f"{IN_PATH} is not enriched (no `network` fields). Run the enrichment pass first.")
 
     manifest = build_mcp(catalog)
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(manifest, indent=2))
 
-    print(f"[mcp] {len(manifest['tools'])} tools → {OUT_PATH}",
-          file=sys.stderr)
+    print(f"[mcp] {len(manifest['tools'])} tools → {OUT_PATH}", file=sys.stderr)
 
 
 if __name__ == "__main__":

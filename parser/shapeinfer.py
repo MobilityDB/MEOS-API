@@ -29,8 +29,10 @@ This replaces the ``meta/meos-meta.json`` shape entries, which had drifted to a
 parameter, breaking the split / space-split / mvtgeom / normalize families in
 every binding generated from the IDL.
 """
+
 from __future__ import annotations
 
+import itertools
 import re
 
 # Parameters that accept NULL by MEOS convention regardless of the function.
@@ -89,19 +91,58 @@ def _strip_one_ptr(ctype: str) -> str:
 #: these beside a length is an array; a pointer to a MEOS value type beside an
 #: integer is a value and a number, as ``text_left(text *txt, int n)`` is.
 #: ``char *`` is a string in every binding and never an array of characters.
-_ELEMENT_SCALARS = frozenset({
-    "bool", "int8", "int8_t", "uint8", "uint8_t", "short", "int16", "int16_t",
-    "uint16", "uint16_t", "int", "int32", "int32_t", "uint32", "uint32_t",
-    "float", "Oid", "DateADT", "long", "int64", "int64_t", "uint64",
-    "uint64_t", "double", "float8", "Datum", "Timestamp", "TimestampTz",
-    "TimeADT", "TimeOffset", "size_t",
-})
+_ELEMENT_SCALARS = frozenset(
+    {
+        "bool",
+        "int8",
+        "int8_t",
+        "uint8",
+        "uint8_t",
+        "short",
+        "int16",
+        "int16_t",
+        "uint16",
+        "uint16_t",
+        "int",
+        "int32",
+        "int32_t",
+        "uint32",
+        "uint32_t",
+        "float",
+        "Oid",
+        "DateADT",
+        "long",
+        "int64",
+        "int64_t",
+        "uint64",
+        "uint64_t",
+        "double",
+        "float8",
+        "Datum",
+        "Timestamp",
+        "TimestampTz",
+        "TimeADT",
+        "TimeOffset",
+        "size_t",
+    }
+)
 
 #: The by-value integer spellings a length is written in.
-_LENGTH_TYPES = frozenset({
-    "int", "int32", "int32_t", "uint32", "uint32_t", "int64", "int64_t",
-    "uint64", "uint64_t", "size_t", "int16",
-})
+_LENGTH_TYPES = frozenset(
+    {
+        "int",
+        "int32",
+        "int32_t",
+        "uint32",
+        "uint32_t",
+        "int64",
+        "int64_t",
+        "uint64",
+        "uint64_t",
+        "size_t",
+        "int16",
+    }
+)
 
 
 def _bare(ctype: str) -> str:
@@ -155,18 +196,19 @@ def _input_arrays(func: dict) -> list:
             end += 1
         if end < len(params) and _bare(params[end].get("cType")) in _LENGTH_TYPES:
             for prm in params[start:end]:
-                out.append({
-                    "param": prm["name"],
-                    "lengthFrom": {"kind": "param", "name": params[end]["name"]},
-                    # The element reads as the return's does — the type with one
-                    # pointer level off and no `const`, which belongs to the
-                    # argument rather than to the element type a binding marshals.
-                    "element": {
-                        "c": _strip_one_ptr(_bare(prm.get("cType"))),
-                        "canonical": _strip_one_ptr(
-                            _bare(prm.get("canonical") or prm.get("cType"))),
-                    },
-                })
+                out.append(
+                    {
+                        "param": prm["name"],
+                        "lengthFrom": {"kind": "param", "name": params[end]["name"]},
+                        # The element reads as the return's does — the type with one
+                        # pointer level off and no `const`, which belongs to the
+                        # argument rather than to the element type a binding marshals.
+                        "element": {
+                            "c": _strip_one_ptr(_bare(prm.get("cType"))),
+                            "canonical": _strip_one_ptr(_bare(prm.get("canonical") or prm.get("cType"))),
+                        },
+                    }
+                )
         start = end
     return out
 
@@ -202,26 +244,31 @@ def attach_struct_input_arrays(idl: dict, docs: dict) -> tuple[dict, int]:
                 "lengthFrom": {"kind": "param", "name": count},
                 "element": {
                     "c": _strip_one_ptr(_bare(prm.get("cType"))),
-                    "canonical": _strip_one_ptr(
-                        _bare(prm.get("canonical") or prm.get("cType"))),
+                    "canonical": _strip_one_ptr(_bare(prm.get("canonical") or prm.get("cType"))),
                 },
             }
 
-        for i, (prm, nxt) in enumerate(zip(params, params[1:])):
+        for i, (prm, nxt) in enumerate(itertools.pairwise(params)):
             ctype = _bare(prm.get("cType"))
-            if (prm["name"] in known or not ctype.endswith("*") or ctype.endswith("**")
-                    or _bare(nxt.get("cType")) not in _LENGTH_TYPES):
+            if (
+                prm["name"] in known
+                or not ctype.endswith("*")
+                or ctype.endswith("**")
+                or _bare(nxt.get("cType")) not in _LENGTH_TYPES
+            ):
                 continue
-            if not (_ARRAY_DOC.match(fdocs.get(prm["name"], ""))
-                    and _COUNT_DOC.match(fdocs.get(nxt["name"], ""))):
+            if not (_ARRAY_DOC.match(fdocs.get(prm["name"], "")) and _COUNT_DOC.match(fdocs.get(nxt["name"], ""))):
                 continue
             # The arrays documented as such just before it are of the same run, which
             # #_input_arrays ends at the array of structs: raster_value_series(traj,
             # rasts, spans, count) reads count rasters and count spans.
             run = []
             for before in reversed(params[:i]):
-                if (before["name"] in known or not _is_array_param(before)
-                        or not _ARRAY_DOC.match(fdocs.get(before["name"], ""))):
+                if (
+                    before["name"] in known
+                    or not _is_array_param(before)
+                    or not _ARRAY_DOC.match(fdocs.get(before["name"], ""))
+                ):
                     break
                 run.insert(0, array(before, nxt["name"]))
             found.extend(run)
@@ -264,8 +311,7 @@ def attach_counted_array_returns(idl: dict) -> tuple[dict, int]:
             continue
         elem = _bare(_strip_one_ptr(ret))
         inputs = shape.get("inputArrays") or ()
-        lengths = {a["lengthFrom"]["name"]: a["lengthFrom"]
-                   for a in inputs if _bare(a["element"]["c"]) == elem}
+        lengths = {a["lengthFrom"]["name"]: a["lengthFrom"] for a in inputs if _bare(a["element"]["c"]) == elem}
         if not lengths and elem == "char *" and len(inputs) == 1:
             lengths = {inputs[0]["lengthFrom"]["name"]: inputs[0]["lengthFrom"]}
         if len(lengths) != 1:
@@ -306,8 +352,7 @@ def _is_index_pair_return(func: dict, count: str) -> bool:
                 arrays += 1
     if arrays < 1:
         return False
-    return any((prm.get("cType") or "").replace(" ", "") == "int*"
-               and prm.get("name") == count for prm in params)
+    return any((prm.get("cType") or "").replace(" ", "") == "int*" and prm.get("name") == count for prm in params)
 
 
 def _variable_length_types(idl: dict) -> frozenset:
@@ -327,8 +372,7 @@ def _variable_length_types(idl: dict) -> frozenset:
     return frozenset(out)
 
 
-def _shape_from_count(func: dict, count: str,
-                      varlen: frozenset = frozenset()) -> tuple[int, int]:
+def _shape_from_count(func: dict, count: str, varlen: frozenset = frozenset()) -> tuple[int, int]:
     """State the arrays an output count is the length of, and answer how many
     array returns and output arrays were stated.
 
@@ -345,8 +389,7 @@ def _shape_from_count(func: dict, count: str,
     shape = func.setdefault("shape", {})
     rtype = func.get("returnType", {})
     ret = rtype.get("c", "")
-    returns_array = (ret.rstrip().endswith("*") and _strip_one_ptr(
-        _bare(ret).replace("struct ", "")) not in varlen)
+    returns_array = ret.rstrip().endswith("*") and _strip_one_ptr(_bare(ret).replace("struct ", "")) not in varlen
     if returns_array:
         ar = shape.setdefault("arrayReturn", {})
         ar["lengthFrom"] = {"kind": "param", "name": count}
@@ -358,8 +401,7 @@ def _shape_from_count(func: dict, count: str,
         # ``struct TInstant **`` -> ``struct TInstant *`` (array of pointers).
         ar["element"] = {
             "c": _strip_one_ptr(ret),
-            "canonical": _strip_one_ptr(
-                rtype.get("canonical", ret)),
+            "canonical": _strip_one_ptr(rtype.get("canonical", ret)),
         }
         # How many elements make up ONE unit of `lengthFrom`.  Omitted when it is
         # 1 (the ordinary case); 2 for the NxN kernels, whose count is a number
@@ -368,8 +410,7 @@ def _shape_from_count(func: dict, count: str,
         if _strip_one_ptr(ret).strip() == "int" and _is_index_pair_return(func, count):
             ar["groupSize"] = 2
         n_arr += 1
-    out = [{"param": p["name"]} for p in func["params"]
-           if p["name"] != count and _is_written_back_array(p)]
+    out = [{"param": p["name"]} for p in func["params"] if p["name"] != count and _is_written_back_array(p)]
     if not returns_array:
         for entry in out:
             entry["lengthFrom"] = {"kind": "param", "name": count}
@@ -400,9 +441,11 @@ def attach_documented_output_counts(idl: dict, docs: dict) -> tuple[dict, int]:
         if _out_count_param(func):
             continue
         fdocs = docs.get(func["name"]) or {}
-        counts = [p["name"] for p in func.get("params", [])
-                  if _bare(p.get("cType")) == "int *"
-                  and _OUTPUT_COUNT_DOC.match(fdocs.get(p["name"], ""))]
+        counts = [
+            p["name"]
+            for p in func.get("params", [])
+            if _bare(p.get("cType")) == "int *" and _OUTPUT_COUNT_DOC.match(fdocs.get(p["name"], ""))
+        ]
         if len(counts) != 1:
             continue
         arr, oa = _shape_from_count(func, counts[0], varlen)
@@ -460,5 +503,4 @@ def infer_shapes(idl: dict) -> tuple[dict, dict]:
         arr, oa = _shape_from_count(func, count, varlen)
         n_arr += arr
         n_oa += oa
-    return idl, {"arrayReturn": n_arr, "outputArrays": n_oa,
-                 "inputArrays": n_ia}
+    return idl, {"arrayReturn": n_arr, "outputArrays": n_oa, "inputArrays": n_ia}

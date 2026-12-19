@@ -24,8 +24,9 @@ Recovered spellings drive the downstream binding generators (JMEOS maps
 ``int64_t`` / ``uint64_t`` -> ``long`` and ``bool`` -> ``boolean``; MEOS.js
 maps ``text *`` to a JS string via cstring2text / text2cstring; ...).
 """
-import re
+
 import glob
+import re
 from pathlib import Path
 
 # Recoverable header base type -> base spelling written into the IDL.
@@ -75,9 +76,7 @@ _WIDTH_NAMES = {name for name, std in _TYPE_MAP.items() if std == name + "_t"}
 
 _NAMES = "|".join(sorted(_TYPE_MAP, key=len, reverse=True))
 # optional const, a recoverable base, optional pointer stars, optional identifier
-_DECL_RE = re.compile(
-    rf"^(?:(?P<const>const)\s+)?(?P<base>{_NAMES})\s*(?P<stars>\**)\s*\w*$"
-)
+_DECL_RE = re.compile(rf"^(?:(?P<const>const)\s+)?(?P<base>{_NAMES})\s*(?P<stars>\**)\s*\w*$")
 
 
 def _nospace(t):
@@ -112,7 +111,7 @@ def _parse_header_decls(headers_dir):
     decls = {}
     pattern = str(Path(headers_dir) / "**" / "*.h")
     for path in glob.glob(pattern, recursive=True):
-        txt = re.sub(r"//.*", "", open(path, errors="ignore").read())
+        txt = re.sub(r"//.*", "", Path(path).read_text(errors="ignore"))
         for m in re.finditer(r"extern\s+(.+?);", txt, re.S):
             d = re.sub(r"\s+", " ", m.group(1)).strip()
             fm = re.match(r"(?P<ret>.+?)\b(?P<name>\w+)\s*\((?P<params>.*)\)$", d)
@@ -187,7 +186,7 @@ def recover_collapsed_types(idl, headers_dir):
         fixed["returns"] += _apply(fn.get("returnType"), ret_rec)
         params = fn.get("params") or []
         if len(params) == len(param_recs):
-            for p, pr in zip(params, param_recs):
+            for p, pr in zip(params, param_recs, strict=False):
                 fixed["params"] += _apply(p, pr)
 
     def walk(o):
@@ -235,16 +234,17 @@ def state_type_names(idl, typedefs, pg_names):
     and ``Jsonb`` ``struct varlena``. A definition naming another such type
     (``Timestamp``) is stated in turn, so a binding resolves every name from the
     catalog alone, as #test_every_name_a_slot_uses_is_stated holds."""
-    own = ({s.get("name") for s in idl.get("structs", [])}
-           | {e.get("name") for e in idl.get("enums", [])}
-           | {c.get("name") for c in idl.get("callbacks", [])})
+    own = (
+        {s.get("name") for s in idl.get("structs", [])}
+        | {e.get("name") for e in idl.get("enums", [])}
+        | {c.get("name") for c in idl.get("callbacks", [])}
+    )
     pending = []
 
     def visit(o):
         if isinstance(o, dict):
             if isinstance(o.get("canonical"), str):
-                pending.extend(n for n, tagged in type_names(o["canonical"])
-                               if not tagged)
+                pending.extend(n for n, tagged in type_names(o["canonical"]) if not tagged)
             for v in o.values():
                 visit(v)
         elif isinstance(o, list):
@@ -255,8 +255,7 @@ def state_type_names(idl, typedefs, pg_names):
     stated = {}
     while pending:
         name = pending.pop()
-        if (name in stated or name in own or name in _C_LIBRARY
-                or _C_STANDARD.match(name) or name not in typedefs):
+        if name in stated or name in own or name in _C_LIBRARY or _C_STANDARD.match(name) or name not in typedefs:
             continue
         under = " ".join(re.sub(r"\b(?:const|volatile)\b", " ", typedefs[name]).split())
         base = _base_name(under)
@@ -268,8 +267,7 @@ def state_type_names(idl, typedefs, pg_names):
             spelled = base
         stars = "".join(c for c in under if c == "*")
         tag = re.match(r"(?:struct|union|enum)\b", under)
-        definition = (f"{tag.group(0)} " if tag else "") + spelled + (
-            f" {stars}" if stars else "")
+        definition = (f"{tag.group(0)} " if tag else "") + spelled + (f" {stars}" if stars else "")
         stated[name] = definition
         pending.extend(n for n, tagged in type_names(definition) if not tagged)
     return [{"name": n, "canonical": stated[n]} for n in sorted(stated)]
@@ -280,8 +278,20 @@ _C_LIBRARY = {"va_list"}
 
 # The words of a type spelling that name no type of their own (#type_names).
 _C_KEYWORDS = {
-    "const", "volatile", "restrict", "signed", "unsigned", "char", "short", "int",
-    "long", "float", "double", "void", "_Bool", "bool",
+    "const",
+    "volatile",
+    "restrict",
+    "signed",
+    "unsigned",
+    "char",
+    "short",
+    "int",
+    "long",
+    "float",
+    "double",
+    "void",
+    "_Bool",
+    "bool",
 }
 
 
@@ -299,17 +309,40 @@ def _base_name(t):
 _C_STANDARD = re.compile(r"^(?:u?int(?:8|16|32|64)_t|u?intptr_t|size_t|ptrdiff_t)$")
 # C's own scalar type names, which a typedef chain ends at when it meets no name above.
 _C_SCALARS = {
-    "char", "signed char", "unsigned char", "short", "signed short", "unsigned short",
-    "short int", "signed short int", "unsigned short int", "int", "signed", "signed int",
-    "unsigned", "unsigned int", "long", "signed long", "unsigned long", "long int",
-    "signed long int", "unsigned long int", "long long", "signed long long",
-    "unsigned long long", "long long int", "signed long long int",
-    "unsigned long long int", "float", "double", "long double", "_Bool", "bool",
+    "char",
+    "signed char",
+    "unsigned char",
+    "short",
+    "signed short",
+    "unsigned short",
+    "short int",
+    "signed short int",
+    "unsigned short int",
+    "int",
+    "signed",
+    "signed int",
+    "unsigned",
+    "unsigned int",
+    "long",
+    "signed long",
+    "unsigned long",
+    "long int",
+    "signed long int",
+    "unsigned long int",
+    "long long",
+    "signed long long",
+    "unsigned long long",
+    "long long int",
+    "signed long long int",
+    "unsigned long long int",
+    "float",
+    "double",
+    "long double",
+    "_Bool",
+    "bool",
 }
 # A typedef of one scalar or of another name: no struct, union, enum, pointer or array.
-_TYPEDEF_DECL = re.compile(
-    r"^\s*typedef\s+(?!(?:struct|union|enum)\b)([A-Za-z_][\w ]*?)\s+([A-Za-z_]\w*)\s*;",
-    re.M)
+_TYPEDEF_DECL = re.compile(r"^\s*typedef\s+(?!(?:struct|union|enum)\b)([A-Za-z_][\w ]*?)\s+([A-Za-z_]\w*)\s*;", re.M)
 
 
 def postgres_scalar_names(pgtypes_root):
@@ -322,8 +355,7 @@ def postgres_scalar_names(pgtypes_root):
         return frozenset()
     names = set()
     for path in root.glob("**/*.h"):
-        text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", path.read_text(errors="ignore"),
-                      flags=re.S)
+        text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", path.read_text(errors="ignore"), flags=re.S)
         names |= {name for _, name in _TYPEDEF_DECL.findall(text)}
     return frozenset(names)
 
@@ -391,8 +423,7 @@ def normalize_canonical(idl, pg_names=frozenset()):
     def identity(name):
         """``name`` when it is a type of its own over a C standard integer, read through
         #scalar_spelling."""
-        if (not name or name not in typedefs or name in pg_names
-                or _C_STANDARD.match(name)):
+        if not name or name not in typedefs or name in pg_names or _C_STANDARD.match(name):
             return None
         reached = scalar_spelling(name, typedefs, pg_names)
         return name if reached and _C_STANDARD.match(reached) else None
@@ -404,14 +435,16 @@ def normalize_canonical(idl, pg_names=frozenset()):
         # the const and the stars below are kept around the base #_base_name reads
         dims = re.search(r"(?:\[\d*\])+$", ctype)
         bounds = dims.group(0) if dims else ""
-        ctype = ctype[:dims.start()].strip() if dims else ctype
+        ctype = ctype[: dims.start()].strip() if dims else ctype
         base = _base_name(ctype)
         # a callback the catalog states, and <stdarg.h>'s va_list, keep their name as
         # #_TYPE_MAP keeps Jsonb's: libclang spells them as the function type
         # (`void *(*)(unsigned long)`) and as the platform's `struct __va_list_tag[1]`
-        mapped = (base if base in callbacks or base in _C_LIBRARY else None) or (
-            scalar_spelling(base, typedefs, pg_names) if base in typedefs
-            else None) or _TYPE_MAP.get(base)
+        mapped = (
+            (base if base in callbacks or base in _C_LIBRARY else None)
+            or (scalar_spelling(base, typedefs, pg_names) if base in typedefs else None)
+            or _TYPE_MAP.get(base)
+        )
         if not mapped:
             return None
         const = "const " if re.search(r"\bconst\b", ctype) else ""

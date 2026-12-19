@@ -16,8 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.outparam import (extract_outparams, extract_param_names,
-                             merge_outparams)
+from parser.outparam import extract_outparams, extract_param_names, merge_outparams
 
 
 def _write(root, rel, text):
@@ -183,8 +182,7 @@ class TestMergeCrossCheck(unittest.TestCase):
     def test_byvalue_tag_is_dropped_as_drift(self):
         with tempfile.TemporaryDirectory() as root:
             _write(root, "pgtypes/foo.c", BYVALUE)
-            idl = {"functions": [
-                {"name": "some_fn", "params": [{"name": "n", "canonical": "int"}]}]}
+            idl = {"functions": [{"name": "some_fn", "params": [{"name": "n", "canonical": "int"}]}]}
             idl, n, drift = merge_outparams(idl, Path(root) / "meos")
             self.assertEqual(n, 0)
             self.assertNotIn("shape", idl["functions"][0])
@@ -193,9 +191,17 @@ class TestMergeCrossCheck(unittest.TestCase):
     def test_nonconst_pointer_is_folded(self):
         with tempfile.TemporaryDirectory() as root:
             _write(root, "pgtypes/utils/jsonfuncs.c", GUARDED)
-            idl = {"functions": [{"name": "json_array_elements", "params": [
-                {"name": "js", "canonical": "const text *"},
-                {"name": "count", "canonical": "int *"}]}]}
+            idl = {
+                "functions": [
+                    {
+                        "name": "json_array_elements",
+                        "params": [
+                            {"name": "js", "canonical": "const text *"},
+                            {"name": "count", "canonical": "int *"},
+                        ],
+                    }
+                ]
+            }
             idl, n, drift = merge_outparams(idl, Path(root) / "meos")
             self.assertEqual(n, 1)
             self.assertEqual(idl["functions"][0]["shape"]["outParams"], ["count"])

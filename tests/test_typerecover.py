@@ -18,6 +18,7 @@ The IDL is generated, not committed; run ``python run.py`` first.
 Schema note: a function's ``returnType`` is a ``{"c", "canonical"}`` dict and a
 parameter is a ``{"name", "cType", "canonical"}`` dict.
 """
+
 import json
 import unittest
 from pathlib import Path
@@ -44,8 +45,7 @@ class TypeRecoverTests(unittest.TestCase):
 
     def test_text_pointer_returns_recovered(self):
         # Pre-fix these came back as ``int *``.
-        for name in ("cstring_to_text", "ttext_start_value", "text_copy",
-                     "text_upper", "textset_end_value"):
+        for name in ("cstring_to_text", "ttext_start_value", "text_copy", "text_upper", "textset_end_value"):
             self.assertEqual(self._ret(name), "text *", name)
 
     def test_text_const_pointer_params_recovered(self):
@@ -60,26 +60,21 @@ class TypeRecoverTests(unittest.TestCase):
     def test_no_text_left_collapsed_to_int(self):
         # Hard guard: a healthy IDL carries many text* slots. 0 means the
         # recoverer (or its text coverage) regressed.
-        text_fns = [f for f in self.by_name.values()
-                    if "text *" in json.dumps(f)]
-        self.assertGreater(len(text_fns), 50,
-                           "text* collapsed toward int — typerecover regression?")
+        text_fns = [f for f in self.by_name.values() if "text *" in json.dumps(f)]
+        self.assertGreater(len(text_fns), 50, "text* collapsed toward int — typerecover regression?")
 
     # ---- GSERIALIZED (the opaque PG geometry, collapses to int) ------------
 
     def test_gserialized_returns_recovered(self):
         # Pre-fix these geo-returning functions came back as ``int *``.
-        for name in ("tcbuffer_convex_hull", "tcbuffer_traversed_area",
-                     "geo_round"):
+        for name in ("tcbuffer_convex_hull", "tcbuffer_traversed_area", "geo_round"):
             self.assertEqual(self._ret(name), "GSERIALIZED *", name)
 
     def test_no_gserialized_left_collapsed_to_int(self):
         # Hard guard: a healthy IDL carries many GSERIALIZED* slots (geo
         # accessors/constructors). 0 means GSERIALIZED recovery regressed.
-        geo_fns = [f for f in self.by_name.values()
-                   if "GSERIALIZED *" in json.dumps(f)]
-        self.assertGreater(len(geo_fns), 50,
-                           "GSERIALIZED* collapsed toward int — typerecover regression?")
+        geo_fns = [f for f in self.by_name.values() if "GSERIALIZED *" in json.dumps(f)]
+        self.assertGreater(len(geo_fns), 50, "GSERIALIZED* collapsed toward int — typerecover regression?")
 
     # ---- jsonb Jsonb / jsonpath JsonPath (opaque PG types, collapse to int) -
 
@@ -87,15 +82,13 @@ class TypeRecoverTests(unittest.TestCase):
         # The temporal-JSONB surface is built only when MEOS is compiled with
         # JSON=ON, so this assertion is conditional on the parsed source
         # carrying it (skipped otherwise to stay source-agnostic).
-        jsonb_fns = [n for n in self.by_name
-                     if "jsonb" in n.lower() or "tjsonb" in n.lower()]
+        jsonb_fns = [n for n in self.by_name if "jsonb" in n.lower() or "tjsonb" in n.lower()]
         if not jsonb_fns:
             self.skipTest("source parsed without the JSON=ON tjsonb surface")
         # An out-parameter that pre-fix came back as ``int **``.
         self.assertIn("Jsonb **", self._param_ctypes("jsonbset_value_n"))
         carriers = [f for f in self.by_name.values() if "Jsonb *" in json.dumps(f)]
-        self.assertGreater(len(carriers), 20,
-                           "Jsonb* collapsed toward int — typerecover regression?")
+        self.assertGreater(len(carriers), 20, "Jsonb* collapsed toward int — typerecover regression?")
 
     # ---- other PG-vendored opaque types (Interval / DateADT / Datum / ...) -
 
@@ -107,21 +100,18 @@ class TypeRecoverTests(unittest.TestCase):
     def test_other_vendored_pointer_types_recovered(self):
         # Hard guard: each PG-vendored opaque type carries many pointer slots in
         # a healthy IDL; 0 means that type's recovery regressed.
-        for typ, floor in (("Interval *", 30), ("DateADT", 20),
-                           ("GBOX *", 3), ("BOX3D *", 3)):
+        for typ, floor in (("Interval *", 30), ("DateADT", 20), ("GBOX *", 3), ("BOX3D *", 3)):
             hits = [f for f in self.by_name.values() if typ in json.dumps(f)]
-            self.assertGreater(len(hits), floor,
-                               f"{typ} collapsed toward int — typerecover regression?")
+            self.assertGreater(len(hits), floor, f"{typ} collapsed toward int — typerecover regression?")
 
     # ---- the host-symbol-collision collapses (incl. pointer returns) -------
 
     def test_bool_and_pointer_returns_recovered(self):
-        self.assertEqual(self._ret("temporal_eq"), "bool")          # scalar
-        self.assertEqual(self._ret("tbool_values"), "bool *")       # pointer return
+        self.assertEqual(self._ret("temporal_eq"), "bool")  # scalar
+        self.assertEqual(self._ret("tbool_values"), "bool *")  # pointer return
         self.assertEqual(self._ret("temporal_timestamps"), "TimestampTz *")
         self.assertEqual(self._ret("bigintset_values"), "int64 *")
-        self.assertEqual(self.by_name["bigintset_values"]["returnType"]["canonical"],
-                         "int64_t *")
+        self.assertEqual(self.by_name["bigintset_values"]["returnType"]["canonical"], "int64_t *")
         self.assertEqual(self._ret("th3index_values"), "uint64_t *")
 
     def test_uint64_recovered(self):
@@ -146,8 +136,7 @@ class TypeRecoverTests(unittest.TestCase):
         # bare ``uint32`` typedef, so they recover only when the ``uint32`` map
         # entry is present — a guard against dropping it, the sibling of the
         # recurrently-lost ``uint64`` entry above.
-        for name in ("set_hash", "span_hash", "spanset_hash",
-                     "tbox_hash", "temporal_hash"):
+        for name in ("set_hash", "span_hash", "spanset_hash", "tbox_hash", "temporal_hash"):
             self.assertEqual(self._ret(name), "uint32", name)
         # Genuine ``int`` returns (e.g. numValues) must stay untouched: the
         # recovery only fires where the header text spells ``uint32``.
@@ -158,6 +147,7 @@ class TypeRecoverTests(unittest.TestCase):
         # c-field, as an ``int32`` slot does, and states the <stdint.h> type as
         # its ``canonical``: a binding reads the width from ``canonical`` alone.
         import re
+
         width = re.compile(r"^(const )?(u?int(?:8|16|32|64))( \*+)?$")
         seen, wrong = 0, []
         for f in self.by_name.values():
@@ -185,10 +175,12 @@ class TypeRecoverTests(unittest.TestCase):
             self.assertEqual(rt["canonical"], "uint32_t", f"{name} canonical")
         # No uint32 typedef slot is left as the platform "unsigned int" (genuine
         # ``unsigned int`` params such as PG ``Oid`` keep cType "unsigned int").
-        bad = [f["name"] for f in self.by_name.values()
-               for t in [f["returnType"]] + f.get("params", [])
-               if t.get("canonical") == "unsigned int"
-               and (t.get("c") or t.get("cType")) in ("uint32_t", "uint32")]
+        bad = [
+            f["name"]
+            for f in self.by_name.values()
+            for t in [f["returnType"]] + f.get("params", [])
+            if t.get("canonical") == "unsigned int" and (t.get("c") or t.get("cType")) in ("uint32_t", "uint32")
+        ]
         self.assertEqual(bad, [], f"uint32 typedefs left as 'unsigned int': {bad}")
 
     def test_cell_id_canonical_normalized_uniform(self):
@@ -198,9 +190,16 @@ class TypeRecoverTests(unittest.TestCase):
         # identically. The ``canonical`` field must normalize to "uint64_t" for each, not
         # leave one at "unsigned long" — a guard on the _CANON_ALIAS canonical-normalization
         # pass.
-        for name in ("th3index_start_value", "th3index_end_value",
-                     "tquadbin_start_value", "tquadbin_end_value", "h3index_in",
-                     "ts2cell_start_value", "ts2cell_end_value", "s2cell_in"):
+        for name in (
+            "th3index_start_value",
+            "th3index_end_value",
+            "tquadbin_start_value",
+            "tquadbin_end_value",
+            "h3index_in",
+            "ts2cell_start_value",
+            "ts2cell_end_value",
+            "s2cell_in",
+        ):
             rt = self.by_name[name]["returnType"]
             self.assertEqual(rt["c"], "uint64_t", f"{name} c")
             self.assertEqual(rt["canonical"], "uint64_t", f"{name} canonical")
@@ -223,19 +222,17 @@ class TypeRecoverTests(unittest.TestCase):
             self.assertIn(name, self.by_name, f"{name} missing from IDL")
             p = next(p for p in self.by_name[name]["params"] if p["name"] == pname)
             return (p["cType"], p["canonical"])
-        self.assertEqual(canon("tint_value_at_timestamptz", "t"),
-                         ("TimestampTz", "TimestampTz"))
+
+        self.assertEqual(canon("tint_value_at_timestamptz", "t"), ("TimestampTz", "TimestampTz"))
         if "jsonb_path_exists" in self.by_name:  # JSON=ON-conditional surface
-            self.assertEqual(canon("jsonb_path_exists", "jb"),
-                             ("const Jsonb *", "const Jsonb *"))
-            self.assertEqual(canon("jsonb_path_exists", "jp"),
-                             ("const JsonPath *", "const JsonPath *"))
+            self.assertEqual(canon("jsonb_path_exists", "jb"), ("const Jsonb *", "const Jsonb *"))
+            self.assertEqual(canon("jsonb_path_exists", "jp"), ("const JsonPath *", "const JsonPath *"))
 
     # ---- genuine-int controls (must NOT be rewritten) ----------------------
 
     def test_genuine_int_left_untouched(self):
         # ``int`` is not a recoverable base name.
-        self.assertEqual(self._ret("temporal_num_instants"), "int")       # genuine scalar int
+        self.assertEqual(self._ret("temporal_num_instants"), "int")  # genuine scalar int
         self.assertEqual(self._ret("edwithin_tgeoarr_tgeoarr"), "int *")  # genuine int array
 
     # ---- the class: no typedef reads as a platform integer ------------------
@@ -247,19 +244,22 @@ class TypeRecoverTests(unittest.TestCase):
         # wrong width. The assertion runs over every slot, so a new typedef is held
         # to it without being named here.
         idl = json.loads(IDL.read_text())
-        slots = [s for f in idl["functions"]
-                 for s in [f["returnType"]] + f.get("params", [])]
+        slots = [s for f in idl["functions"] for s in [f["returnType"]] + f.get("params", [])]
         slots += [fl for st in idl.get("structs", []) for fl in st.get("fields", [])]
-        bad = sorted({(_base(s.get("c") or s.get("cType")), _base(s.get("canonical")))
-                      for s in slots
-                      if _base(s.get("c") or s.get("cType")) not in _C_INTEGERS
-                      and _base(s.get("canonical")) in _C_INTEGERS})
+        bad = sorted(
+            {
+                (_base(s.get("c") or s.get("cType")), _base(s.get("canonical")))
+                for s in slots
+                if _base(s.get("c") or s.get("cType")) not in _C_INTEGERS and _base(s.get("canonical")) in _C_INTEGERS
+            }
+        )
         self.assertEqual(bad, [], f"typedefs stated as a platform integer: {bad}")
 
     def test_postgres_and_standard_types_keep_their_definition(self):
         def canon(name, pname):
             p = next(p for p in self.by_name[name]["params"] if p["name"] == pname)
             return p["canonical"]
+
         # TimeADT is PostgreSQL's `time`, as DateADT is its `date`.
         self.assertEqual(canon("time_out", "time"), "TimeADT")
         self.assertEqual(canon("date_to_timestamp", "date"), "DateADT")
@@ -273,11 +273,9 @@ class TypeRecoverTests(unittest.TestCase):
         # states what the value is, on the three cell ids and on no PostgreSQL type or
         # width name
         idl = json.loads(IDL.read_text())
-        slots = [s for f in idl["functions"]
-                 for s in [f["returnType"]] + f.get("params", [])]
+        slots = [s for f in idl["functions"] for s in [f["returnType"]] + f.get("params", [])]
         named = {(s["typedef"], _base(s["canonical"])) for s in slots if "typedef" in s}
-        self.assertEqual(named, {("H3Index", "uint64_t"), ("Quadbin", "uint64_t"),
-                                 ("S2CellId", "uint64_t")})
+        self.assertEqual(named, {("H3Index", "uint64_t"), ("Quadbin", "uint64_t"), ("S2CellId", "uint64_t")})
         self.assertEqual(self.by_name["h3index_in"]["returnType"]["typedef"], "H3Index")
 
     # ---- the class: every name a slot uses is stated in the catalog ------------
@@ -290,19 +288,26 @@ class TypeRecoverTests(unittest.TestCase):
         # and no structure states is a pointer to a record the catalog does not lay
         # out. The assertion runs over every slot, so a new name is held to it
         # without being named here.
-        from parser.typerecover import type_names, _C_STANDARD, _C_LIBRARY
+        from parser.typerecover import _C_LIBRARY, _C_STANDARD, type_names
+
         idl = json.loads(IDL.read_text())
-        stated = ({s["name"] for s in idl["structs"]} | {e["name"] for e in idl["enums"]}
-                  | {c["name"] for c in idl["callbacks"]}
-                  | {t["name"] for t in idl["typedefs"]} | _C_LIBRARY)
+        stated = (
+            {s["name"] for s in idl["structs"]}
+            | {e["name"] for e in idl["enums"]}
+            | {c["name"] for c in idl["callbacks"]}
+            | {t["name"] for t in idl["typedefs"]}
+            | _C_LIBRARY
+        )
         unstated = set()
 
         def visit(o):
             if isinstance(o, dict):
                 if isinstance(o.get("canonical"), str):
-                    unstated.update(n for n, tagged in type_names(o["canonical"])
-                                    if not tagged and n not in stated
-                                    and not _C_STANDARD.match(n))
+                    unstated.update(
+                        n
+                        for n, tagged in type_names(o["canonical"])
+                        if not tagged and n not in stated and not _C_STANDARD.match(n)
+                    )
                 for v in o.values():
                     visit(v)
             elif isinstance(o, list):
@@ -328,20 +333,16 @@ class TypeRecoverTests(unittest.TestCase):
     def test_a_callback_slot_names_its_callback(self):
         # as a structure slot names its structure, not libclang's function type
         # spelled with the platform's widths (`void *(*)(unsigned long)`)
-        params = {p["name"]: p["canonical"]
-                  for p in self.by_name["meos_initialize_allocator"]["params"]}
-        self.assertEqual(set(params.values()),
-                         {"meos_malloc_fn", "meos_realloc_fn", "meos_free_fn"})
+        params = {p["name"]: p["canonical"] for p in self.by_name["meos_initialize_allocator"]["params"]}
+        self.assertEqual(set(params.values()), {"meos_malloc_fn", "meos_realloc_fn", "meos_free_fn"})
         idl = json.loads(IDL.read_text())
         handler = next(c for c in idl["callbacks"] if c["name"] == "pc_message_handler")
-        self.assertEqual([p["canonical"] for p in handler["params"]],
-                         ["const char *", "va_list"])
+        self.assertEqual([p["canonical"] for p in handler["params"]], ["const char *", "va_list"])
 
     def test_a_field_states_its_width(self):
         # as #test_no_typedef_reads_as_a_platform_integer holds a parameter
         idl = json.loads(IDL.read_text())
-        fields = {(s["name"], f["name"]): f for s in idl["structs"]
-                  for f in s.get("fields", [])}
+        fields = {(s["name"], f["name"]): f for s in idl["structs"] for f in s.get("fields", [])}
         self.assertEqual(fields[("LWGEOM", "flags")]["canonical"], "uint16_t")
         # liblwgeom's flags are a type of their own over that width, as a cell id is
         self.assertEqual(fields[("LWGEOM", "flags")]["typedef"], "lwflags_t")
@@ -351,16 +352,32 @@ class TypeRecoverTests(unittest.TestCase):
 
 # C's own integer names: what a typedef must never be stated as.
 _C_INTEGERS = {
-    "char", "signed char", "unsigned char", "short", "signed short", "unsigned short",
-    "short int", "int", "signed", "signed int", "unsigned", "unsigned int", "long",
-    "signed long", "unsigned long", "long int", "unsigned long int", "long long",
-    "unsigned long long", "long long int", "unsigned long long int",
+    "char",
+    "signed char",
+    "unsigned char",
+    "short",
+    "signed short",
+    "unsigned short",
+    "short int",
+    "int",
+    "signed",
+    "signed int",
+    "unsigned",
+    "unsigned int",
+    "long",
+    "signed long",
+    "unsigned long",
+    "long int",
+    "unsigned long int",
+    "long long",
+    "unsigned long long",
+    "long long int",
+    "unsigned long long int",
 }
 
 
 def _base(t):
-    return " ".join(t.replace("const", " ").replace("struct", " ").replace("*", " ")
-                    .split()) if t else ""
+    return " ".join(t.replace("const", " ").replace("struct", " ").replace("*", " ").split()) if t else ""
 
 
 class ScalarSpellingTests(unittest.TestCase):
@@ -368,21 +385,34 @@ class ScalarSpellingTests(unittest.TestCase):
     typedef chains as the parser records them, one step each."""
 
     TYPEDEFS = {
-        "int32": "int32_t", "int32_t": "__int32_t", "__int32_t": "int",
-        "int64": "int64_t", "int64_t": "__int64_t", "__int64_t": "long",
-        "uint64": "uint64_t", "uint64_t": "__uint64_t", "__uint64_t": "unsigned long",
-        "Quadbin": "uint64", "H3Index": "uint64_t",
-        "TimeADT": "int64", "DateADT": "int32", "Oid": "unsigned int",
-        "Datum": "uintptr_t", "uintptr_t": "unsigned long",
-        "float8": "double", "raw16": "signed short", "int16": "signed short",
-        "MeosType": "enum MeosType", "Loop": "Loop",
+        "int32": "int32_t",
+        "int32_t": "__int32_t",
+        "__int32_t": "int",
+        "int64": "int64_t",
+        "int64_t": "__int64_t",
+        "__int64_t": "long",
+        "uint64": "uint64_t",
+        "uint64_t": "__uint64_t",
+        "__uint64_t": "unsigned long",
+        "Quadbin": "uint64",
+        "H3Index": "uint64_t",
+        "TimeADT": "int64",
+        "DateADT": "int32",
+        "Oid": "unsigned int",
+        "Datum": "uintptr_t",
+        "uintptr_t": "unsigned long",
+        "float8": "double",
+        "raw16": "signed short",
+        "int16": "signed short",
+        "MeosType": "enum MeosType",
+        "Loop": "Loop",
     }
     # every scalar typedef pgtypes declares, its base types included
-    PG = frozenset({"TimeADT", "DateADT", "Oid", "Datum", "int32", "int64", "uint64",
-                    "float8", "int16"})
+    PG = frozenset({"TimeADT", "DateADT", "Oid", "Datum", "int32", "int64", "uint64", "float8", "int16"})
 
     def spell(self, name):
         from parser.typerecover import scalar_spelling
+
         return scalar_spelling(name, self.TYPEDEFS, self.PG)
 
     def test_a_width_name_reaches_its_standard_type(self):
@@ -415,31 +445,41 @@ class ScalarSpellingTests(unittest.TestCase):
 
     def test_the_postgres_names_are_every_scalar_typedef_wherever_it_sits(self):
         import tempfile
+
         from parser.typerecover import postgres_scalar_names
+
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "pg_basetypes.h").write_text(
-                "typedef int32_t int32;\ntypedef double float8;\n"
-                "#ifndef DATE_H\ntypedef int32 DateADT;\n#endif\n")
+                "typedef int32_t int32;\ntypedef double float8;\n#ifndef DATE_H\ntypedef int32 DateADT;\n#endif\n"
+            )
             (root / "datatype").mkdir()
             (root / "datatype" / "timestamp.h").write_text(
                 "typedef int64 TimestampTz;\n/* typedef int64 Commented; */\n"
-                "typedef struct varlena bytea;\ntypedef char *Pointer;\n")
-            self.assertEqual(postgres_scalar_names(root),
-                             {"int32", "float8", "DateADT", "TimestampTz"})
+                "typedef struct varlena bytea;\ntypedef char *Pointer;\n"
+            )
+            self.assertEqual(postgres_scalar_names(root), {"int32", "float8", "DateADT", "TimestampTz"})
 
     def test_normalize_states_a_slot_by_its_chain(self):
         from parser.typerecover import normalize_canonical
-        idl = {"_typedefs": dict(self.TYPEDEFS), "functions": [
-            {"name": "pg_time_in", "returnType": {"c": "TimeADT", "canonical": "long"},
-             "params": [{"name": "typmod", "cType": "int32", "canonical": "int"},
-                        {"name": "cells", "cType": "const Quadbin *",
-                         "canonical": "const unsigned long *"}]}]}
+
+        idl = {
+            "_typedefs": dict(self.TYPEDEFS),
+            "functions": [
+                {
+                    "name": "pg_time_in",
+                    "returnType": {"c": "TimeADT", "canonical": "long"},
+                    "params": [
+                        {"name": "typmod", "cType": "int32", "canonical": "int"},
+                        {"name": "cells", "cType": "const Quadbin *", "canonical": "const unsigned long *"},
+                    ],
+                }
+            ],
+        }
         idl, fixed = normalize_canonical(idl, self.PG)
         f = idl["functions"][0]
         self.assertEqual(f["returnType"]["canonical"], "TimeADT")
-        self.assertEqual([p["canonical"] for p in f["params"]],
-                         ["int32_t", "const uint64_t *"])
+        self.assertEqual([p["canonical"] for p in f["params"]], ["int32_t", "const uint64_t *"])
         self.assertEqual(fixed, 3)
         self.assertNotIn("_typedefs", idl)
         # the name the slot keeps is stated through its chain, the one below it too
@@ -449,23 +489,33 @@ class ScalarSpellingTests(unittest.TestCase):
         # #state_type_names over chains as #test_normalize_states_a_slot_by_its_chain
         # reads them
         from parser.typerecover import state_type_names
+
         typedefs = dict(self.TYPEDEFS, Stamp="TimeADT", text="struct varlena")
-        idl = {"functions": [{"name": "f", "returnType": {"c": "Stamp", "canonical": "Stamp"},
-                              "params": [{"name": "t", "cType": "const text *",
-                                          "canonical": "const text *"}]}],
-               "structs": [{"name": "varlena", "fields": []}]}
-        self.assertEqual(state_type_names(idl, typedefs, self.PG | {"Stamp"}),
-                         [{"name": "Stamp", "canonical": "TimeADT"},
-                          {"name": "TimeADT", "canonical": "int64_t"},
-                          {"name": "text", "canonical": "struct varlena"}])
+        idl = {
+            "functions": [
+                {
+                    "name": "f",
+                    "returnType": {"c": "Stamp", "canonical": "Stamp"},
+                    "params": [{"name": "t", "cType": "const text *", "canonical": "const text *"}],
+                }
+            ],
+            "structs": [{"name": "varlena", "fields": []}],
+        }
+        self.assertEqual(
+            state_type_names(idl, typedefs, self.PG | {"Stamp"}),
+            [
+                {"name": "Stamp", "canonical": "TimeADT"},
+                {"name": "TimeADT", "canonical": "int64_t"},
+                {"name": "text", "canonical": "struct varlena"},
+            ],
+        )
 
     def test_type_names_reads_a_function_type(self):
         # #type_names, the reader #test_every_name_a_slot_uses_is_stated applies
         from parser.typerecover import type_names
-        self.assertEqual(type_names("unsigned int (*)(const void *, Datum)"),
-                         [("Datum", False)])
-        self.assertEqual(type_names("const struct json_object *"),
-                         [("json_object", True)])
+
+        self.assertEqual(type_names("unsigned int (*)(const void *, Datum)"), [("Datum", False)])
+        self.assertEqual(type_names("const struct json_object *"), [("json_object", True)])
 
 
 if __name__ == "__main__":

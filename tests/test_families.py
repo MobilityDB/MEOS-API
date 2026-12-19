@@ -7,6 +7,7 @@ reachable — that the real list agrees with the catalog the pipeline published.
 
 Plain unittest, no pytest dependency.
 """
+
 import json
 import os
 import tempfile
@@ -14,9 +15,15 @@ import unittest
 from pathlib import Path
 
 import parser.families as families
-from parser.families import (FamiliesUnavailable, all_families,
-                             find_mobilitydb_root, header_family,
-                             read_all_families, subdir_family, use_headers_dir)
+from parser.families import (
+    FamiliesUnavailable,
+    all_families,
+    find_mobilitydb_root,
+    header_family,
+    read_all_families,
+    subdir_family,
+    use_headers_dir,
+)
 
 IDL = Path(__file__).resolve().parents[1] / "output" / "meos-idl.json"
 
@@ -46,8 +53,7 @@ def _write(text: str) -> Path:
 
 class ReadAllFamiliesTests(unittest.TestCase):
     def test_reads_the_foreach_of_the_if_all_block(self):
-        self.assertEqual(read_all_families(_write(_CMAKE)),
-                         ("CBUFFER", "POSE", "RASTER", "RGEO", "S2CELL"))
+        self.assertEqual(read_all_families(_write(_CMAKE)), ("CBUFFER", "POSE", "RASTER", "RGEO", "S2CELL"))
 
     def test_a_family_added_to_the_block_is_read_with_no_code_change(self):
         # The property the whole module exists for.
@@ -70,13 +76,15 @@ class ReadAllFamiliesTests(unittest.TestCase):
         # each family is an option of its own, and the options with a
         # meos/src/<family> directory are the families, MEOS and GEOS not. A
         # family needing another one is a CMAKE_DEPENDENT_OPTION, as RGEO is.
-        cmake = _write("option(MEOS\n  \"the MEOS library\"\n  OFF\n)\n"
-                       "option(CBUFFER\n  \"circular buffers\"\n  OFF\n)\n"
-                       "option(NPOINT\n  \"network points\"\n  ON\n)\n"
-                       "option(POSE\n  \"geoposes\"\n  OFF\n)\n"
-                       "CMAKE_DEPENDENT_OPTION(RGEO\n  \"rigid geometries\"\n  ON \"POSE\"\n"
-                       "  OFF\n  )\n"
-                       "option(GEOS \"GEOS\" ON)\n")
+        cmake = _write(
+            'option(MEOS\n  "the MEOS library"\n  OFF\n)\n'
+            'option(CBUFFER\n  "circular buffers"\n  OFF\n)\n'
+            'option(NPOINT\n  "network points"\n  ON\n)\n'
+            'option(POSE\n  "geoposes"\n  OFF\n)\n'
+            'CMAKE_DEPENDENT_OPTION(RGEO\n  "rigid geometries"\n  ON "POSE"\n'
+            "  OFF\n  )\n"
+            'option(GEOS "GEOS" ON)\n'
+        )
         for family in ("cbuffer", "npoint", "pose", "rgeo"):
             (cmake.parent / "meos" / "src" / family).mkdir(parents=True)
         self.assertEqual(read_all_families(cmake), ("CBUFFER", "NPOINT", "POSE", "RGEO"))
@@ -85,7 +93,7 @@ class ReadAllFamiliesTests(unittest.TestCase):
         # As #test_a_file_without_the_block_raises_rather_than_defaulting: an
         # option naming no family source is no family, so nothing is read.
         with self.assertRaises(FamiliesUnavailable):
-            read_all_families(_write("option(MEOS\n  \"MEOS\"\n  OFF\n)\n"))
+            read_all_families(_write('option(MEOS\n  "MEOS"\n  OFF\n)\n'))
 
 
 class RootResolutionTests(unittest.TestCase):

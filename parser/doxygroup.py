@@ -17,6 +17,7 @@ Adds per function (when found): `group`. The `meos_internal_*` groups are
 MEOS-internal, not user-facing — they are tagged like any other so a binding
 can filter them out, but they are NOT a separate concept here.
 """
+
 import re
 from pathlib import Path
 

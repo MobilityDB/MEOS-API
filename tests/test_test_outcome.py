@@ -10,8 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = importlib.util.spec_from_file_location(
-    "check_test_outcome", ROOT / "tools" / "check-test-outcome.py")
+SPEC = importlib.util.spec_from_file_location("check_test_outcome", ROOT / "tools" / "check-test-outcome.py")
 outcome = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(outcome)
 
@@ -20,10 +19,7 @@ class DialectTests(unittest.TestCase):
     """Each dialect's own summary, read for the total and the skips."""
 
     def test_surefire_sums_every_module(self):
-        log = (
-            "Tests run: 7, Failures: 0, Errors: 0, Skipped: 1\n"
-            "Tests run: 4, Failures: 0, Errors: 0, Skipped: 0\n"
-        )
+        log = "Tests run: 7, Failures: 0, Errors: 0, Skipped: 1\nTests run: 4, Failures: 0, Errors: 0, Skipped: 0\n"
         total, skipped, dialect, lines = outcome.read_summaries(log)
         self.assertEqual(("surefire", 11, 1), (dialect, total, skipped))
         self.assertEqual(2, len(lines))
@@ -39,28 +35,27 @@ class DialectTests(unittest.TestCase):
         self.assertEqual(("surefire", 7), (dialect, total))
 
     def test_pytest_reads_passed_and_skipped(self):
-        total, skipped, dialect, _ = outcome.read_summaries(
-            "257 passed, 11 skipped in 13.58s\n")
+        total, skipped, dialect, _ = outcome.read_summaries("257 passed, 11 skipped in 13.58s\n")
         self.assertEqual(("pytest", 257, 11), (dialect, total, skipped))
 
     def test_go_counts_one_result_line_per_test(self):
-        log = (
-            "--- PASS: TestOne (0.01s)\n"
-            "    --- SKIP: TestOne/sub (0.00s)\n"
-            "--- FAIL: TestTwo (0.02s)\n"
-        )
+        log = "--- PASS: TestOne (0.01s)\n    --- SKIP: TestOne/sub (0.00s)\n--- FAIL: TestTwo (0.02s)\n"
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("go", 3, 1), (dialect, total, skipped))
 
     def test_vstest_reads_the_total_and_the_skips(self):
-        log = ("Passed!  - Failed:     0, Passed:    38, Skipped:     0, "
-               "Total:    38, Duration: 182 ms - MEOS.NET.Tests.dll (net8.0)\n")
+        log = (
+            "Passed!  - Failed:     0, Passed:    38, Skipped:     0, "
+            "Total:    38, Duration: 182 ms - MEOS.NET.Tests.dll (net8.0)\n"
+        )
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("vstest", 38, 0), (dialect, total, skipped))
 
     def test_vstest_reads_a_failed_run_too(self):
-        log = ("Failed!  - Failed:     1, Passed:    37, Skipped:     2, "
-               "Total:    40, Duration: 190 ms - MEOS.NET.Tests.dll (net8.0)\n")
+        log = (
+            "Failed!  - Failed:     1, Passed:    37, Skipped:     2, "
+            "Total:    40, Duration: 190 ms - MEOS.NET.Tests.dll (net8.0)\n"
+        )
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("vstest", 40, 2), (dialect, total, skipped))
 
@@ -81,28 +76,25 @@ class Catch2Tests(unittest.TestCase):
 
     def test_catch2_reads_the_line_a_mobilityduck_run_writes(self):
         # Verbatim from a MobilityDuck CI run of its 102 sqllogictest files.
-        total, skipped, dialect, _ = outcome.read_summaries(
-            "All tests passed (2695 assertions in 102 test cases)\n")
+        total, skipped, dialect, _ = outcome.read_summaries("All tests passed (2695 assertions in 102 test cases)\n")
         self.assertEqual(("catch2", 102, 0), (dialect, total, skipped))
 
     def test_catch2_adds_the_skipped_cases_the_passing_count_excludes(self):
         # The reporter prints `testCases.passed - skippedTests`, so 99 printed
         # beside 3 skipped is a suite of 102.
         total, skipped, dialect, _ = outcome.read_summaries(
-            "All tests passed (3 skipped tests, 2695 assertions in "
-            "99 test cases)\n")
+            "All tests passed (3 skipped tests, 2695 assertions in 99 test cases)\n"
+        )
         self.assertEqual(("catch2", 102, 3), (dialect, total, skipped))
 
     def test_catch2_reads_the_singular_forms(self):
         total, skipped, dialect, _ = outcome.read_summaries(
-            "All tests passed (1 skipped test, 1 assertion in 1 test case)\n")
+            "All tests passed (1 skipped test, 1 assertion in 1 test case)\n"
+        )
         self.assertEqual(("catch2", 2, 1), (dialect, total, skipped))
 
     def test_catch2_reads_the_failure_table(self):
-        log = (
-            "test cases: 102 | 101 passed | 1 failed\n"
-            "assertions: 2695 | 2694 passed | 1 failed\n"
-        )
+        log = "test cases: 102 | 101 passed | 1 failed\nassertions: 2695 | 2694 passed | 1 failed\n"
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("catch2", 102, 0), (dialect, total, skipped))
 
@@ -114,8 +106,7 @@ class Catch2Tests(unittest.TestCase):
         self.assertEqual(("catch2", 102, 2), (dialect, total, skipped))
 
     def test_catch2_reads_a_wholly_skipped_run(self):
-        total, skipped, dialect, _ = outcome.read_summaries(
-            "All tests were skipped (total skipped 7)\n")
+        total, skipped, dialect, _ = outcome.read_summaries("All tests were skipped (total skipped 7)\n")
         self.assertEqual(("catch2", 7, 7), (dialect, total, skipped))
 
     def test_catch2_is_read_before_pytest(self):
@@ -136,8 +127,10 @@ class NoSummaryTests(unittest.TestCase):
     def test_a_vstest_run_over_an_empty_assembly_names_no_dialect(self):
         # `dotnet test` over an assembly holding no test writes this and exits
         # 0, so the summary it does NOT write is the only thing to read.
-        log = ("No test is available in /src/MEOS.NET.Tests.dll. Make sure that "
-               "test discoverer & executors are registered.\n")
+        log = (
+            "No test is available in /src/MEOS.NET.Tests.dll. Make sure that "
+            "test discoverer & executors are registered.\n"
+        )
         self.assertIsNone(outcome.read_summaries(log)[2])
 
 
@@ -147,9 +140,7 @@ class NodeTestTests(unittest.TestCase):
     Every string below is copied from a real `node --test` run, not composed
     from the documentation."""
 
-    CLEAN = ("ℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\n"
-             "ℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n"
-             "ℹ duration_ms 92.5\n")
+    CLEAN = "ℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 92.5\n"
 
     def test_a_clean_run_reads_its_total(self):
         total, skipped, dialect, _ = outcome.read_summaries(self.CLEAN)
@@ -159,8 +150,7 @@ class NodeTestTests(unittest.TestCase):
         # 2 passing, 1 skipped and 1 deferred: node prints the deferred one with
         # a TICK and counts it in neither `pass` nor `skipped`, so a reader
         # watching `skipped` alone would report 1 over 2 tests that never ran.
-        log = ("ℹ tests 4\nℹ suites 1\nℹ pass 2\nℹ fail 0\n"
-               "ℹ cancelled 0\nℹ skipped 1\nℹ todo 1\n")
+        log = "ℹ tests 4\nℹ suites 1\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 1\nℹ todo 1\n"
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("node:test", 4, 2), (dialect, total, skipped))
 
@@ -187,13 +177,14 @@ class NoFlagPermitsASkipTests(unittest.TestCase):
         options = self._parser_options()
         # A positive control: the parser is real and does carry its own options.
         self.assertIn("--min-tests", options)
-        permissive = {o for o in options
-                      if "skip" in o.lower() or "ignore" in o.lower()}
+        permissive = {o for o in options if "skip" in o.lower() or "ignore" in o.lower()}
         self.assertEqual(set(), permissive)
 
     def test_a_skip_fails_whatever_the_floor(self):
-        log = ("Passed!  - Failed:     0, Passed:    66, Skipped:     1, "
-               "Total:    67, Duration: 1 s - Suite.dll (net8.0)\n")
+        log = (
+            "Passed!  - Failed:     0, Passed:    66, Skipped:     1, "
+            "Total:    67, Duration: 1 s - Suite.dll (net8.0)\n"
+        )
         total, skipped, dialect, _ = outcome.read_summaries(log)
         self.assertEqual(("vstest", 67, 1), (dialect, total, skipped))
 

@@ -58,7 +58,8 @@ from pathlib import Path
 # the module lines are summed, or every test counts twice.
 SUREFIRE = re.compile(
     r"Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+),"
-    r"\s*Skipped:\s*(\d+)\s*$")
+    r"\s*Skipped:\s*(\d+)\s*$"
+)
 
 # `268 passed in 12.19s` / `257 passed, 11 skipped in 13.58s` — pytest's summary.
 PYTEST = re.compile(r"(?:^|\s)(\d+)\s+passed(?:,\s*(\d+)\s+skipped)?")
@@ -76,7 +77,8 @@ GO = re.compile(r"^\s*--- (PASS|FAIL|SKIP): ")
 # the no-dialect failure below is what catches a suite with nothing in it.
 VSTEST = re.compile(
     r"(?:Passed|Failed)!\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),"
-    r"\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)")
+    r"\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)"
+)
 
 # `tests 4` / `skipped 1` / `todo 1` — the counters `node --test` writes at the
 # end of a run under its default reporter, each behind an information glyph.
@@ -99,7 +101,8 @@ NODETEST_DEFERRED = re.compile(r"^\s*\S?\s*todo\s+(\d+)\s*$")
 # `testCases.passed - skippedTests` there.
 CATCH_PASSED = re.compile(
     r"All tests passed\s*\(\s*(?:(\d+)\s+skipped tests?,\s*)?"
-    r"(\d+)\s+assertions?\s+in\s+(\d+)\s+test cases?\s*\)")
+    r"(\d+)\s+assertions?\s+in\s+(\d+)\s+test cases?\s*\)"
+)
 
 # `test cases: 102 | 101 passed | 1 failed` — the table the same reporter writes
 # when anything failed. Here the leading number IS the whole total, skips
@@ -111,8 +114,7 @@ CATCH_TOTALS = re.compile(r"\btest cases:\s*(\d+)((?:\s*\|\s*\d+\s+\w+)*)")
 
 # `All tests were skipped (total skipped 7)` — the one form that reports no
 # passing count at all, written when every test skipped.
-CATCH_ALL_SKIPPED = re.compile(
-    r"All tests were skipped\s*\(\s*total skipped\s*(\d+)\s*\)")
+CATCH_ALL_SKIPPED = re.compile(r"All tests were skipped\s*\(\s*total skipped\s*(\d+)\s*\)")
 
 
 def read_summaries(text: str):
@@ -227,8 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     property the suite asserts rather than a convention."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("log", help="build log carrying the test summary")
-    ap.add_argument("--min-tests", type=int, default=0,
-                    help="floor the total may not fall below")
+    ap.add_argument("--min-tests", type=int, default=0, help="floor the total may not fall below")
     return ap
 
 
@@ -247,9 +248,12 @@ def main() -> int:
     # shows it found its input, so a log with no summary at all is a failure
     # rather than a silent pass.
     if dialect is None:
-        print(f"check-test-outcome: {path} ({len(text)} bytes) carries no test "
-              f"summary in any dialect it reads — the suite did not run, or the "
-              f"log is not the one the run wrote", file=sys.stderr)
+        print(
+            f"check-test-outcome: {path} ({len(text)} bytes) carries no test "
+            f"summary in any dialect it reads — the suite did not run, or the "
+            f"log is not the one the run wrote",
+            file=sys.stderr,
+        )
         return 1
 
     print(f"check-test-outcome: {dialect}, {len(lines)} summary line(s)")
@@ -262,20 +266,23 @@ def main() -> int:
     if skipped:
         for line in text.splitlines():
             s = line.strip()
-            if (s.startswith("SKIPPED") or " SKIPPED " in s
-                    or s.startswith("--- SKIP:")):
+            if s.startswith("SKIPPED") or " SKIPPED " in s or s.startswith("--- SKIP:"):
                 print(f"  {s}")
-        print(f"::error::{skipped} test(s) skipped. A skipped test asserts "
-              f"nothing and reports as success. Supply the precondition its "
-              f"guard reads, or remove the guard.")
+        print(
+            f"::error::{skipped} test(s) skipped. A skipped test asserts "
+            f"nothing and reports as success. Supply the precondition its "
+            f"guard reads, or remove the guard."
+        )
         failed = True
 
     if total < args.min_tests:
-        print(f"::error::the suite ran {total} tests against a floor of "
-              f"{args.min_tests}. Tests that are not collected are reported "
-              f"nowhere, so a total that falls is how coverage leaves without "
-              f"a skip. Restore them, or lower the floor deliberately in the "
-              f"same commit that removes them.")
+        print(
+            f"::error::the suite ran {total} tests against a floor of "
+            f"{args.min_tests}. Tests that are not collected are reported "
+            f"nowhere, so a total that falls is how coverage leaves without "
+            f"a skip. Restore them, or lower the floor deliberately in the "
+            f"same commit that removes them."
+        )
         failed = True
 
     if failed:

@@ -143,8 +143,7 @@ class TestFndefRobustness(unittest.TestCase):
 
     def test_crlf(self):
         _write(self.root, "meos/src/json/jsonbset.c", CRLF)
-        self.assertEqual(
-            self._map().get("jsonbset_value_n"), "meos_json_set_accessor")
+        self.assertEqual(self._map().get("jsonbset_value_n"), "meos_json_set_accessor")
 
     def test_inline_return_type(self):
         _write(self.root, "meos/src/pointcloud/pcpatch.c", INLINE)

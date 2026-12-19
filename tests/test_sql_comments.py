@@ -10,6 +10,7 @@ so a comment opener inside a literal stays part of the literal.
 Plain unittest, no pytest dependency; synthetic SQL via a temp dir, as
 #test_wrapper_sql_sigs_records_arg_defaults of tests/test_sql_defaults.py.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,10 +41,8 @@ CREATE FUNCTION stops(tgeompoint, maxdist float DEFAULT 0.0,
 
 
 class StripSqlCommentsTests(unittest.TestCase):
-
     def test_a_line_comment_and_a_block_comment_are_blanked(self):
-        self.assertEqual(_strip_sql_comments("a -- b\nc /* d\ne */ f"),
-                         "a     \nc     \n     f")
+        self.assertEqual(_strip_sql_comments("a -- b\nc /* d\ne */ f"), "a     \nc     \n     f")
 
     def test_block_comments_nest(self):
         self.assertEqual(_strip_sql_comments("/* a /* b */ c */x").strip(), "x")
@@ -58,7 +57,6 @@ class StripSqlCommentsTests(unittest.TestCase):
 
 
 class CommentedDeclarationTests(unittest.TestCase):
-
     def _sigs(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "x.sql").write_text(SQL)
@@ -67,8 +65,7 @@ class CommentedDeclarationTests(unittest.TestCase):
     def test_a_declaration_commented_out_registers_nothing(self):
         sigs = self._sigs()
         self.assertNotIn("Tpoint_tdirection", sigs)
-        self.assertEqual([s["args"] for s in sigs["Tpoint_as_mvtgeom"]],
-                         [["tgeompoint", "stbox"]])
+        self.assertEqual([s["args"] for s in sigs["Tpoint_as_mvtgeom"]], [["tgeompoint", "stbox"]])
 
     def test_a_commented_line_is_no_part_of_the_declaration(self):
         sigs = self._sigs()

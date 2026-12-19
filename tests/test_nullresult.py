@@ -18,8 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from parser.nullresult import (attach_null_result, extract_null_results, no_answer,
-                               no_answer_test)
+from parser.nullresult import attach_null_result, extract_null_results, no_answer, no_answer_test
 
 
 def _tree(text, rel="src/temporal/temporal.c"):
@@ -43,8 +42,7 @@ Temporal_at_value(PG_FUNCTION_ARGS)
   PG_RETURN_TEMPORAL_P(result);
 }
 """)
-        self.assertEqual({"Temporal_at_value": "if (! result)"},
-                         extract_null_results(src))
+        self.assertEqual({"Temporal_at_value": "if (! result)"}, extract_null_results(src))
 
     def test_a_sentinel_guard_is_carried_verbatim(self):
         src = _tree("""
@@ -57,8 +55,7 @@ NAD_tpoint_geo(PG_FUNCTION_ARGS)
   PG_RETURN_FLOAT8(result);
 }
 """)
-        self.assertEqual({"NAD_tpoint_geo": "if (result == DBL_MAX)"},
-                         extract_null_results(src))
+        self.assertEqual({"NAD_tpoint_geo": "if (result == DBL_MAX)"}, extract_null_results(src))
 
     def test_a_wrapper_that_always_answers_carries_no_guard(self):
         src = _tree("""
@@ -147,10 +144,10 @@ NAD_tnumber_tnumber(PG_FUNCTION_ARGS)
   PG_RETURN_FLOAT8(distance_double(result, basetype));
 }
 """)
-        self.assertEqual({"NAD_tnumber_tnumber":
-                          "if (datum_eq(result, distance_sentinel(basetype), basetype))"},
-                         extract_null_results(src))
-
+        self.assertEqual(
+            {"NAD_tnumber_tnumber": "if (datum_eq(result, distance_sentinel(basetype), basetype))"},
+            extract_null_results(src),
+        )
 
     def test_an_argument_check_does_not_hide_the_result_guard(self):
         # A wrapper checking the validity of its arguments answers NULL there
@@ -204,17 +201,21 @@ Temporal_at_value(PG_FUNCTION_ARGS)
   PG_RETURN_TEMPORAL_P(result);
 }
 """)
-        idl = {"functions": [
-            {"name": "temporal_at_value", "mdbC": "Temporal_at_value",
-             "returnType": {"c": "Temporal *", "canonical": "Temporal *"}},
-            {"name": "temporal_out", "mdbC": "Temporal_out"},
-            {"name": "unwrapped"},
-        ]}
+        idl = {
+            "functions": [
+                {
+                    "name": "temporal_at_value",
+                    "mdbC": "Temporal_at_value",
+                    "returnType": {"c": "Temporal *", "canonical": "Temporal *"},
+                },
+                {"name": "temporal_out", "mdbC": "Temporal_out"},
+                {"name": "unwrapped"},
+            ]
+        }
         idl, n, unstated = attach_null_result(idl, src)
         self.assertEqual(1, n)
         self.assertEqual([], unstated)
-        self.assertEqual("if (! result)",
-                         idl["functions"][0]["shape"]["nullableResult"])
+        self.assertEqual("if (! result)", idl["functions"][0]["shape"]["nullableResult"])
         # A wrapper with no guard, and a function with no wrapper at all, are
         # left without the field rather than given a false one.
         self.assertNotIn("shape", idl["functions"][1])
@@ -224,8 +225,7 @@ Temporal_at_value(PG_FUNCTION_ARGS)
 def _fn(canonical, outs=()):
     """A catalog function of the given C return, as #_tree is a wrapper source."""
     shape = {"outParams": list(outs)} if outs else {}
-    return {"name": "f", "returnType": {"c": canonical, "canonical": canonical},
-            "shape": shape}
+    return {"name": "f", "returnType": {"c": canonical, "canonical": canonical}, "shape": shape}
 
 
 class NoAnswerTests(unittest.TestCase):
@@ -249,18 +249,19 @@ class NoAnswerTests(unittest.TestCase):
     def test_an_empty_array_and_a_tested_value_name_no_encoding(self):
         """An empty SQL array is checked as #test_an_argument_check_states_no_absence
         checks an argument; a tested value is no encoding of #no_answer."""
-        self.assertIsNone(no_answer(_fn("Temporal **", ["count"]),
-                                    "if (count == 0) { PG_FREE_IF_COPY(array, 0);"))
+        self.assertIsNone(no_answer(_fn("Temporal **", ["count"]), "if (count == 0) { PG_FREE_IF_COPY(array, 0);"))
         self.assertIsNone(no_answer(_fn("double"), "if (result == DBL_MAX)"))
         # 0 is outside the domain of a cell, not of an integer: an SRID 0 is one
         self.assertIsNone(no_answer(_fn("int32_t"), "if (result == 0)"))
 
     def test_a_cell_read_as_zero_answers_zero(self):
         """A cell identifier, as #test_a_pointer_answers_null a pointer."""
+
         def cell(typedef):
             f = _fn("uint64_t")
             f["returnType"]["typedef"] = typedef
             return f
+
         self.assertEqual("zero", no_answer(cell("H3Index"), "if (cell == (H3Index) 0)"))
         self.assertEqual("zero", no_answer(cell("Quadbin"), "if (! result)"))
         self.assertEqual("zero", no_answer(cell("S2CellId"), "if (result == 0)"))
@@ -268,8 +269,7 @@ class NoAnswerTests(unittest.TestCase):
 
     def test_an_srid_read_as_invalid_answers_invalid(self):
         """An SRID, as #test_a_cell_read_as_zero_answers_zero a cell."""
-        self.assertEqual("invalid", no_answer(_fn("int32_t"),
-                                              "if (result == SRID_INVALID)"))
+        self.assertEqual("invalid", no_answer(_fn("int32_t"), "if (result == SRID_INVALID)"))
         self.assertIsNone(no_answer(_fn("bool"), "if (result == SRID_INVALID)"))
 
     def test_an_absence_no_encoding_names_is_listed(self):
@@ -283,8 +283,7 @@ Npoint_position(PG_FUNCTION_ARGS)
   PG_RETURN_FLOAT8(result);
 }
 """)
-        idl = {"functions": [dict(_fn("double"), name="npoint_position",
-                                  mdbC="Npoint_position")]}
+        idl = {"functions": [dict(_fn("double"), name="npoint_position", mdbC="Npoint_position")]}
         idl, n, unstated = attach_null_result(idl, src)
         self.assertEqual((1, ["npoint_position"]), (n, unstated))
         self.assertNotIn("noAnswer", idl["functions"][0]["shape"])
@@ -299,8 +298,7 @@ class NoAnswerTestTests(unittest.TestCase):
     def test_each_scalar_encoding_states_a_comparison_and_a_value(self):
         self.assertEqual({"op": "<", "value": 0}, no_answer_test("negative", self.MACROS))
         self.assertEqual({"op": "==", "value": 0}, no_answer_test("zero", self.MACROS))
-        self.assertEqual({"op": "==", "value": 1000001},
-                         no_answer_test("invalid", self.MACROS))
+        self.assertEqual({"op": "==", "value": 1000001}, no_answer_test("invalid", self.MACROS))
 
     def test_a_pointer_and_a_bool_state_no_comparison(self):
         self.assertIsNone(no_answer_test("null", self.MACROS))
@@ -331,18 +329,18 @@ Nad_tgeo_tgeo(PG_FUNCTION_ARGS)
   PG_RETURN_FLOAT8(result);
 }
 """)
-        idl = {"macros": [{"name": "SRID_INVALID", "value": 1000001}],
-               "functions": [
-                   dict(_fn("int32_t"), name="meos_pc_schema_srid",
-                        mdbC="Pointcloud_schema_srid"),
-                   dict(_fn("double"), name="nad_tgeo_tgeo", mdbC="Nad_tgeo_tgeo")]}
+        idl = {
+            "macros": [{"name": "SRID_INVALID", "value": 1000001}],
+            "functions": [
+                dict(_fn("int32_t"), name="meos_pc_schema_srid", mdbC="Pointcloud_schema_srid"),
+                dict(_fn("double"), name="nad_tgeo_tgeo", mdbC="Nad_tgeo_tgeo"),
+            ],
+        }
         idl, n, unstated = attach_null_result(idl, src)
         self.assertEqual((2, []), (n, unstated))
         srid, nad = (f["shape"] for f in idl["functions"])
-        self.assertEqual(("invalid", {"op": "==", "value": 1000001}),
-                         (srid["noAnswer"], srid["noAnswerTest"]))
-        self.assertEqual(("negative", {"op": "<", "value": 0}),
-                         (nad["noAnswer"], nad["noAnswerTest"]))
+        self.assertEqual(("invalid", {"op": "==", "value": 1000001}), (srid["noAnswer"], srid["noAnswerTest"]))
+        self.assertEqual(("negative", {"op": "<", "value": 0}), (nad["noAnswer"], nad["noAnswerTest"]))
 
 
 if __name__ == "__main__":

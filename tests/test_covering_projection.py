@@ -14,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from parser.covering import attach_temporal_covering, BBOX_2D, BBOX_3D
 from generator.covering import build_covering_projection
+from parser.covering import BBOX_2D, BBOX_3D, attach_temporal_covering
 
 MAP = ROOT / "meta" / "temporal-covering.json"
 _CATALOG = ROOT / "output" / "meos-idl.json"
@@ -26,8 +26,7 @@ def _projected():
 
 
 def _covering(projection, tname, key):
-    return next(c for c in projection["types"][tname]["coverings"]
-                if c["key"] == key)
+    return next(c for c in projection["types"][tname]["coverings"] if c["key"] == key)
 
 
 class ProjectionTests(unittest.TestCase):
@@ -39,16 +38,16 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(tuple(f["name"] for f in bbox["fields"]), BBOX_3D)
         fields = {f["name"]: f for f in bbox["fields"]}
         # box fields compose accessor(box_from(VALUE))
-        self.assertEqual(fields["xmin"]["expr"],
-                         "stbox_xmin(tspatial_to_stbox(VALUE))")
+        self.assertEqual(fields["xmin"]["expr"], "stbox_xmin(tspatial_to_stbox(VALUE))")
         self.assertEqual(fields["xmin"]["sqlType"], "double")
         # zmin is conditional on 3D
         self.assertEqual(fields["zmin"]["when"], "hasZ")
         tspan = _covering(p, "tgeompoint", "tspan")
         self.assertEqual(tspan["column"], "{col}_tspan")
-        self.assertEqual([f["expr"] for f in tspan["fields"]],
-                         ["stbox_tmin(tspatial_to_stbox(VALUE))",
-                          "stbox_tmax(tspatial_to_stbox(VALUE))"])
+        self.assertEqual(
+            [f["expr"] for f in tspan["fields"]],
+            ["stbox_tmin(tspatial_to_stbox(VALUE))", "stbox_tmax(tspatial_to_stbox(VALUE))"],
+        )
         # srid is a plain column read off the value, not the box
         cols = {c["name"]: c for c in p["types"]["tgeompoint"]["columns"]}
         self.assertEqual(cols["srid"]["expr"], "tspatial_srid(VALUE)")
@@ -66,13 +65,12 @@ class ProjectionTests(unittest.TestCase):
         # each numeric type reads its value bounds off the value, typed as
         # its base type
         p = _projected()
-        for tname, sql_type in (("tint", "int"), ("tbigint", "bigint"),
-                                ("tfloat", "double")):
+        for tname, sql_type in (("tint", "int"), ("tbigint", "bigint"), ("tfloat", "double")):
             vspan = _covering(p, tname, "vspan")
             self.assertEqual(
                 [(f["name"], f["sqlType"], f["expr"]) for f in vspan["fields"]],
-                [("vmin", sql_type, f"{tname}_min_value(VALUE)"),
-                 ("vmax", sql_type, f"{tname}_max_value(VALUE)")])
+                [("vmin", sql_type, f"{tname}_min_value(VALUE)"), ("vmax", sql_type, f"{tname}_max_value(VALUE)")],
+            )
 
     def test_time_only_composition(self):
         p = _projected()
@@ -100,9 +98,7 @@ class LiveProjectionGate(unittest.TestCase):
         self.assertEqual(p["count"], 13)
         # time-only types (tbool/ttext) project to a tspan read off the value
         self.assertEqual(p["types"]["tbool"]["boxType"], None)
-        self.assertEqual(
-            [f["name"] for f in _covering(p, "tbool", "tspan")["fields"]],
-            ["tmin", "tmax"])
+        self.assertEqual([f["name"] for f in _covering(p, "tbool", "tspan")["fields"]], ["tmin", "tmax"])
         for spec in p["types"].values():
             self.assertTrue(spec["coverings"])
             for covering in spec["coverings"]:

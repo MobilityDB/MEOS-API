@@ -1,20 +1,21 @@
-import re
-import clang.cindex
 import json
+import os
+import re
 import subprocess
 import tempfile
-import os
 from pathlib import Path
 
-from parser.families import all_families
+import clang.cindex
+
 from parser.extractors import (
     callback_proto,
     extract_callback,
-    extract_function,
-    extract_struct,
     extract_enum,
+    extract_function,
     extract_macro,
+    extract_struct,
 )
+from parser.families import all_families
 from parser.type_resolver import resolve_idl_types
 
 
@@ -33,8 +34,8 @@ def _compiler_system_includes() -> list[str]:
     for cc in ("clang", "cc", "gcc"):
         try:
             out = subprocess.run(
-                [cc, "-E", "-x", "c", "-v", os.devnull],
-                capture_output=True, text=True, check=True).stderr
+                [cc, "-E", "-x", "c", "-v", os.devnull], capture_output=True, text=True, check=True
+            ).stderr
         except Exception:
             continue
         dirs, capture = [], False
@@ -121,39 +122,44 @@ def meos_headers(headers_dir: Path) -> list[Path]:
     """The headers of the tree the parse reads, in order: those an install of MEOS ships,
     the tree's own less its stand-ins (#STAND_IN_DIRS) for a library's header. It is the one
     list #build_entry_point includes and #parse_meos owns, so the two read the same tree."""
-    return sorted(h for h in headers_dir.glob("**/*.h")
-                  if not STAND_IN_DIRS & set(h.relative_to(headers_dir).parts[:-1]))
+    return sorted(
+        h for h in headers_dir.glob("**/*.h") if not STAND_IN_DIRS & set(h.relative_to(headers_dir).parts[:-1])
+    )
 
 
-def parse_meos(entry: Path, include_dir: Path,
-               extra_headers: tuple[Path, ...] = ()) -> dict:
+def parse_meos(entry: Path, include_dir: Path, extra_headers: tuple[Path, ...] = ()) -> dict:
     index = clang.cindex.Index.create()
     extra_dirs = sorted({h.parent.resolve() for h in extra_headers})
-    tu = index.parse(str(entry), args=[
-        "-x", "c",
-        "-std=c11",
-        f"-I{include_dir}",
-        *(f"-I{d}" for d in extra_dirs),
-        "-DMEOS",
-        # Define the MEOS ``UNUSED`` attribute macro on the command line so it is
-        # always in scope: the amalgamated entry point may parse a header that
-        # uses ``UNUSED`` (e.g. ``Datum dist UNUSED``) before temporal.h defines
-        # it, and an undefined ``UNUSED`` makes clang error on the declarator and
-        # silently drop the remaining parameters of that prototype.
-        "-DUNUSED=__attribute__((unused))",
-        # Define each optional family MobilityDB's ``ALL=ON`` build defines, so
-        # declarations guarded by ``#if <FAMILY>`` in the core headers (e.g.
-        # ``#if POINTCLOUD`` around ``meos_initialize_pointcloud`` in meos.h)
-        # enter the catalog — the family headers themselves are unguarded, but a
-        # handful of core-header declarations are gated. The list is read from
-        # MobilityDB's own ``if(ALL) foreach`` block rather than restated here,
-        # so a family added there is compiled in with no edit.
-        *(f"-D{family}=1" for family in all_families()),
-    ] + _clang_extra_args(),
+    tu = index.parse(
+        str(entry),
+        args=[
+            "-x",
+            "c",
+            "-std=c11",
+            f"-I{include_dir}",
+            *(f"-I{d}" for d in extra_dirs),
+            "-DMEOS",
+            # Define the MEOS ``UNUSED`` attribute macro on the command line so it is
+            # always in scope: the amalgamated entry point may parse a header that
+            # uses ``UNUSED`` (e.g. ``Datum dist UNUSED``) before temporal.h defines
+            # it, and an undefined ``UNUSED`` makes clang error on the declarator and
+            # silently drop the remaining parameters of that prototype.
+            "-DUNUSED=__attribute__((unused))",
+            # Define each optional family MobilityDB's ``ALL=ON`` build defines, so
+            # declarations guarded by ``#if <FAMILY>`` in the core headers (e.g.
+            # ``#if POINTCLOUD`` around ``meos_initialize_pointcloud`` in meos.h)
+            # enter the catalog — the family headers themselves are unguarded, but a
+            # handful of core-header declarations are gated. The list is read from
+            # MobilityDB's own ``if(ALL) foreach`` block rather than restated here,
+            # so a family added there is compiled in with no edit.
+            *(f"-D{family}=1" for family in all_families()),
+        ]
+        + _clang_extra_args(),
         # Record ``#define`` macro definitions as cursors so the public
         # object-like integer macros (WKB / WKT variant flags, ``MEOS_FLAG_*``)
         # can be extracted into the catalog — an ``enum`` walk never sees them.
-        options=clang.cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
+        options=clang.cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
+    )
 
     # Collect all .h files belonging to the project
     own_files = {str(p.resolve()) for p in meos_headers(include_dir)}
@@ -167,8 +173,7 @@ def parse_meos(entry: Path, include_dir: Path,
     typedefs: dict[str, str] = {}
     for node in tu.cursor.walk_preorder():
         if node.kind == clang.cindex.CursorKind.TYPEDEF_DECL:
-            typedefs.setdefault(node.spelling,
-                                node.underlying_typedef_type.spelling)
+            typedefs.setdefault(node.spelling, node.underlying_typedef_type.spelling)
         loc = node.location.file
         if not loc or str(Path(loc.name).resolve()) not in own_files:
             continue
@@ -222,7 +227,6 @@ def parse_meos(entry: Path, include_dir: Path,
             if proto is not None:
                 callbacks.append(extract_callback(node, proto))
 
-
     # Deduplicate by name (keep first occurrence)
     def _dedup(items: list) -> list:
         seen: set[str] = set()
@@ -250,22 +254,27 @@ def parse_meos(entry: Path, include_dir: Path,
         return [chosen[name][0] for name in order]
 
     functions = _dedup(functions)
-    structs   = _dedup_structs(structs)
-    enums     = _dedup(enums)
-    macros    = _dedup(macros)
+    structs = _dedup_structs(structs)
+    enums = _dedup(enums)
+    macros = _dedup(macros)
     callbacks = _dedup(callbacks)
 
     # `_typedefs` serves the type passes of run.py and leaves the catalog with them.
-    idl = {"functions": functions, "structs": structs, "enums": enums,
-           "macros": macros, "callbacks": callbacks, "_typedefs": typedefs}
+    idl = {
+        "functions": functions,
+        "structs": structs,
+        "enums": enums,
+        "macros": macros,
+        "callbacks": callbacks,
+        "_typedefs": typedefs,
+    }
 
     # Resolve types if the mappings file exists
     mappings_path = Path("./meta/type-mappings.json")
     return resolve_idl_types(idl, mappings_path)
 
 
-def build_entry_point(headers_dir: Path,
-                      extra_headers: tuple[Path, ...] = ()) -> str:
+def build_entry_point(headers_dir: Path, extra_headers: tuple[Path, ...] = ()) -> str:
     lines = []
     for h in meos_headers(headers_dir):
         lines.append(f'#include "{h.resolve()}"')
@@ -274,8 +283,7 @@ def build_entry_point(headers_dir: Path,
     return "\n".join(lines)
 
 
-def parse_all_headers(headers_dir: Path,
-                      extra_headers: tuple[Path, ...] = ()) -> dict:
+def parse_all_headers(headers_dir: Path, extra_headers: tuple[Path, ...] = ()) -> dict:
     entry_src = build_entry_point(headers_dir, extra_headers)
 
     with tempfile.NamedTemporaryFile(suffix=".h", mode="w", delete=False) as f:

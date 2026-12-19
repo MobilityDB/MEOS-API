@@ -33,7 +33,6 @@
 
 import argparse
 import fnmatch
-import os
 import re
 import subprocess
 import sys
@@ -46,17 +45,27 @@ ALLOW_FILE = "tools/tree-hygiene-allow.txt"
 # Build output never belongs in a tree: it is the product of the commit, so a
 # tracked copy is a second answer to the question the build already answers.
 BUILD_OUTPUT_GLOBS = (
-    "*.so", "*.so.*", "*.dylib", "*.dll", "*.a", "*.o", "*.obj",
-    "*.jar", "*.war", "*.class", "*.pyc",
-    "target/*", "*/target/*",
-    "dependency-reduced-pom.xml", "*/dependency-reduced-pom.xml",
+    "*.so",
+    "*.so.*",
+    "*.dylib",
+    "*.dll",
+    "*.a",
+    "*.o",
+    "*.obj",
+    "*.jar",
+    "*.war",
+    "*.class",
+    "*.pyc",
+    "target/*",
+    "*/target/*",
+    "dependency-reduced-pom.xml",
+    "*/dependency-reduced-pom.xml",
 )
 
 # The consequence each skip construct carries, named once and shared by the
 # entries that earn it.
-JAR = ("a jar whose tests did not run witnesses no surface")
-SILENT = ("the file still reports as one passing test case, so the run's own "
-          "summary reads no skips over it")
+JAR = "a jar whose tests did not run witnesses no surface"
+SILENT = "the file still reports as one passing test case, so the run's own summary reads no skips over it"
 
 # A suite that does not run cannot witness the surface it is there to cover.
 # Each entry carries the consequence it earns, because the two dialects fail
@@ -81,30 +90,38 @@ SKIP_PATTERNS = (
 # The chain derives every artifact from one MobilityDB commit on master. A clone
 # naming another branch, or another owner, binds a surface the catalog does not
 # describe.
-ECOSYSTEM_REPOS = ("MobilityDB", "MEOS-API", "JMEOS", "MobilityFlink",
-                   "MobilitySpark", "MobilityKafka", "MobilityDuck")
+ECOSYSTEM_REPOS = ("MobilityDB", "MEOS-API", "JMEOS", "MobilityFlink", "MobilitySpark", "MobilityKafka", "MobilityDuck")
 DEFAULT_BRANCHES = ("master", "main")
 
 # `git clone` takes its flags on either side of the URL, so the branch is read
 # from the whole command rather than from the text before the URL.
-CLONE_RE = re.compile(
-    r"git\s+clone\b(?P<args>[^\n]*)"
-)
-CLONE_URL_RE = re.compile(
-    r"https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?(?=[\s\"']|$)"
-)
+CLONE_RE = re.compile(r"git\s+clone\b(?P<args>[^\n]*)")
+CLONE_URL_RE = re.compile(r"https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?(?=[\s\"']|$)")
 # A ref written in prose carries the surrounding markup with it — a closing
 # markdown fence, a quote, a sentence's punctuation — so the capture stops at the
 # characters a git ref cannot hold.
 BRANCH_RE = re.compile(r"(?:-b|--branch)[=\s]+(?P<ref>[^\s\"'`,;)\]]+)")
 
 # A repository ref in a workflow's `with:` block is the same pin in another form.
-WORKFLOW_REF_RE = re.compile(
-    r"repository:\s*(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
+WORKFLOW_REF_RE = re.compile(r"repository:\s*(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
 
 TEXT_SUFFIXES = {
-    ".sh", ".bash", ".yml", ".yaml", ".xml", ".md", ".py", ".java", ".sql",
-    ".txt", ".cfg", ".toml", ".properties", ".json", ".conf", "",
+    ".sh",
+    ".bash",
+    ".yml",
+    ".yaml",
+    ".xml",
+    ".md",
+    ".py",
+    ".java",
+    ".sql",
+    ".txt",
+    ".cfg",
+    ".toml",
+    ".properties",
+    ".json",
+    ".conf",
+    "",
     # sqllogictest, which carries a suite as text and would otherwise be read
     # by no rule at all.
     ".test",
@@ -124,9 +141,7 @@ class Finding:
 
 
 def tracked_files(root):
-    out = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z"],
-        check=True, capture_output=True, text=True).stdout
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True, text=True).stdout
     return [p for p in out.split("\0") if p]
 
 
@@ -174,10 +189,15 @@ def check_build_output(root, files, allow):
             full = root / path
             if full.exists():
                 size = f" ({full.stat().st_size} bytes)"
-            found.append(Finding(
-                "build-output", path, None,
-                f"build output is tracked{size}; the commit produces it, so a "
-                f"tracked copy is a second answer that goes stale on its own"))
+            found.append(
+                Finding(
+                    "build-output",
+                    path,
+                    None,
+                    f"build output is tracked{size}; the commit produces it, so a "
+                    f"tracked copy is a second answer that goes stale on its own",
+                )
+            )
     return found
 
 
@@ -191,9 +211,7 @@ def check_skipped_tests(root, files, allow):
         for n, line in enumerate(read_lines(root, path), 1):
             for pattern, name, why in SKIP_PATTERNS:
                 if pattern.search(line):
-                    found.append(Finding(
-                        "skipped-tests", path, n,
-                        f"`{name}` keeps the suite from running; {why}"))
+                    found.append(Finding("skipped-tests", path, n, f"`{name}` keeps the suite from running; {why}"))
     return found
 
 
@@ -214,11 +232,16 @@ def check_stale_pin(root, files, allow):
                 if repo not in ECOSYSTEM_REPOS:
                     continue
                 if owner != "MobilityDB":
-                    found.append(Finding(
-                        "stale-pin", path, n,
-                        f"clones {owner}/{repo}; the chain derives every artifact "
-                        f"from MobilityDB/{repo}, so a fork binds a surface the "
-                        f"catalog does not describe"))
+                    found.append(
+                        Finding(
+                            "stale-pin",
+                            path,
+                            n,
+                            f"clones {owner}/{repo}; the chain derives every artifact "
+                            f"from MobilityDB/{repo}, so a fork binds a surface the "
+                            f"catalog does not describe",
+                        )
+                    )
                     continue
                 bm = BRANCH_RE.search(args)
                 # A ref written as a variable expansion is parameterised, not
@@ -227,17 +250,26 @@ def check_stale_pin(root, files, allow):
                 if bm and "$" in bm.group("ref"):
                     continue
                 if bm and bm.group("ref") not in DEFAULT_BRANCHES:
-                    found.append(Finding(
-                        "stale-pin", path, n,
-                        f"clones MobilityDB/{repo} at `{bm.group('ref')}`; the "
-                        f"catalog and the jar come from master, so this library "
-                        f"answers for a different surface"))
+                    found.append(
+                        Finding(
+                            "stale-pin",
+                            path,
+                            n,
+                            f"clones MobilityDB/{repo} at `{bm.group('ref')}`; the "
+                            f"catalog and the jar come from master, so this library "
+                            f"answers for a different surface",
+                        )
+                    )
             for m in WORKFLOW_REF_RE.finditer(line):
                 if m.group("repo") in ECOSYSTEM_REPOS and m.group("owner") != "MobilityDB":
-                    found.append(Finding(
-                        "stale-pin", path, n,
-                        f"checks out {m.group('owner')}/{m.group('repo')} rather "
-                        f"than MobilityDB/{m.group('repo')}"))
+                    found.append(
+                        Finding(
+                            "stale-pin",
+                            path,
+                            n,
+                            f"checks out {m.group('owner')}/{m.group('repo')} rather than MobilityDB/{m.group('repo')}",
+                        )
+                    )
     return found
 
 
@@ -260,10 +292,15 @@ def check_orphan_image(root, files, allow):
             continue
         refs = sum(1 for _, lines in haystack for line in lines if name in line)
         if refs == 0:
-            found.append(Finding(
-                "orphan-image", df, None,
-                "no tracked script, workflow or compose file names this image, "
-                "so nothing builds it and nothing keeps it current"))
+            found.append(
+                Finding(
+                    "orphan-image",
+                    df,
+                    None,
+                    "no tracked script, workflow or compose file names this image, "
+                    "so nothing builds it and nothing keeps it current",
+                )
+            )
     return found
 
 
@@ -278,8 +315,7 @@ CHECKS = {
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=".", help="repository root (default: .)")
-    ap.add_argument("--rule", action="append", choices=RULES,
-                    help="run only this rule; repeatable (default: all)")
+    ap.add_argument("--rule", action="append", choices=RULES, help="run only this rule; repeatable (default: all)")
     args = ap.parse_args()
 
     root = Path(args.root).resolve()
@@ -305,7 +341,7 @@ def main():
         print("tree hygiene: clean")
         return 0
 
-    print("\ntree hygiene: %d finding(s)\n" % len(findings))
+    print(f"\ntree hygiene: {len(findings)} finding(s)\n")
     for rule in rules:
         hits = [f for f in findings if f.rule == rule]
         if not hits:
@@ -314,8 +350,7 @@ def main():
         for f in hits:
             print(f)
         print()
-    print(f"State a deliberate exception in {ALLOW_FILE}, with its reason on "
-          f"the same line.")
+    print(f"State a deliberate exception in {ALLOW_FILE}, with its reason on the same line.")
     return 1
 
 

@@ -38,9 +38,11 @@ def attach_portable_aliases(idl: dict, path: Path) -> dict:
     # absent from the families above, and its operator and stem are each unique.
     positions = [p for fam in data["positionFamilies"].values() for p in fam]
     by_position_operator = {p["operator"]: p["position"] for p in positions}
-    if (len(by_position_operator) != len(positions)
-            or len(set(by_position_operator.values())) != len(positions)
-            or set(by_position_operator) & set(by_operator)):
+    if (
+        len(by_position_operator) != len(positions)
+        or len(set(by_position_operator.values())) != len(positions)
+        or set(by_position_operator) & set(by_operator)
+    ):
         raise ValueError("portable-aliases: duplicate position operator or position")
 
     idl["portableAliases"] = {
@@ -49,13 +51,13 @@ def attach_portable_aliases(idl: dict, path: Path) -> dict:
         "positionFamilies": data["positionFamilies"],
         "alreadyCanonical": data["alreadyCanonical"],
         "explicitBacking": data.get("explicitBacking", {}),
-        "scope": data["scope"],          # cbuffer/npoint/pose/rgeo in scope
+        "scope": data["scope"],  # cbuffer/npoint/pose/rgeo in scope
         "notes": data["notes"],
-        "byOperator": by_operator,       # "#=" -> "tEqual"
-        "byBareName": by_bare_name,      # "tEqual" -> "#="
+        "byOperator": by_operator,  # "#=" -> "tEqual"
+        "byBareName": by_bare_name,  # "tEqual" -> "#="
         "bareNames": sorted(by_bare_name),
         "count": len(pairs),
-        "byPositionOperator": by_position_operator,   # "<<" -> "left", "&&" -> "overlaps"
+        "byPositionOperator": by_position_operator,  # "<<" -> "left", "&&" -> "overlaps"
     }
     return idl
 
@@ -87,35 +89,35 @@ def attach_position_names(idl: dict) -> dict:
         return idl
     by_position_operator = pa["byPositionOperator"]
     names = {op: {} for op in by_position_operator}
-    spelled = {}                      # spelling -> the first function taking it
+    spelled = {}  # spelling -> the first function taking it
     for f in idl.get("functions", []):
         op = (f.get("sqlop") or "").replace("\\", "")
         sqlfn = f.get("sqlfn") or ""
         if op not in by_position_operator or not sqlfn:
             continue
         pos = by_position_operator[op]
-        cls = ""
-        for spelling, suffix in (("<class><Stem>", pos[0].upper() + pos[1:]),
-                                 ("<class>_<stem>", "_" + pos)):
-            if sqlfn.endswith(suffix) and len(sqlfn) > len(suffix):
-                cls = sqlfn[:-len(suffix)]
-                break
+        spellings = (("<class><Stem>", pos[0].upper() + pos[1:]), ("<class>_<stem>", "_" + pos))
+        spelling, cls = next(
+            ((sp, sqlfn[: -len(sfx)]) for sp, sfx in spellings if sqlfn.endswith(sfx) and len(sqlfn) > len(sfx)),
+            (None, ""),
+        )
         if not cls:
-            raise ValueError(f"portable-aliases: {f['name']} has @sqlop {op} and "
-                             f"@sqlfn {sqlfn}, which is not "
-                             f"<class>{pos[0].upper() + pos[1:]} or <class>_{pos}")
+            raise ValueError(
+                f"portable-aliases: {f['name']} has @sqlop {op} and "
+                f"@sqlfn {sqlfn}, which is not "
+                f"<class>{pos[0].upper() + pos[1:]} or <class>_{pos}"
+            )
         spelled.setdefault(spelling, f["name"])
         if len(spelled) > 1:
             other = next(s for s in spelled if s != spelling)
-            raise ValueError(f"portable-aliases: {f['name']} spells @sqlfn {sqlfn} as "
-                             f"{spelling}, {spelled[other]} as {other}")
+            raise ValueError(
+                f"portable-aliases: {f['name']} spells @sqlfn {sqlfn} as {spelling}, {spelled[other]} as {other}"
+            )
         names[op][cls] = sqlfn
     missing = sorted(op for op, by_class in names.items() if not by_class)
     if missing:
-        raise ValueError("portable-aliases: no function has @sqlop "
-                         + " ".join(missing))
-    pa["positionNames"] = {op: dict(sorted(by_class.items()))
-                           for op, by_class in names.items()}
+        raise ValueError("portable-aliases: no function has @sqlop " + " ".join(missing))
+    pa["positionNames"] = {op: dict(sorted(by_class.items())) for op, by_class in names.items()}
     return idl
 
 

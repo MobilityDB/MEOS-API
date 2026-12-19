@@ -27,6 +27,7 @@ The pass is built as #attach_enum_text of parser/enumtext.py is, a function's ca
 and signature read against the catalog, and states for all four roles the name convention by
 which #_variant of parser/codecs.py finds a type's ``send``.
 """
+
 from __future__ import annotations
 
 import re

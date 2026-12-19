@@ -27,16 +27,16 @@ class CoverageGateTests(unittest.TestCase):
 
     def test_public_coverage_not_regressed(self):
         self.assertGreaterEqual(
-            self.r["coveragePct"], _FLOOR,
-            f"public coverage {self.r['coveragePct']}% < floor {_FLOOR}% "
-            "— a heuristic change dropped coverage")
+            self.r["coveragePct"],
+            _FLOOR,
+            f"public coverage {self.r['coveragePct']}% < floor {_FLOOR}% — a heuristic change dropped coverage",
+        )
 
     def test_worklist_consistent(self):
         # one actionable entry per gap; classes partition the gap
         self.assertEqual(len(self.r["worklist"]), self.r["gap"])
         self.assertEqual(sum(self.r["byClass"].values()), self.r["gap"])
-        self.assertTrue(all(w["suggest"] and w["class"]
-                            for w in self.r["worklist"]))
+        self.assertTrue(all(w["suggest"] and w["class"] for w in self.r["worklist"]))
 
     def test_no_internal_or_silent_gap(self):
         # internal never counted as public; every gap has a reason
@@ -45,8 +45,7 @@ class CoverageGateTests(unittest.TestCase):
             if f.get("api") == "internal":
                 continue
             if not f["network"]["exposable"]:
-                self.assertTrue(f["network"]["reason"],
-                                f"{f['name']}: gap without a reason")
+                self.assertTrue(f["network"]["reason"], f"{f['name']}: gap without a reason")
 
 
 if __name__ == "__main__":

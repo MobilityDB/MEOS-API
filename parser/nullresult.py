@@ -36,6 +36,7 @@ Adds ``shape.nullableResult`` -- the guard text -- to every function whose
 wrapper carries one.  Its ABSENCE is as meaningful as its presence: a wrapper
 with no ``PG_RETURN_NULL`` always produces a value.
 """
+
 from __future__ import annotations
 
 import re
@@ -74,8 +75,8 @@ def _guard_for(lines: list[str], at: int) -> str | None:
         if i < 0:
             break
         if _IF_OPEN.search(lines[i]):
-            guard = " ".join(part.strip() for part in lines[i:at + 1])
-            guard = guard[_IF_OPEN.search(guard).start():]
+            guard = " ".join(part.strip() for part in lines[i : at + 1])
+            guard = guard[_IF_OPEN.search(guard).start() :]
             guard = guard.split("PG_RETURN_NULL")[0].strip()
             return re.sub(r"\s+", " ", guard) or None
     return None
@@ -135,8 +136,7 @@ def extract_null_results(mdb_src: str | Path) -> dict[str, str]:
 # A guard that tests the state an aggregate carries between rows states no
 # absence of the answer: a transition function always answers its state, and an
 # empty SQL array is answered NULL by the wrapper before MEOS is called.
-_NOT_AN_ABSENCE = re.compile(
-    r"^if \(\s*!?\s*state\s*\)|^if \(\s*count\s*==\s*0\s*\)")
+_NOT_AN_ABSENCE = re.compile(r"^if \(\s*!?\s*state\s*\)|^if \(\s*count\s*==\s*0\s*\)")
 # A guard on a number that reads its sign: the three-valued predicates and the
 # distances answer -1 where they have no answer.
 _NEGATIVE = re.compile(r"^if \(\s*(result|r)\s*<\s*0(\.0)?\s*\)$|^if \(\s*none\s*\)$")
@@ -164,8 +164,7 @@ def no_answer(func: dict, guard: str) -> str | None:
     """
     if _NOT_AN_ABSENCE.search(guard):
         return None
-    ret = (func.get("returnType", {}).get("canonical") or "").replace(
-        "const ", "").strip()
+    ret = (func.get("returnType", {}).get("canonical") or "").replace("const ", "").strip()
     outs = (func.get("shape") or {}).get("outParams") or []
     if ret.endswith("*"):
         return "null"

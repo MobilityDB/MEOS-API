@@ -34,7 +34,8 @@ def _resolve(class_name: str, types: list, covering: dict) -> dict:
     if has_fields == has_by_type:
         raise ValueError(
             f"temporal-covering: class {class_name!r} covering "
-            f"{covering['key']!r} gives neither or both of fields and byType")
+            f"{covering['key']!r} gives neither or both of fields and byType"
+        )
     if has_fields:
         return {t: covering["fields"] for t in types}
     by_type = covering["byType"]
@@ -42,7 +43,8 @@ def _resolve(class_name: str, types: list, covering: dict) -> dict:
         raise ValueError(
             f"temporal-covering: class {class_name!r} covering "
             f"{covering['key']!r} gives fields for {sorted(by_type)}, where "
-            f"the class holds {sorted(types)}")
+            f"the class holds {sorted(types)}"
+        )
     return by_type
 
 
@@ -54,20 +56,17 @@ def _check_bbox(class_name: str, fields: list) -> None:
         raise ValueError(
             f"temporal-covering: class {class_name!r} declares the bbox "
             f"fields {names}, where a GeoParquet bounding box column has "
-            f"{BBOX_2D} or {BBOX_3D}, the z fields only for 3D values")
+            f"{BBOX_2D} or {BBOX_3D}, the z fields only for 3D values"
+        )
     if any(f["sqlType"] != "double" for f in fields):
-        raise ValueError(
-            f"temporal-covering: class {class_name!r} declares a bbox "
-            f"field that is not double")
+        raise ValueError(f"temporal-covering: class {class_name!r} declares a bbox field that is not double")
 
 
 def _coverings_by_type(class_name: str, spec: dict) -> dict:
     """Return, per type of the class, its coverings with their fields."""
     keys = [c["key"] for c in spec["coverings"]]
     if len(keys) != len(set(keys)):
-        raise ValueError(
-            f"temporal-covering: class {class_name!r} declares a covering "
-            f"twice ({keys})")
+        raise ValueError(f"temporal-covering: class {class_name!r} declares a covering twice ({keys})")
     result = {t: [] for t in spec["types"]}
     for covering in spec["coverings"]:
         fields_by_type = _resolve(class_name, spec["types"], covering)
@@ -75,11 +74,13 @@ def _coverings_by_type(class_name: str, spec: dict) -> dict:
             fields = fields_by_type[t]
             if covering["key"] == "bbox":
                 _check_bbox(class_name, fields)
-            result[t].append({
-                "key": covering["key"],
-                "column": covering["column"],
-                "fields": fields,
-            })
+            result[t].append(
+                {
+                    "key": covering["key"],
+                    "column": covering["column"],
+                    "fields": fields,
+                }
+            )
     return result
 
 
@@ -99,8 +100,8 @@ def attach_temporal_covering(idl: dict, path: Path) -> dict:
         for t in spec["types"]:
             if t in by_type:
                 raise ValueError(
-                    f"temporal-covering: type {t!r} in two classes "
-                    f"({by_type[t]['class']!r} and {class_name!r})")
+                    f"temporal-covering: type {t!r} in two classes ({by_type[t]['class']!r} and {class_name!r})"
+                )
             by_type[t] = {
                 "class": class_name,
                 "box": spec.get("box"),
@@ -132,9 +133,9 @@ def attach_temporal_covering(idl: dict, path: Path) -> dict:
         "classes": classes,
         "deferred": data.get("deferred", {}),
         "notes": data["notes"],
-        "byType": by_type,                    # "tgeompoint" -> class + coverings
+        "byType": by_type,  # "tgeompoint" -> class + coverings
         "types": sorted(by_type),
-        "symbols": sorted(symbols),           # referenced C symbols (audit set)
+        "symbols": sorted(symbols),  # referenced C symbols (audit set)
         "count": len(by_type),
     }
     return idl

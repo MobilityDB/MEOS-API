@@ -9,6 +9,7 @@ the type of one row. A signature returning one value carries no `retSet`.
 
 Plain unittest, no pytest dependency; synthetic sources via a temp dir.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,16 +82,13 @@ def _attach(names):
 
 
 class SetofStatementTests(unittest.TestCase):
-
     def test_setof_is_kept_apart_from_the_row_type(self):
-        stmts = {name: (ret, retset)
-                 for name, _, ret, _, retset in _create_fn_stmts(MDB_SQL)}
+        stmts = {name: (ret, retset) for name, _, ret, _, retset in _create_fn_stmts(MDB_SQL)}
         self.assertEqual(stmts["unnest"], ("integer", True))
         self.assertEqual(stmts["getValues"], ("integer[]", False))
 
     def test_setof_is_read_in_any_case(self):
-        stmts = {name: (ret, retset)
-                 for name, _, ret, _, retset in _create_fn_stmts(MDB_SQL)}
+        stmts = {name: (ret, retset) for name, _, ret, _, retset in _create_fn_stmts(MDB_SQL)}
         self.assertEqual(stmts["aDisjointPairs"], ("record", True))
 
     def test_every_wrapper_signature_states_its_retset(self):
@@ -102,13 +100,11 @@ class SetofStatementTests(unittest.TestCase):
 
 
 class SetofCatalogTests(unittest.TestCase):
-
     def test_the_set_returning_signature_carries_retset(self):
         """`intset_values` backs getValues and unnest: only unnest returns rows."""
         f = _attach(["intset_values"])["intset_values"]
         by_name = {s.get("sqlName", f["sqlfn"]): s for s in f["sqlSignatures"]}
-        self.assertEqual(by_name["unnest"], {"args": ["intset"], "ret": "integer",
-                                             "retSet": True, "sqlName": "unnest"})
+        self.assertEqual(by_name["unnest"], {"args": ["intset"], "ret": "integer", "retSet": True, "sqlName": "unnest"})
         self.assertNotIn("retSet", by_name["getValues"])
 
 

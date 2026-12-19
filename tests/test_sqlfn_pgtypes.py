@@ -8,6 +8,7 @@ trees, so jsonb_to_text reaches its wrapper Jsonb_as_text and the SQL name asTex
 Plain unittest, no pytest dependency; synthetic sources in a temp dir, as #DirectSqlfnTests of
 tests/test_sqlfn_direct.py builds its trees.
 """
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,13 +61,14 @@ Jsonb_as_text(PG_FUNCTION_ARGS)
 
 
 class PgtypesDefinitionTests(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for sub, name, text in (("meos/src", "set.c", MEOS_C),
-                                ("pgtypes/utils", "jsonb.c", PGTYPES_C),
-                                ("mobilitydb/src", "wrappers.c", MDB_C)):
+        for sub, name, text in (
+            ("meos/src", "set.c", MEOS_C),
+            ("pgtypes/utils", "jsonb.c", PGTYPES_C),
+            ("mobilitydb/src", "wrappers.c", MDB_C),
+        ):
             (root / sub).mkdir(parents=True)
             (root / sub / name).write_text(text)
         self.meos_src = root / "meos" / "src"
@@ -80,12 +82,10 @@ class PgtypesDefinitionTests(unittest.TestCase):
         self.assertEqual(names, ["jsonb.c", "set.c"])
 
     def test_a_pgtypes_definition_reaches_its_wrapper(self):
-        self.assertEqual(_meos_to_mdb(self.meos_src),
-                         {"set_in": ["Set_in"], "jsonb_to_text": ["Jsonb_as_text"]})
+        self.assertEqual(_meos_to_mdb(self.meos_src), {"set_in": ["Set_in"], "jsonb_to_text": ["Jsonb_as_text"]})
 
     def test_a_pgtypes_function_takes_the_sql_name_its_wrapper_deploys(self):
-        idl = {"functions": [{"name": "jsonb_to_text", "api": "public"},
-                             {"name": "set_in", "api": "public"}]}
+        idl = {"functions": [{"name": "jsonb_to_text", "api": "public"}, {"name": "set_in", "api": "public"}]}
         idl, _, _ = attach_sqlfn_map(idl, self.meos_src, self.mdb_src)
         sqlfn = {f["name"]: f.get("sqlfn") for f in idl["functions"]}
         self.assertEqual(sqlfn, {"jsonb_to_text": "asText", "set_in": "set_in"})

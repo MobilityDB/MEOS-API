@@ -38,6 +38,7 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   the result, as the cursor #rtree_nn_cursor_open answers reads its tree until
   #rtree_nn_cursor_close. MobilityDB's check_freed_params.py holds the tag to the code.
 """
+
 from __future__ import annotations
 
 import re
@@ -47,10 +48,10 @@ from parser.nullable import _PARAM
 from parser.outparam import _FUNC, doxygen_sources
 
 # The @freed tag inside a @param entry, of the argument the call frees.
-_FREED = re.compile(r'(?<![\w@])@freed\b')
+_FREED = re.compile(r"(?<![\w@])@freed\b")
 # The @return entry of a Doxygen block, up to the next command, and the @borrowed tag ending it.
-_RETURN = re.compile(r'@returns?\b(?P<desc>.*?)(?=\n\s*\*?\s*@\w|\Z)', re.S)
-_BORROWED = re.compile(r'(?<![\w@])@borrowed\b')
+_RETURN = re.compile(r"@returns?\b(?P<desc>.*?)(?=\n\s*\*?\s*@\w|\Z)", re.S)
+_BORROWED = re.compile(r"(?<![\w@])@borrowed\b")
 
 
 def _bare(ctype: str) -> str:
@@ -63,9 +64,9 @@ def _is_pointer(ctype: str) -> bool:
 
 
 # A struct body in the headers: `struct Name { ... };` or `typedef struct [Tag] { ... } Name;`.
-_STRUCT = re.compile(r'\bstruct\s+(\w+)\s*\{(?P<body>[^{}]*)\}\s*;')
-_TYPEDEF = re.compile(r'\btypedef\s+struct\s*(\w*)\s*\{(?P<body>[^{}]*)\}\s*(\w+)\s*;')
-_COMMENT = re.compile(r'/\*.*?\*/|//[^\n]*', re.S)
+_STRUCT = re.compile(r"\bstruct\s+(\w+)\s*\{(?P<body>[^{}]*)\}\s*;")
+_TYPEDEF = re.compile(r"\btypedef\s+struct\s*(\w*)\s*\{(?P<body>[^{}]*)\}\s*(\w+)\s*;")
+_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 
 
 def _flat(body: str) -> bool:
@@ -95,8 +96,10 @@ def struct_layouts(meos_root: str | Path) -> dict[str, bool]:
 
 
 # A C scalar type, whose value is one allocation however many of them a buffer holds.
-_SCALAR = re.compile(r'^(?:(?:un)?signed )?(?:char|short|int|long|long long|float|double|bool|_Bool'
-                     r'|u?int(?:8|16|32|64)_t|size_t|u?intptr_t)$')
+_SCALAR = re.compile(
+    r"^(?:(?:un)?signed )?(?:char|short|int|long|long long|float|double|bool|_Bool"
+    r"|u?int(?:8|16|32|64)_t|size_t|u?intptr_t)$"
+)
 
 
 def _base(ctype: str) -> str:
@@ -118,8 +121,9 @@ def _resolutions(name: str, typedefs: dict[str, str]) -> list[str]:
     return out
 
 
-def result_release(f: dict, layouts: dict[str, bool], structs: dict[str, list],
-                   arity: dict[str, int], typedefs: dict[str, str]) -> str | None:
+def result_release(
+    f: dict, layouts: dict[str, bool], structs: dict[str, list], arity: dict[str, int], typedefs: dict[str, str]
+) -> str | None:
     """The function releasing the caller-owned result of ``f`` whole, ``"free"``, or None."""
     canonical = " ".join(f["returnType"]["canonical"].split())
     if canonical.count("*") != 1 or canonical.replace(" ", "") == "void*":
@@ -212,9 +216,18 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
     arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
     typedefs = {t["name"]: t["canonical"] for t in idl.get("typedefs") or []}
-    counts = {"caller": 0, "borrowed": 0, "releasedBy": 0, "freed": 0, "replaced": 0,
-              "mutated": 0, "borrowedParams": 0, "several": several, "free": 0,
-              "unreleased": {}}
+    counts = {
+        "caller": 0,
+        "borrowed": 0,
+        "releasedBy": 0,
+        "freed": 0,
+        "replaced": 0,
+        "mutated": 0,
+        "borrowedParams": 0,
+        "several": several,
+        "free": 0,
+        "unreleased": {},
+    }
     for f in idl["functions"]:
         rt = f["returnType"]
         if _is_pointer(rt["canonical"]):

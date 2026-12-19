@@ -40,19 +40,24 @@ calls a composition. A body of this form with a step that resolves to no public 
 function stops the catalog: a binding would call something MEOS does not provide. Every
 other body is no composition: one passing its arguments to a C-backed function as they
 are, and a program of several steps (a set difference, a CASE, a subquery)."""
+
 import re
 from itertools import permutations
 
 from parser.families import built_files
-from parser.sqlfn import (_c_base, _fits, _sql_ctypes, deprecated_signatures, sql_signature,
-                          sql_statements)
+from parser.sqlfn import _c_base, _fits, _sql_ctypes, deprecated_signatures, sql_signature, sql_statements
 from parser.typescope import SQL_ALIASES
 
 _SCHEMA = re.compile(r"@extschema@\.")
-_CAST = re.compile(r"CREATE\s+CAST\s*\(\s*([\w.]+)\s+AS\s+([\w.]+)\s*\)\s*"
-                   r"WITH\s+FUNCTION\s+([\w.]+)\s*\(([^)]*)\)", re.I)
-_TOKEN = re.compile(r"\s*(?:(\$\d+)|('(?:[^']|'')*')|(-?\d+(?:\.\d+)?(?![\w.]))|"
-                    r"([A-Za-z_]\w*)|(::|[(),.;]))")
+_CAST = re.compile(
+    r"CREATE\s+CAST\s*\(\s*([\w.]+)\s+AS\s+([\w.]+)\s*\)\s*"
+    r"WITH\s+FUNCTION\s+([\w.]+)\s*\(([^)]*)\)",
+    re.I,
+)
+_TOKEN = re.compile(
+    r"\s*(?:(\$\d+)|('(?:[^']|'')*')|(-?\d+(?:\.\d+)?(?![\w.]))|"
+    r"([A-Za-z_]\w*)|(::|[(),.;]))"
+)
 _KEYWORDS = {"select", "from", "as"}
 _LITERALS = {"true", "false", "null"}
 
@@ -83,7 +88,7 @@ class _Parser:
         while i < len(text):
             m = _TOKEN.match(text, i)
             if not m or m.end() == i:
-                raise _Misfit(f"no token at {text[i:i + 20]!r}")
+                raise _Misfit(f"no token at {text[i : i + 20]!r}")
             arg, string, number, word, punct = m.groups()
             if arg:
                 self.toks.append(("arg", int(arg[1:]) - 1))
@@ -91,9 +96,9 @@ class _Parser:
                 self.toks.append(("lit", string or number))
             elif word:
                 low = word.lower()
-                self.toks.append(("kw", low) if low in _KEYWORDS else
-                                 ("lit", low.upper()) if low in _LITERALS else
-                                 ("word", word))
+                self.toks.append(
+                    ("kw", low) if low in _KEYWORDS else ("lit", low.upper()) if low in _LITERALS else ("word", word)
+                )
             else:
                 self.toks.append(("p", punct))
             i = m.end()
@@ -101,8 +106,7 @@ class _Parser:
 
     def peek(self, kind=None, value=None):
         tok = self.toks[self.i] if self.i < len(self.toks) else (None, None)
-        return tok if ((kind is None or tok[0] == kind)
-                       and (value is None or tok[1] == value)) else None
+        return tok if ((kind is None or tok[0] == kind) and (value is None or tok[1] == value)) else None
 
     def take(self, kind, value=None):
         tok = self.peek(kind, value)
@@ -193,8 +197,7 @@ class _Resolver:
         PostGIS function such as `ST_Transform`): a body calling one composes over
         PostGIS, whose functions MEOS does not carry."""
         if node[0] == "call":
-            return (node[1].lower() not in self.declared
-                    or any(self.foreign(a) for a in node[2]))
+            return node[1].lower() not in self.declared or any(self.foreign(a) for a in node[2])
         return node[0] == "cast" and self.foreign(node[1])
 
     @staticmethod
@@ -202,9 +205,9 @@ class _Resolver:
         """Whether a call passing arguments of `types` (None for a literal) reaches
         `sig`, its defaults allowing fewer."""
         args, dflts = sig["args"], sig.get("argDefaults") or [None] * len(sig["args"])
-        if not len(types) <= len(args) or any(d is None for d in dflts[len(types):]):
+        if not len(types) <= len(args) or any(d is None for d in dflts[len(types) :]):
             return False
-        return all(t is None or _type(t) == _type(a) for t, a in zip(types, args))
+        return all(t is None or _type(t) == _type(a) for t, a in zip(types, args, strict=False))
 
     def function(self, name, types):
         """(MEOS function, its SQL signature) of the C-backed SQL function `name` over
@@ -217,15 +220,14 @@ class _Resolver:
         if not fits:
             return None
         if len(fits) > 1:
-            raise _Misfit(f"{name}({', '.join(t or '?' for t in types)}) fits "
-                          + "; ".join(f"({', '.join(a)})" for a in fits))
-        (args, funcs), = fits.items()
+            raise _Misfit(
+                f"{name}({', '.join(t or '?' for t in types)}) fits " + "; ".join(f"({', '.join(a)})" for a in fits)
+            )
+        ((args, funcs),) = fits.items()
         public = [f for f in funcs if f.get("api") == "public"]
         if len(public) != 1:
-            raise _Misfit(f"{name}({', '.join(args)}) is carried by "
-                          f"{len(public)} public MEOS functions")
-        sig = next(s for f, s in self.by_sig[name.lower()]
-                   if f is public[0] and tuple(s["args"]) == args)
+            raise _Misfit(f"{name}({', '.join(args)}) is carried by {len(public)} public MEOS functions")
+        sig = next(s for f, s in self.by_sig[name.lower()] if f is public[0] and tuple(s["args"]) == args)
         return public[0], sig
 
     def params(self, func, sig, ops):
@@ -240,35 +242,33 @@ class _Resolver:
         shape = func.get("shape") or {}
         bound = sig.get("boundArgs") or shape.get("boundArgs") or {}
         out = set(shape.get("outParams") or ())
-        inputs = [p for p in func.get("params") or ()
-                  if p["name"] not in out and p["name"] not in bound]
+        inputs = [p for p in func.get("params") or () if p["name"] not in out and p["name"] not in bound]
         dflts = sig.get("argDefaults") or [None] * len(sig["args"])
         ops = ops + [{"value": dflts[i], "type": None} for i in range(len(ops), len(sig["args"]))]
         if len(ops) != len(inputs):
-            raise _Misfit(f"{func['name']} takes {len(inputs)} arguments, the call "
-                          f"passes {len(ops)}")
-        types = [o["type"] or a for o, a in zip(ops, sig["args"])]
+            raise _Misfit(f"{func['name']} takes {len(inputs)} arguments, the call passes {len(ops)}")
+        types = [o["type"] or a for o, a in zip(ops, sig["args"], strict=False)]
 
         def fit(order):
-            return all(_fits(_type(t), *_c_base(p.get("cType")), self.sqlc)
-                       for t, p in zip(types, order))
+            return all(_fits(_type(t), *_c_base(p.get("cType")), self.sqlc) for t, p in zip(types, order, strict=False))
+
         if fit(inputs):
             order = inputs
         else:
             orders = [o for o in permutations(inputs) if fit(o)]
             if len(orders) != 1:
-                raise _Misfit(f"{func['name']}({', '.join(types)}): {len(orders)} "
-                              f"orders of its parameters fit")
+                raise _Misfit(f"{func['name']}({', '.join(types)}): {len(orders)} orders of its parameters fit")
             order = orders[0]
-        fed = {p["name"]: {**o, "param": p["name"]} for o, p in zip(ops, order)}
-        return [fed.get(p["name"]) or {"value": bound[p["name"]], "type": None,
-                                       "param": p["name"]}
-                for p in func.get("params") or () if p["name"] not in out]
+        fed = {p["name"]: {**o, "param": p["name"]} for o, p in zip(ops, order, strict=False)}
+        return [
+            fed.get(p["name"]) or {"value": bound[p["name"]], "type": None, "param": p["name"]}
+            for p in func.get("params") or ()
+            if p["name"] not in out
+        ]
 
     def composition(self, name, types):
         """The composition `name` over `types` states, or None when no body fits."""
-        fits = [(sig, body) for sig, body in self.bodies.get(name.lower(), ())
-                if self._fits(sig, types)]
+        fits = [(sig, body) for sig, body in self.bodies.get(name.lower(), ()) if self._fits(sig, types)]
         if len(fits) != 1:
             return None
         sig, body = fits[0]
@@ -299,7 +299,7 @@ class _Resolver:
         src = operand["type"]
         if conv:
             if _type(src) == _type(name):
-                return operand                                  # a cast to its own type
+                return operand  # a cast to its own type
             fn = self.casts.get((_type(src), _type(name)))
             if fn is None:
                 raise _Misfit(f"no CREATE CAST from {src} to {name}")
@@ -307,8 +307,7 @@ class _Resolver:
         found = self.function(name, [src])
         if found is None:
             raise _Misfit(f"{name}({src}) has no C-backed signature")
-        return {**operand, "casts": operand.get("casts", []) + [found[0]["name"]],
-                "type": found[1]["ret"]}
+        return {**operand, "casts": operand.get("casts", []) + [found[0]["name"]], "type": found[1]["ret"]}
 
     def operand(self, node, sig):
         """The operand an argument expression of a call states: {arg, casts, type} or
@@ -336,8 +335,7 @@ class _Resolver:
         found = self.function(name, types)
         if found is not None:
             func, csig = found
-            return (self.params(func, csig, ops), func["name"], csig["ret"],
-                    csig.get("columns"), None)
+            return (self.params(func, csig, ops), func["name"], csig["ret"], csig.get("columns"), None)
         inner = self.composition(name, types)
         if inner is None:
             fits = [sig for sig, _ in self.bodies.get(name.lower(), ()) if self._fits(sig, types)]
@@ -345,15 +343,16 @@ class _Resolver:
             if key in self.unformed:
                 raise _Unformed
             inner = self.forwards.get(key)
-        if inner is None and any(self._fits(s, types)
-                                 for s in self.c_backed.get(name.lower(), ())):
+        if inner is None and any(self._fits(s, types) for s in self.c_backed.get(name.lower(), ())):
             # A call of PostgreSQL-only C: the body is no composition over MEOS, left out
             # as the function it calls is (a deprecated alias such as `mobilitydb_version()`
             # forwarding to `mobilitydbVersion()`).
             raise _Unformed
         if inner is None:
-            raise _Misfit(f"{name}({', '.join(t or '?' for t in types)}) resolves to "
-                          f"neither a C-backed signature nor a composition")
+            raise _Misfit(
+                f"{name}({', '.join(t or '?' for t in types)}) resolves to "
+                f"neither a C-backed signature nor a composition"
+            )
         merged = []
         for o in inner["operands"]:
             if "value" in o:
@@ -366,8 +365,7 @@ class _Resolver:
                     raise _Misfit("a literal passed through a cast")
                 merged.append({"value": outer["value"], "param": o["param"]})
             else:
-                merged.append({"arg": outer["arg"], **({"casts": both} if both else {}),
-                               "param": o["param"]})
+                merged.append({"arg": outer["arg"], **({"casts": both} if both else {}), "param": o["param"]})
         restore = inner.get("restore")
         if restore:
             outer = ops[restore["of"]]
@@ -382,9 +380,9 @@ class _Resolver:
         try:
             items, source, alias = _Parser(body).statement()
         except _Misfit:
-            raise _Unformed                                     # a program, not a form
+            raise _Unformed from None  # a program, not a form
         if any(self.foreign(n) for n in items + ([source] if source else [])):
-            raise _Unformed                                     # composed over PostGIS
+            raise _Unformed  # composed over PostGIS
         key = (sig["sqlName"].lower(), tuple(sig["args"]))
         restore = None
         if source is not None:
@@ -396,18 +394,16 @@ class _Resolver:
                 raise _Misfit("a restore over a call whose rows it does not match")
             cnames = [c["name"] if isinstance(c, dict) else c[0] for c in ccols]
             ctypes = [c["type"] if isinstance(c, dict) else c[1] for c in ccols]
-            onames = [c[0] if isinstance(c, (list, tuple)) else c["name"]
-                      for c in (sig.get("columns") or ())]
+            onames = [c[0] if isinstance(c, (list, tuple)) else c["name"] for c in (sig.get("columns") or ())]
             for pos, item in enumerate(items):
                 if item == ("col", alias, cnames[pos]):
                     continue
                 if restore is not None:
                     raise _Misfit("two restored columns")
                 restore = self.restore(item, sig, ("col", alias, cnames[pos]), ctypes[pos])
-                restore = {"column": onames[pos] if pos < len(onames) else None,
-                           "from": cnames[pos], **restore}
+                restore = {"column": onames[pos] if pos < len(onames) else None, "from": cnames[pos], **restore}
             if restore is None:
-                return None                                     # a pass-through query
+                return None  # a pass-through query
         else:
             if len(items) != 1:
                 return None
@@ -419,15 +415,14 @@ class _Resolver:
                 if not any(self.converts(a) for a in top[2]):
                     # No argument is converted: a forward, unless it reaches a composition.
                     try:
-                        if self.function(top[1], [self.operand(a, sig)["type"]
-                                                  for a in top[2]]) is not None:
+                        if self.function(top[1], [self.operand(a, sig)["type"] for a in top[2]]) is not None:
                             ops, fn, _, _, restore = self.call(top, sig)
                             self.forwards[key] = self._entry(sig, ops, fn, restore)
                             return None
                     except _Misfit:
                         # a forward stating no call of a C function (`affine`, whose
                         # wrapper packs twelve floats into one AFFINE argument)
-                        raise _Unformed
+                        raise _Unformed from None
                 ops, fn, cret, _, restore = self.call(top, sig)
             elif top[0] in ("arg", "cast"):
                 ops, fn = [self.operand(top, sig)], None
@@ -439,7 +434,7 @@ class _Resolver:
         # A call reaching a composition takes its casts, so it converts as well.
         if not (any(o.get("casts") for o in ops) or restore):
             self.forwards[key] = self._entry(sig, ops, fn, restore)
-            return None                                         # a plain forward
+            return None  # a plain forward
         used = {o["arg"] for o in ops if "arg" in o} | ({restore["of"]} if restore else set())
         if used != set(range(len(sig["args"]))):
             raise _Misfit(f"arguments {sorted(set(range(len(sig['args']))) - used)} unused")
@@ -472,9 +467,14 @@ class _Resolver:
     def restore(self, node, sig, column, ctype):
         """{of, time, at} of `at($k, time(<column>))`, the answer at `column` restored to
         argument k."""
-        if not (node[0] == "call" and len(node[2]) == 2 and node[2][0][0] == "arg"
-                and node[2][1][0] == "call" and len(node[2][1][2]) == 1
-                and node[2][1][2][0] == column):
+        if not (
+            node[0] == "call"
+            and len(node[2]) == 2
+            and node[2][0][0] == "arg"
+            and node[2][1][0] == "call"
+            and len(node[2][1][2]) == 1
+            and node[2][1][2][0] == column
+        ):
             raise _Misfit("a column computed by more than a restore")
         k = node[2][0][1]
         time = self.function(node[2][1][1], [ctype])
@@ -482,16 +482,20 @@ class _Resolver:
             raise _Misfit(f"{node[2][1][1]}({ctype}) has no C-backed signature")
         at = self.function(node[1], [sig["args"][k], time[1]["ret"]])
         if at is None:
-            raise _Misfit(f"{node[1]}({sig['args'][k]}, {time[1]['ret']}) has no "
-                          f"C-backed signature")
+            raise _Misfit(f"{node[1]}({sig['args'][k]}, {time[1]['ret']}) has no C-backed signature")
         return {"of": k, "time": time[0]["name"], "at": at[0]["name"]}
 
     def scalar_restore(self, node, sig):
         """(operands, callee, callee return, restore) of `at($k, time(f(...)))`, the
         value the call returns restored to argument k; None for another expression."""
-        if not (node[0] == "call" and len(node[2]) == 2 and node[2][0][0] == "arg"
-                and node[2][1][0] == "call" and len(node[2][1][2]) == 1
-                and node[2][1][2][0][0] == "call"):
+        if not (
+            node[0] == "call"
+            and len(node[2]) == 2
+            and node[2][0][0] == "arg"
+            and node[2][1][0] == "call"
+            and len(node[2][1][2]) == 1
+            and node[2][1][2][0][0] == "call"
+        ):
             return None
         inner = node[2][1][2][0]
         ops, fn, cret, _, inner_restore = self.call(inner, sig)
@@ -503,8 +507,7 @@ class _Resolver:
             raise _Misfit(f"{node[2][1][1]}({cret}) has no C-backed signature")
         at = self.function(node[1], [sig["args"][k], time[1]["ret"]])
         if at is None:
-            raise _Misfit(f"{node[1]}({sig['args'][k]}, {time[1]['ret']}) has no "
-                          f"C-backed signature")
+            raise _Misfit(f"{node[1]}({sig['args'][k]}, {time[1]['ret']}) has no C-backed signature")
         return ops, fn, cret, {"of": k, "time": time[0]["name"], "at": at[0]["name"]}
 
 
@@ -513,6 +516,7 @@ def _text_casts(sql_src):
     WITH FUNCTION f(source)` under `sql_src`; a cast whose function takes more than the
     source (a typmod) is left out."""
     from parser.sqlfn import _strip_sql_comments
+
     out = {}
     for sf in sorted(built_files(sql_src, "*.sql")):
         text = _SCHEMA.sub("", _strip_sql_comments(sf.read_text(errors="ignore")))
@@ -544,8 +548,7 @@ def attach_compositions(idl, sql_src):
             if entry is not None:
                 out.append(entry)
     if errors:
-        raise ValueError("SQL compositions with a step no public MEOS function takes:\n  "
-                         + "\n  ".join(errors))
+        raise ValueError("SQL compositions with a step no public MEOS function takes:\n  " + "\n  ".join(errors))
     idl["compositions"] = out
     return idl, len(out)
 
@@ -557,7 +560,8 @@ _C_LITERAL = re.compile(r"^(?:true|false|-?\d+(?:\.\d+)?)$")
 # `count = PG_NARGS() - 1`
 _GATHER_LOOP = re.compile(
     r"for\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*(\w+)\s*;\s*\1\s*\+\+\s*\)\s*"
-    r"(\w+)\s*\[\s*\1\s*\]\s*=\s*PG_GETARG_\w+\s*\(\s*\1\s*\+\s*(\d+)\s*\)\s*;")
+    r"(\w+)\s*\[\s*\1\s*\]\s*=\s*PG_GETARG_\w+\s*\(\s*\1\s*\+\s*(\d+)\s*\)\s*;"
+)
 _NARGS_LESS = r"(?<![\w.>]){}\s*=\s*PG_NARGS\s*\(\s*\)\s*-\s*(\d+)\s*;"
 
 
@@ -599,13 +603,20 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
     "param": "pcid"}, {"gather": [1, 2], "param": "values"}, {"value": "2", "param":
     "count"}], "call": "pcpoint_make"}``. A signature whose wrapper casts or gathers nothing
     stays where it is."""
-    from parser.boundargs import (_call_args, _caller_index, _delegated, _signature_wrapper,
-                                  extract_helpers, extract_wrappers, specialize_argtypes)
+    from parser.boundargs import (
+        _call_args,
+        _caller_index,
+        _delegated,
+        _signature_wrapper,
+        extract_helpers,
+        extract_wrappers,
+        specialize_argtypes,
+    )
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
+
     wrappers = extract_wrappers(mdb_src)
     helpers = extract_helpers(mdb_src)
-    members = {v["name"] for e in idl.get("enums") or () if e.get("name") == "MeosType"
-               for v in e.get("values") or ()}
+    members = {v["name"] for e in idl.get("enums") or () if e.get("name") == "MeosType" for v in e.get("values") or ()}
     m2d = _meos_to_mdb(meos_src)
     w2sig = _wrapper_sql_sigs(sql_src)
     public = {f["name"]: f for f in idl["functions"] if f.get("api") == "public"}
@@ -636,11 +647,13 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
                 operands, cast_seen = [], False
                 gathers = _gathers(body, len(sig.get("args") or ()))
                 counts = {c: str(len(ks)) for ks, c in gathers.values()}
-                for a, p in zip(args, params):
+                for a, p in zip(args, params, strict=False):
                     a = a.strip()
-                    rhs = [m.group(1) for m in re.finditer(
-                        r"(?<![\w.>])" + re.escape(a) + r"\s*=(?!=)\s*([^;]+);", body)
-                           if m.group(1).strip() != "NULL"]
+                    rhs = [
+                        m.group(1)
+                        for m in re.finditer(r"(?<![\w.>])" + re.escape(a) + r"\s*=(?!=)\s*([^;]+);", body)
+                        if m.group(1).strip() != "NULL"
+                    ]
                     hit = _CAST_CALL.match(rhs[0]) if len(rhs) == 1 else None
                     cast = hit.group(1) if hit else None
                     if a in gathers:
@@ -656,8 +669,7 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
                         # A local the wrapper leaves at the literal it starts from
                         operands.append({"value": bound[p], "param": p})
                     elif cast in public and len(public[cast].get("params") or ()) == 1:
-                        operands.append({"arg": _caller_index(body, hit.group(2)),
-                                         "casts": [cast], "param": p})
+                        operands.append({"arg": _caller_index(body, hit.group(2)), "casts": [cast], "param": p})
                         cast_seen = True
                     else:
                         operands.append({"arg": _caller_index(body, a), "param": p})
@@ -668,11 +680,17 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
                 continue
             nargs = len(sig.get("args") or ())
             dflt = list(sig.get("argDefaults") or [None] * nargs)
-            out.append({"sqlName": sig.get("sqlName") or func.get("sqlfn"),
-                        "args": list(sig.get("args") or ()),
-                        "required": sum(1 for d in dflt if d is None),
-                        "argDefaults": dflt, "ret": sig.get("ret"),
-                        "operands": operands, "call": func["name"]})
+            out.append(
+                {
+                    "sqlName": sig.get("sqlName") or func.get("sqlfn"),
+                    "args": list(sig.get("args") or ()),
+                    "required": sum(1 for d in dflt if d is None),
+                    "argDefaults": dflt,
+                    "ret": sig.get("ret"),
+                    "operands": operands,
+                    "call": func["name"],
+                }
+            )
             n += 1
         func["sqlSignatures"] = keep
     return idl, n

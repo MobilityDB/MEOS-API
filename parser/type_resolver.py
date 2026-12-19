@@ -33,12 +33,8 @@ def resolve_idl_types(idl: dict, mappings_path: Path) -> dict:
 
     for fn in idl["functions"]:
         rt = fn["returnType"]
-        rt["targets"] = {
-            t: resolve_type(rt["c"], mappings, t) for t in targets
-        }
+        rt["targets"] = {t: resolve_type(rt["c"], mappings, t) for t in targets}
         for param in fn["params"]:
-            param["targets"] = {
-                t: resolve_type(param["cType"], mappings, t) for t in targets
-            }
+            param["targets"] = {t: resolve_type(param["cType"], mappings, t) for t in targets}
 
     return idl

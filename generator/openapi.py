@@ -52,9 +52,7 @@ def _value_schema(wire: dict, used_types: set, used_enums: set) -> dict:
         used_types.add(t)
         return {"$ref": f"#/components/schemas/{t}"}
     if kind == "array":
-        return {"type": "array",
-                "items": _value_schema(wire["element"], used_types,
-                                       used_enums)}
+        return {"type": "array", "items": _value_schema(wire["element"], used_types, used_enums)}
     # Should not happen for an exposable function.
     return {"type": "string"}
 
@@ -86,12 +84,16 @@ def _operation(fn: dict, used_types: set, used_enums: set) -> dict:
                 }
         op["requestBody"] = {
             "required": True,
-            "content": {"application/json": {"schema": {
-                "type": "object",
-                "required": required,
-                "additionalProperties": False,
-                "properties": props,
-            }}},
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "required": required,
+                        "additionalProperties": False,
+                        "properties": props,
+                    }
+                }
+            },
         }
 
     result = wire["result"]
@@ -102,13 +104,13 @@ def _operation(fn: dict, used_types: set, used_enums: set) -> dict:
         content_schema = schema
         if result["kind"] == "serialized":
             op["x-meos-encode"] = result["encode"]
-        op["responses"] = {"200": {
-            "description": "Result",
-            "content": {"application/json": {"schema": content_schema}},
-        }}
-    op["responses"]["default"] = {
-        "$ref": "#/components/responses/MeosError"
-    }
+        op["responses"] = {
+            "200": {
+                "description": "Result",
+                "content": {"application/json": {"schema": content_schema}},
+            }
+        }
+    op["responses"]["default"] = {"$ref": "#/components/responses/MeosError"}
     return op
 
 
@@ -123,10 +125,7 @@ def _type_schema(name: str, type_encodings: dict) -> dict:
     return {
         "type": "string",
         "title": name,
-        "description": (
-            f"Serialized MEOS {name}. Wire encodings: {', '.join(encs)} "
-            f"(e.g. WKT / MF-JSON / HexWKB)."
-        ),
+        "description": (f"Serialized MEOS {name}. Wire encodings: {', '.join(encs)} (e.g. WKT / MF-JSON / HexWKB)."),
         "x-meos-encodings": encs,
         "x-meos-in": te.get("in"),
         "x-meos-out": te.get("out"),
@@ -145,12 +144,10 @@ def _enum_schema(name: str, enums: list) -> dict:
     return {"type": "string", "title": name}
 
 
-def build_openapi(catalog: dict, *, title: str = "MEOS API",
-                  version: str = "0.1.0") -> dict:
+def build_openapi(catalog: dict, *, title: str = "MEOS API", version: str = "0.1.0") -> dict:
     """Build an OpenAPI 3.1 document from an enriched catalog."""
     functions = sorted(
-        (f for f in catalog.get("functions", [])
-         if f.get("network", {}).get("exposable")),
+        (f for f in catalog.get("functions", []) if f.get("network", {}).get("exposable")),
         key=lambda f: f["name"],
     )
     type_encodings = catalog.get("typeEncodings", {})
@@ -162,9 +159,7 @@ def build_openapi(catalog: dict, *, title: str = "MEOS API",
     tags_seen: set = set()
 
     for fn in functions:
-        paths[f"/{fn['name']}"] = {
-            "post": _operation(fn, used_types, used_enums)
-        }
+        paths[f"/{fn['name']}"] = {"post": _operation(fn, used_types, used_enums)}
         tags_seen.add(fn["category"])
 
     schemas = {}
@@ -198,14 +193,18 @@ def build_openapi(catalog: dict, *, title: str = "MEOS API",
             "responses": {
                 "MeosError": {
                     "description": "MEOS error",
-                    "content": {"application/json": {"schema": {
-                        "type": "object",
-                        "properties": {
-                            "error": {"type": "string"},
-                            "code": {"type": "integer"},
-                        },
-                        "required": ["error"],
-                    }}},
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "error": {"type": "string"},
+                                    "code": {"type": "integer"},
+                                },
+                                "required": ["error"],
+                            }
+                        }
+                    },
                 }
             },
         },

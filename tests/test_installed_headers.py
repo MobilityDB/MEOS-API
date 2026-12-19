@@ -10,6 +10,7 @@ pgtypes.h and every binding projects the clean names.
 The class mirrors #CatalogEnumNameTests of tests/test_stand_in_headers.py: it reads the
 generated IDL and skips where there is none; run ``python run.py`` first.
 """
+
 import json
 import unittest
 from pathlib import Path
@@ -54,7 +55,9 @@ class IncludeOfTests(unittest.TestCase):
 
     def setUp(self):
         import tempfile
+
         from parser import families
+
         self.families = families
         self.saved = families.headers_dir()
         self.tmp = tempfile.TemporaryDirectory()
@@ -68,12 +71,13 @@ class IncludeOfTests(unittest.TestCase):
 
     def test_a_header_under_the_tree_is_included_by_its_path_under_it(self):
         from parser.extractors import _include_of
+
         self.assertEqual(_include_of(str(self.root / "meos.h")), "meos.h")
-        self.assertEqual(_include_of(str(self.root / "pointcloud" / "pgsql_compat.h")),
-                         "pointcloud/pgsql_compat.h")
+        self.assertEqual(_include_of(str(self.root / "pointcloud" / "pgsql_compat.h")), "pointcloud/pgsql_compat.h")
 
     def test_a_header_outside_the_tree_is_included_by_its_name(self):
         from parser.extractors import _include_of
+
         outside = Path(self.tmp.name) / "pgtypes" / "pg_date.h"
         self.assertEqual(_include_of(str(outside)), "pg_date.h")
 
