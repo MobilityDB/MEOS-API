@@ -194,6 +194,22 @@ name, so a binding can narrow the answer in each receiver class
 carries none, since that flag already states it. 650 entries carry it on the
 catalog of MobilityDB 3ef02e46aa.
 
+### Restrictions named after their SQL function
+
+Chapter 18 of the MobilityDB manual names each operation once, and a method
+takes that name, which each binding re-cases in its own convention. A
+restriction (`role: restriction`) of the public API takes the one SQL name its
+function deploys, the `sqlName` of its SQL signatures, else its `sqlfn`:
+`tgeo_at_geom` is `TGeo.atGeometry` (`at_geometry` in Python), not the
+`atGeom` its C name gives, `tpose_at_pose` is `TPose.atValue` and
+`tfloat_value_at_timestamptz` is `TFloat.valueAtTimestamp`. A function serving
+several SQL names keeps its own name, and so do a function of the internal
+API (`temporal_value_at_timestamptz`, a variant over Datums), restrictions of
+one class sharing one SQL name (`temporal_at_tstzset` and
+`temporal_at_tstzspan` both deploy `atTime`), and one whose SQL name another
+member of its class holds. 35 restrictions take their SQL name this way on the
+catalog of MobilityDB 7a7d538319, under 11 renames.
+
 ### Language sugar
 
 A method carries `ooSugar`, a list, where a binding offers it through its

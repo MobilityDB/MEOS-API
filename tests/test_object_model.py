@@ -650,6 +650,66 @@ class AttachTests(unittest.TestCase):
             },
         )
 
+    def test_a_restriction_takes_its_sql_name(self):
+        # As #test_a_member_takes_the_word_boundaries_of_its_sql_name attaches its
+        # cases: a restriction takes the one SQL name its function deploys
+        # (atGeometry, not the atGeom of its C name). A function serving several
+        # SQL names, a function of the internal API, two restrictions of one class
+        # under one SQL name (atTime) and a member of another role (getTime) keep
+        # the name they have (#_sql_named_restrictions).
+        def fn(name, sqlfn, *ctypes, sigs=None, api="public"):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            f["api"] = api
+            if sigs is not None:
+                f["sqlSignatures"] = sigs
+            return f
+
+        def sig(name):
+            return {"sqlName": name, "args": ["tpose", "poseset"], "ret": "tpose"}
+
+        idl = attach_object_model(
+            {
+                "functions": [
+                    fn("tgeo_at_geom", "atGeometry", "const Temporal *", "const GSERIALIZED *"),
+                    fn("tgeo_minus_geom", "minusGeometry", "const Temporal *", "const GSERIALIZED *"),
+                    fn("tpose_at_pose", "atValue", "const Temporal *", "const Pose *"),
+                    fn("temporal_time", "getTime", "const Temporal *"),
+                    fn("temporal_at_tstzset", "atTime", "const Temporal *", "const Set *"),
+                    fn("temporal_at_tstzspan", "atTime", "const Temporal *", "const Span *"),
+                    fn(
+                        "tpose_at_poseset",
+                        "atValues",
+                        "const Temporal *",
+                        "const Set *",
+                        sigs=[sig("atValues"), sig("minusValues")],
+                    ),
+                    fn(
+                        "temporal_value_at_timestamptz",
+                        "valueAtTimestamp",
+                        "const Temporal *",
+                        "TimestampTz",
+                        api="internal",
+                    ),
+                ]
+            },
+            MODEL,
+            None,
+        )
+        names = {
+            m["function"]: (m["role"], m["ooName"])
+            for spec in idl["objectModel"]["classes"].values()
+            for m in spec.get("methods", [])
+        }
+        self.assertEqual(names["tgeo_at_geom"], ("restriction", "atGeometry"))
+        self.assertEqual(names["tgeo_minus_geom"], ("restriction", "minusGeometry"))
+        self.assertEqual(names["tpose_at_pose"], ("restriction", "atValue"))
+        self.assertEqual(names["tpose_at_poseset"], ("restriction", "atPoseset"))
+        # a member of another role keeps its name, whatever its SQL name
+        self.assertEqual(names["temporal_time"][1], "time")
+        self.assertEqual(names["temporal_value_at_timestamptz"], ("restriction", "valueAtTimestamptz"))
+        self.assertEqual(names["temporal_at_tstzset"], ("restriction", "atTstzset"))
+
     def test_a_type_in_a_member_name_keeps_the_spelling_of_its_sql_type(self):
         # As #test_a_member_takes_the_word_boundaries_of_its_sql_name attaches its
         # cases: a SQL type the member names is one word, as its SQL type name is
