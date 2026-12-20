@@ -960,6 +960,54 @@ def _sql_named_class_operations(classes: dict, by_name: dict) -> int:
     return n
 
 
+def _sql_named_restrictions(classes: dict, by_name: dict) -> int:
+    """Name each restriction after the SQL function its function deploys, and answer
+    how many it renamed.
+
+    Chapter 18 names each operation once, and a method takes that name, which each
+    binding re-cases in its own convention, as #_sql_named_lifted_operations names
+    the temporal, ever and always operators: ``tgeo_at_geom`` is
+    ``TGeo.atGeometry`` (``at_geometry`` in Python), not the ``atGeom`` its C name
+    gives, ``tpose_at_pose`` is ``TPose.atValue`` and
+    ``tfloat_value_at_timestamptz`` is ``TFloat.valueAtTimestamp``. A restriction
+    (``role: restriction``) of the public API takes the SQL name its function
+    deploys, the ``sqlName`` of its SQL signatures, else its ``sqlfn``, where that
+    is one name without an underscore; a function serving several is none of
+    them. Two restrictions keep the name they have: one whose SQL name several
+    restrictions of its class take (``temporal_at_tstzset`` and
+    ``temporal_at_tstzspan`` both deploy ``atTime``), since a binding with no
+    overloading by argument type tells them apart by name, and one whose SQL name
+    another member of its class holds, so no two members become one, as
+    #_sql_named_class_operations keeps one. A function of the internal API keeps
+    its name, a variant over Datums of the public function the SQL name belongs
+    to (``temporal_value_at_timestamptz`` beside ``tfloat_value_at_timestamptz``)."""
+    by_class = {}
+    for cls, spec in classes.items():
+        named = by_class[cls] = {}
+        for entry in spec.get("methods", []):
+            fn = by_name.get(entry.get("function")) or {}
+            if entry.get("role") != "restriction" or fn.get("api") != "public":
+                continue
+            sigs = fn.get("sqlSignatures") or []
+            names = {s.get("sqlName") or fn.get("sqlfn") for s in sigs} if sigs else {fn.get("sqlfn")}
+            sql = names.pop() if len(names) == 1 else None
+            if sql and "_" not in sql:
+                named.setdefault(sql, []).append(entry)
+    n = 0
+    for cls, named in by_class.items():
+        spec = classes[cls]
+        held = {e.get("ooName") for e in spec.get("methods", []) + spec.get("operators", [])}
+        for sql, entries in named.items():
+            entry = entries[0]
+            if len(entries) != 1 or entry.get("ooName") == sql or sql in held:
+                continue
+            held.discard(entry.get("ooName"))
+            held.add(sql)
+            entry["ooName"] = sql
+            n += 1
+    return n
+
+
 def _class_operation(sql: str, prefixes: set) -> str | None:
     """The operation a SQL function name states after a class name, as
     #_sql_named_class_operations reads it: ``spanLeft`` is ``Left`` and
@@ -1768,6 +1816,7 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
     _sql_named_lifted_operations(classes, by_name)
     _sql_named_class_operations(classes, by_name)
     _sql_spelled_oonames(classes, by_name)
+    _sql_named_restrictions(classes, by_name)
     _reflected_by_commutator(classes, by_name)
     _sql_named_instantiations(classes, by_name, sql_classes)
 
