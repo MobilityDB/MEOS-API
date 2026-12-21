@@ -651,9 +651,9 @@ def _token_other_class(fn: dict, entry: dict, candidates: list, ctypes: dict) ->
     """The class the other operand's type token names, for an operator that has
     no SQL signature to instantiate it from (#_sql_other_class).
 
-    ``teq_th3index_th3index`` is declared in ``meos_h3.h`` and nowhere in SQL, so
-    its signatures name nothing and its other operand, a ``const Temporal *``,
-    reads as any Temporal, although its name says a TH3Index. The token is read
+    ``mindistance_tcbuffer_tcbuffer`` is declared in ``meos_cbuffer.h`` and nowhere
+    in SQL, so its signatures name nothing and its other operand, a
+    ``const Temporal *``, reads as any Temporal, although its name says a TCBuffer. The token is read
     as #_classify_operator reads the receiver's: it must be a class prefix
     exactly, and the operand must really be a value of that class."""
     token = entry.get("other")
