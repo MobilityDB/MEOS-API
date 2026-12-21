@@ -20,35 +20,11 @@
     },
     "teq_temporal_temporal": {
       "types": "*",
-      "note": "Generic over Temporal *: the temporal equality of any two temporal values of one type. Its spatial SRID and dimensionality check is no scope; the typed twins of the cell types (teq_th3index_th3index) share its wrapper."
+      "note": "Generic over Temporal *: the temporal equality of any two temporal values of one type. Its spatial SRID and dimensionality check is no scope."
     },
     "tne_temporal_temporal": {
       "types": "*",
       "note": "Generic over Temporal *: the complement of teq_temporal_temporal. Its spatial SRID and dimensionality check is no scope."
-    },
-    "teq_th3index_th3index": {
-      "types": ["th3index"],
-      "note": "Serves th3index alone; it validates its pair through ensure_valid_th3index_th3index, which the scope cannot read."
-    },
-    "tne_th3index_th3index": {
-      "types": ["th3index"],
-      "note": "Serves th3index alone; validates through ensure_valid_th3index_th3index."
-    },
-    "teq_tquadbin_tquadbin": {
-      "types": ["tquadbin"],
-      "note": "Serves tquadbin alone; validates through ensure_valid_tquadbin_tquadbin."
-    },
-    "tne_tquadbin_tquadbin": {
-      "types": ["tquadbin"],
-      "note": "Serves tquadbin alone; validates through ensure_valid_tquadbin_tquadbin."
-    },
-    "teq_ts2cell_ts2cell": {
-      "types": ["ts2cell"],
-      "note": "Serves ts2cell alone; validates through ensure_valid_ts2cell_ts2cell."
-    },
-    "tne_ts2cell_ts2cell": {
-      "types": ["ts2cell"],
-      "note": "Serves ts2cell alone; validates through ensure_valid_ts2cell_ts2cell."
     },
     "temporal_at_values": {
       "types": "*",

@@ -321,8 +321,8 @@ entry carries no `otherClass` where a signature names a type no class stands
 for (a base value). An operator MEOS declares and SQL does not has no
 signature to read, and its `otherClass` is the class its `other` token is the
 prefix of, read as the receiver is read: the token must be a class prefix
-exactly and the operand a value of that class. `teq_th3index_th3index`, in
-`meos_h3.h` alone, takes a TH3Index.
+exactly and the operand a value of that class. `mindistance_tcbuffer_tcbuffer`,
+in `meos_cbuffer.h` alone, takes a TCBuffer.
 
 Where the signatures name several pairs of classes, the nearest common
 classes lose which goes with which: `contains_tnumber_numspan` is declared for

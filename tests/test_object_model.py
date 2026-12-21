@@ -916,13 +916,13 @@ class AttachTests(unittest.TestCase):
         # operator MEOS declares and SQL does not: #_token_other_class reads the
         # class from the other operand's type token, as the receiver is read.
         _om, ops = self._operators(
-            self._fn("th3index_start_value", "const Temporal *"),
-            self._fn("teq_th3index_th3index", "const Temporal *", "const Temporal *"),
+            self._fn("tcbuffer_start_value", "const Temporal *"),
+            self._fn("mindistance_tcbuffer_tcbuffer", "const Temporal *", "const Temporal *", "double"),
             # A base-value token names no class, so the entry states none.
             self._fn("ever_eq_tfloat_float", "const Temporal *", "double"),
         )
-        self.assertEqual(ops["teq_th3index_th3index"][0], "TH3Index")
-        self.assertEqual(ops["teq_th3index_th3index"][1]["otherClass"], "TH3Index")
+        self.assertEqual(ops["mindistance_tcbuffer_tcbuffer"][0], "TCBuffer")
+        self.assertEqual(ops["mindistance_tcbuffer_tcbuffer"][1]["otherClass"], "TCBuffer")
         self.assertNotIn("otherClass", ops["ever_eq_tfloat_float"][1])
 
     def test_the_operand_pairs_of_several_instantiations_are_stated(self):
