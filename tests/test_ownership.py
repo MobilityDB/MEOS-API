@@ -344,5 +344,58 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("release", self.fn["type_name"])
 
 
+WHOLE = """
+/**
+ * @ingroup meos_setup
+ * @brief Free memory that MEOS allocated
+ * @param[in] ptr Memory to free @freed
+ */
+void
+mem_free(void *ptr)
+{
+}
+"""
+
+
+class WholeReleaserTests(ReleaseTests):
+    """The fixture of #ReleaseTests with a function freeing any memory MEOS returns, a
+    one-pointer ``void`` function whose ``void *`` argument is ``@freed``, as #meos_free is."""
+
+    def setUp(self):
+        global SAMPLE
+        kept = SAMPLE
+        SAMPLE = SAMPLE + WHOLE
+        IDL["functions"].append(_function("mem_free", "void", [_param("ptr", "void *")]))
+        try:
+            super().setUp()
+        finally:
+            SAMPLE = kept
+            IDL["functions"].pop()
+
+    def test_a_flat_body_the_headers_keep_is_freed(self):
+        self.assertEqual(self.fn["pose_make"]["release"], "mem_free")
+
+    def test_catalog_fields_decide_a_struct_the_headers_do_not_hold(self):
+        self.assertEqual(self.fn["span_make"]["release"], "mem_free")
+        self.assertNotIn("release", self.fn["chain_make"])
+
+    def test_a_varlena_or_a_scalar_buffer_is_freed(self):
+        self.assertEqual(self.fn["text_make"]["release"], "mem_free")
+        self.assertEqual(self.fn["string_make"]["release"], "mem_free")
+        self.assertEqual(self.counts["free"], 4)
+
+    def test_it_releases_no_type_of_its_own(self):
+        """A ``void *`` result is no value of one allocation, and the function freeing any
+        memory is no releaser of it."""
+        self.assertNotIn("releasedBy", self.fn["anything_make"])
+        self.assertNotIn("release", self.fn["anything_make"])
+
+    def test_its_argument_is_freed(self):
+        self.assertEqual(self.fn["mem_free"]["params"][0]["ownership"], "freed")
+
+    def test_a_named_releaser_still_releases_its_type(self):
+        self.assertEqual(self.fn["tree_make"]["release"], "tree_free")
+
+
 if __name__ == "__main__":
     unittest.main()

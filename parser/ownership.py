@@ -17,11 +17,14 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   than one such function (#meos_array_destroy beside #meos_array_destroy_free) has no single
   releaser and is reported.
 - **What releases a caller-owned result** (``release``). The function stated by
-  ``releasedBy`` when it takes the pointer alone; otherwise ``"free"`` when the value is one
-  allocation: a type MEOS states as no struct (a varlena such as ``GSERIALIZED`` or ``text``)
-  or a struct none of whose members is a pointer, its body read from the headers under
-  ``meos_root`` (a pose, a point cloud patch, a raquet), which the installed headers declare
-  opaque. A result holding pointers (a skip list), a struct with no body, a ``void *``, an
+  ``releasedBy`` when it takes the pointer alone; otherwise, when the value is one
+  allocation, the function MEOS states as freeing any memory it returns, a one-pointer
+  ``void`` function whose ``void *`` argument is ``@freed`` (#meos_free, which calls the
+  free function of the allocator #meos_initialize_allocator installs), or ``"free"`` for a
+  MEOS that states none. One allocation is a type MEOS states as no struct (a varlena such
+  as ``GSERIALIZED`` or ``text``) or a struct none of whose members is a pointer, its body
+  read from the headers under ``meos_root`` (a pose, a point cloud patch, a raquet), which
+  the installed headers declare opaque. A result holding pointers (a skip list), a struct with no body, a ``void *``, an
   array (a ``**`` result or the catalog's ``shape.arrayReturn``, read as views into it) and a
   releaser taking a count beside the pointer state no ``release``: no rule frees them whole.
 - **A parameter the call takes over or modifies** (``params[].ownership``). A ``@freed``
@@ -122,9 +125,15 @@ def _resolutions(name: str, typedefs: dict[str, str]) -> list[str]:
 
 
 def result_release(
-    f: dict, layouts: dict[str, bool], structs: dict[str, list], arity: dict[str, int], typedefs: dict[str, str]
+    f: dict,
+    layouts: dict[str, bool],
+    structs: dict[str, list],
+    arity: dict[str, int],
+    typedefs: dict[str, str],
+    whole: str = "free",
 ) -> str | None:
-    """The function releasing the caller-owned result of ``f`` whole, ``"free"``, or None."""
+    """The function releasing the caller-owned result of ``f`` whole, ``whole`` for a value
+    that is one allocation, or None."""
     canonical = " ".join(f["returnType"]["canonical"].split())
     if canonical.count("*") != 1 or canonical.replace(" ", "") == "void*":
         return None
@@ -136,12 +145,12 @@ def result_release(
     base = _base(canonical)
     for name in _resolutions(base, typedefs):
         if name == "varlena" or _SCALAR.match(name):
-            return "free"
+            return whole
         if name in layouts:
-            return "free" if layouts[name] else None
+            return whole if layouts[name] else None
         if name in structs:
             fields = structs[name]
-            return "free" if fields and not any("*" in x.get("canonical", "") for x in fields) else None
+            return whole if fields and not any("*" in x.get("canonical", "") for x in fields) else None
     # A type MEOS states nothing of (a library's own context or patch) has no known release.
     return None
 
@@ -212,6 +221,9 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     directions = extract_param_directions(meos_root)
     borrowed = extract_borrowed_results(meos_root)
     release, several = releasers(idl, directions)
+    # The function freeing a void * frees any memory MEOS returns: it releases every value
+    # that is one allocation, and it is the releaser of no type of its own
+    whole = release.pop("void *", "free")
     layouts = struct_layouts(meos_root)
     structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
     arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
@@ -241,10 +253,10 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
                 if by:
                     f["releasedBy"] = by
                     counts["releasedBy"] += 1
-                how = result_release(f, layouts, structs, arity, typedefs)
+                how = result_release(f, layouts, structs, arity, typedefs, whole)
                 if how:
                     f["release"] = how
-                    if how == "free":
+                    if how == whole:
                         counts["free"] += 1
                 else:
                     t = _bare(rt["canonical"])
