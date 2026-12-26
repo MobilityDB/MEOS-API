@@ -32,7 +32,6 @@ every binding generated from the IDL.
 
 from __future__ import annotations
 
-import itertools
 import re
 
 # Parameters that accept NULL by MEOS convention regardless of the function.
@@ -248,31 +247,33 @@ def attach_struct_input_arrays(idl: dict, docs: dict) -> tuple[dict, int]:
                 },
             }
 
-        for i, (prm, nxt) in enumerate(itertools.pairwise(params)):
-            ctype = _bare(prm.get("cType"))
-            if (
-                prm["name"] in known
-                or not ctype.endswith("*")
-                or ctype.endswith("**")
-                or _bare(nxt.get("cType")) not in _LENGTH_TYPES
-            ):
+        # The length each array already stated takes, so a run walks past one counted
+        # by the same integer: rtree_load_span(rtree, boxes, ids, count) reads count
+        # boxes and count ids, and #_input_arrays has stated ids.
+        counted = {a["param"]: (a.get("lengthFrom") or {}).get("name") for a in shape.get("inputArrays") or ()}
+        for i, nxt in enumerate(params[1:]):
+            if _bare(nxt.get("cType")) not in _LENGTH_TYPES or not _COUNT_DOC.match(fdocs.get(nxt["name"], "")):
                 continue
-            if not (_ARRAY_DOC.match(fdocs.get(prm["name"], "")) and _COUNT_DOC.match(fdocs.get(nxt["name"], ""))):
-                continue
-            # The arrays documented as such just before it are of the same run, which
-            # #_input_arrays ends at the array of structs: raster_value_series(traj,
-            # rasts, spans, count) reads count rasters and count spans.
-            run = []
-            for before in reversed(params[:i]):
-                if (
-                    before["name"] in known
-                    or not _is_array_param(before)
-                    or not _ARRAY_DOC.match(fdocs.get(before["name"], ""))
-                ):
+            # The array of structs nearest the count, then the arrays documented as
+            # such before it, are of the same run, which #_input_arrays ends at the
+            # array of structs: raster_value_series(traj, rasts, spans, count) reads
+            # count rasters and count spans.
+            run, struct_seen = [], False
+            for before in reversed(params[: i + 1]):
+                if before["name"] in known:
+                    if counted.get(before["name"]) == nxt["name"]:
+                        continue
+                    break
+                ctype = _bare(before.get("cType"))
+                if not _ARRAY_DOC.match(fdocs.get(before["name"], "")):
+                    break
+                if not struct_seen and ctype.endswith("*") and not ctype.endswith("**"):
+                    struct_seen = True
+                elif not (struct_seen and _is_array_param(before)):
                     break
                 run.insert(0, array(before, nxt["name"]))
-            found.extend(run)
-            found.append(array(prm, nxt["name"]))
+            if struct_seen:
+                found.extend(run)
         if found:
             func.setdefault("shape", {}).setdefault("inputArrays", []).extend(found)
             n += len(found)
