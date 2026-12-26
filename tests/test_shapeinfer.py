@@ -373,6 +373,34 @@ class StructInputArrayTests(unittest.TestCase):
             [("rasts", "count", "struct Raster *"), ("spans", "count", "Span")],
         )
 
+    def test_an_array_of_structs_shares_its_count_across_an_array_already_stated(self):
+        """As #test_a_documented_array_of_structs_is_an_input_array, with the array of
+        identifiers #_input_arrays states between the boxes and their count."""
+        idl = {
+            "functions": [
+                _fn(
+                    "rtree_load_span",
+                    "bool",
+                    [("rtree", "RTree *"), ("boxes", "const Span *"), ("ids", "const int64 *"), ("count", "int")],
+                )
+            ]
+        }
+        docs = {
+            "rtree_load_span": {
+                "rtree": "R-tree of spans",
+                "boxes": "Array of @p count boxes",
+                "ids": "Identifier of each box",
+                "count": "Number of elements in the arrays",
+            }
+        }
+        idl, _ = infer_shapes(idl)
+        idl, n = attach_struct_input_arrays(idl, docs)
+        self.assertEqual(n, 1)
+        self.assertEqual(
+            [(a["param"], a["lengthFrom"]["name"]) for a in idl["functions"][0]["shape"]["inputArrays"]],
+            [("ids", "count"), ("boxes", "count")],
+        )
+
     def test_a_pointer_before_an_array_of_structs_documented_otherwise_is_no_array(self):
         """As #test_one_struct_and_an_integer_is_no_array: the documentation, not the
         type alone, makes the pointer before the array of structs one of its run."""
