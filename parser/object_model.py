@@ -1571,7 +1571,12 @@ def derive_membership(nodes: dict, cat_src: str, basetypes: dict) -> None:
 
 
 def _class_ctypes(
-    classes: dict, functions: dict, parents: dict, subtype_classes: dict, byvalue: frozenset = frozenset()
+    classes: dict,
+    functions: dict,
+    parents: dict,
+    subtype_classes: dict,
+    byvalue: frozenset = frozenset(),
+    named: frozenset = frozenset(),
 ) -> dict:
     """The C type each class's instances are a pointer to, read through
     #_slot_pointee, or carry by value, read through #_slot_value_type.
@@ -1587,6 +1592,11 @@ def _class_ctypes(
     and any other class its parent's, which is the same C type by construction.
     A class in ``byvalue`` reads the same evidence through #_slot_value_type,
     as its values cross by value: H3Index is the typedef its methods take.
+
+    A class named as a struct or typedef the catalog states (``named``) is a
+    value of that type, whatever its methods take first: the four
+    `rtree_nn_cursor_open_<box>` take the tree they walk and answer the
+    cursor, so a count of first parameters would make RTreeNNCursor a tree.
     """
     own, made = {}, {}
     for cls, spec in classes.items():
@@ -1617,7 +1627,9 @@ def _class_ctypes(
     def resolve(cls, walked=frozenset()):
         if cls in resolved:
             return resolved[cls]
-        if cls in subtype_classes:
+        if cls in named:
+            resolved[cls] = cls
+        elif cls in subtype_classes:
             # A concrete class is a value of its subtype whatever its own
             # methods take first: trgeometryseqset_make_gaps takes the
             # reference geometry, and its class is a TSequenceSet all the same.
@@ -1742,7 +1754,13 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
             if leaf + suffix in classes:
                 subtype_classes[leaf + suffix] = subtype
     byvalue = frozenset(_byvalue_classes(model))
-    ctypes = _class_ctypes(classes, {f["name"]: f for f in functions}, parents, subtype_classes, byvalue)
+    named = frozenset(
+        e["name"]
+        for key in ("structs", "typedefs")
+        for e in idl.get(key) or []
+        if isinstance(e, dict) and e.get("name")
+    )
+    ctypes = _class_ctypes(classes, {f["name"]: f for f in functions}, parents, subtype_classes, byvalue, named)
     for cls, ctype in ctypes.items():
         if ctype:
             classes[cls]["cType"] = ctype
