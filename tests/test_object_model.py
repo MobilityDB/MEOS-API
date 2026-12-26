@@ -1330,6 +1330,36 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(om["classes"]["SkipList"]["cType"], "SkipList")
         self.assertEqual({m["ooName"] for m in om["classes"]["SkipList"]["methods"]}, {"serialize"})
 
+    def test_a_class_named_as_a_struct_wraps_that_struct(self):
+        # The cursor's openers take the tree they walk first and answer the
+        # cursor; there are more of them than of the cursor's own methods, so
+        # counting first parameters would make RTreeNNCursor an RTree.
+        def opener(box):
+            return {
+                "name": f"rtree_nn_cursor_open_{box.lower()}",
+                "api": "public",
+                "returnType": {"c": "RTreeNNCursor *"},
+                "params": [{"name": "rtree", "cType": "const RTree *"}, {"name": "query", "cType": f"const {box} *"}],
+            }
+
+        om = attach_object_model(
+            {
+                "functions": [
+                    *(opener(box) for box in ("Span", "TBox", "STBox")),
+                    {
+                        "name": "rtree_nn_cursor_close",
+                        "api": "public",
+                        "returnType": {"c": "void"},
+                        "params": [{"name": "cursor", "cType": "RTreeNNCursor *"}],
+                    },
+                ],
+                "structs": [{"name": "RTree", "fields": []}, {"name": "RTreeNNCursor", "fields": []}],
+            },
+            MODEL,
+            None,
+        )["objectModel"]
+        self.assertEqual(om["classes"]["RTreeNNCursor"]["cType"], "RTreeNNCursor")
+
     def test_no_class_wraps_a_type_the_scope_lists(self):
         # A type of hostTypes is the binding's own, and one of
         # outOfBindingScope no binding carries: a leaf whose functions take
