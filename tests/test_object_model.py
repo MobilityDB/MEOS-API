@@ -682,6 +682,42 @@ class AttachTests(unittest.TestCase):
             },
         )
 
+    def test_a_method_of_another_operation_than_its_inherited_name_takes_its_sql_name(self):
+        # As #test_a_restriction_takes_its_sql_name attaches its cases: SQL names
+        # `tjsonb_insert` after its class and `temporal_insert` by the operation
+        # alone, two operations, so the first is `tjsonbInsert`. `jsonb_insert`
+        # inherits no `insert` and keeps it, and `tjsonb_update`, whose SQL name is
+        # that of the inherited `update`, keeps the shared name.
+        def fn(name, sqlfn, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["sqlfn"] = sqlfn
+            return f
+
+        om = attach_object_model(
+            {
+                "functions": [
+                    fn("temporal_insert", "insert", "const Temporal *", "const Temporal *", "bool"),
+                    fn("temporal_update", "update", "const Temporal *", "const Temporal *", "bool"),
+                    fn("tjsonb_insert", "tjsonbInsert", "const Temporal *", "const Set *", "const Jsonb *"),
+                    fn("tjsonb_update", "update", "const Temporal *", "const Temporal *"),
+                    fn("jsonb_insert", "jsonbInsert", "const Jsonb *", "const Set *", "const Jsonb *"),
+                ]
+            },
+            MODEL,
+            None,
+        )["objectModel"]
+        got = {m["function"]: (c, m["ooName"]) for c, s in om["classes"].items() for m in s.get("methods", [])}
+        self.assertEqual(
+            got,
+            {
+                "temporal_insert": ("Temporal", "insert"),
+                "temporal_update": ("Temporal", "update"),
+                "tjsonb_insert": ("TJsonb", "tjsonbInsert"),
+                "tjsonb_update": ("TJsonb", "update"),
+                "jsonb_insert": ("Jsonb", "insert"),
+            },
+        )
+
     def test_a_restriction_takes_its_sql_name(self):
         # As #test_a_member_takes_the_word_boundaries_of_its_sql_name attaches its
         # cases: a restriction takes the one SQL name its function deploys
