@@ -23,6 +23,15 @@ the extension over PostgreSQL's own memory (`taggstate_serialize`). PostgreSQL r
 an aggregate naming a function it does not have, so every role names one. A binding
 builds an aggregate from the MEOS functions of its roles and never reads SQL.
 
+A query never calls these functions, as the same section of the manual states, so each entry
+of a function's ``sqlSignatures`` an aggregate names in a role gains that role,
+
+    aggregateSupport: "transition" | "combine" | "final" | "serialize" | "deserialize"
+
+as #attach_type_support of parser/typesupport.py marks the functions a type's ``CREATE TYPE``
+binds: a binding registers no function for a marked signature and keeps no rule of its own for
+telling one.
+
 Each role resolves as PostgreSQL resolves it, by name and argument types: the
 transition function over the state type and the aggregate's arguments, the combine
 function over two states, the final function over the state (and the aggregate's
@@ -80,20 +89,25 @@ def _agg_statements(sql_src):
 
 
 def attach_aggregates(idl, sql_src):
-    """(idl with its top-level `aggregates`, count). Raises ValueError naming every
-    aggregate with no state type, or with a role two public MEOS functions carry."""
+    """(idl with its top-level `aggregates`, count), each signature an aggregate names marked
+    with its role. Raises ValueError naming every aggregate with no state type, with a role two
+    public MEOS functions carry, or naming in one role a signature another names in a second."""
     stmts, vocab, composites = sql_statements(sql_src)
     declared = {}
     for sqlname, argdecls, ret, _, retset, _ in stmts:
         sig = sql_signature(sqlname, argdecls, ret, retset, vocab, composites)
         declared[(sqlname.lower(), tuple(_type(a) for a in sig["args"]))] = sig
-    carried = {}
+    carried, marked = {}, {}
     for f in idl.get("functions", []):
+        for s in f.get("sqlSignatures") or ():
+            s.pop("aggregateSupport", None)
         if f.get("api") != "public":
             continue
         for s in f.get("sqlSignatures") or ():
             name = (s.get("sqlName") or f.get("sqlfn") or "").lower()
-            carried.setdefault((name, tuple(_type(a) for a in s["args"])), []).append(f["name"])
+            key = (name, tuple(_type(a) for a in s["args"]))
+            carried.setdefault(key, []).append(f["name"])
+            marked.setdefault(key, []).append(s)
 
     # An aggregate MobilityDB keeps under a deprecated name (#deprecated_signatures of
     # parser/sqlfn.py) is no aggregate a binding projects: the one it renames is.
@@ -132,6 +146,12 @@ def attach_aggregates(idl, sql_src):
                     f"{', '.join(sorted(meos))}"
                 )
                 break
+            for s in marked.get(key, ()):
+                if s.setdefault("aggregateSupport", role) != role:
+                    errors.append(
+                        f"{sqlname}({', '.join(args)}): {fn}({', '.join(called[role])}) is its {role} "
+                        f"function and the {s['aggregateSupport']} function of another aggregate"
+                    )
             entry[role] = {"sqlName": fn, "meos": meos[0] if meos else None}
             if role == "final":
                 entry["ret"] = declared[key]["ret"] if key in declared else None
