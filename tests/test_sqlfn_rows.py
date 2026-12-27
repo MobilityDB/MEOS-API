@@ -578,6 +578,19 @@ class DeclaredColumnsTests(unittest.TestCase):
             {"nulls": "nodata", "rowLength": {"call": "raster_width", "args": ["rast"]}},
         )
 
+    def test_the_null_element_of_an_array_is_read_by_sql_name(self):
+        """As #test_the_array_layouts_are_read_by_sql_name reads a null mask."""
+        self.assertEqual(declared_arrays(COLUMNS)["clusterDBSCAN"], {"nullElement": "4294967295"})
+
+    def test_a_null_element_that_is_no_number_is_refused(self):
+        """As #test_an_unknown_source_is_refused refuses a row's column."""
+        import jsonschema
+
+        doc = json.loads(COLUMNS.read_text())
+        doc["arrays"]["clusterDBSCAN"]["nullElement"] = "UINT32_MAX"
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate(doc, json.loads(SCHEMA.read_text()))
+
     def test_a_row_length_without_its_call_is_refused(self):
         """As #test_an_unknown_source_is_refused refuses a row's column."""
         import jsonschema
@@ -612,6 +625,20 @@ class ArrayShapeTests(unittest.TestCase):
         sig, n = _array_idl()
         self.assertEqual(n, 1)
         self.assertEqual(sig["arrayShape"], DUMP_VALUES_LAYOUT["dumpValues"])
+
+    def test_an_array_states_the_c_value_of_its_null_elements(self):
+        """As #test_an_array_states_its_null_mask_and_the_length_of_its_rows, for an array
+        whose NULL elements hold a value of their own."""
+        func = {
+            "name": "geo_cluster_dbscan",
+            "sqlfn": "clusterDBSCAN",
+            "params": [{"name": "geoms", "cType": "const GSERIALIZED **"}, {"name": "count", "cType": "int *"}],
+            "returnType": {"c": "uint32 *"},
+            "sqlSignatures": [{"args": ["geometry[]", "float", "integer"], "ret": "integer[]"}],
+        }
+        idl, n = attach_array_shapes({"functions": [func]}, {"clusterDBSCAN": {"nullElement": "4294967295"}})
+        self.assertEqual(n, 1)
+        self.assertEqual(idl["functions"][0]["sqlSignatures"][0]["arrayShape"], {"nullElement": "4294967295"})
 
     def test_a_null_mask_naming_no_output_array_stops_the_catalog(self):
         """As #test_a_stated_source_naming_no_c_value_stops_the_catalog."""

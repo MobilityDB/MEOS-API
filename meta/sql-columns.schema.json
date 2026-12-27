@@ -55,6 +55,11 @@
             "type": "string",
             "pattern": "^[a-z_][a-z0-9_]*$"
           },
+          "nullElement": {
+            "description": "The C value, in decimal, an element of the C array holds where the SQL array holds NULL.",
+            "type": "string",
+            "pattern": "^(0|-?[1-9][0-9]*)$"
+          },
           "rowLength": {
             "description": "The public function, and the parameters of the function it takes, answering the length of each row of a two-dimensional SQL array whose rows the C array lays out one after the other.",
             "type": "object",
