@@ -210,6 +210,35 @@ one class sharing one SQL name (`temporal_at_tstzset` and
 member of its class holds. 35 restrictions take their SQL name this way on the
 catalog of MobilityDB 7a7d538319, under 11 renames.
 
+### Records of several values
+
+A function answering several values MEOS declares no struct for writes them
+through out-parameters, and C names none of the values together. The model
+states the record such a member answers, so every binding answers the same name
+and the same fields: `objectModel.records.<Record>` holds its `doc` and its
+`fields` in order, each with its C type, and the member carries `record`, which
+names it and says for each field the out-parameter it is read from (`param`) or
+that it is the function's own answer (`result`).
+
+| Record | Fields | Members |
+|---|---|---|
+| `IndexNeighbor` | `id`, `distance` | `RTreeNNCursor.next`, `SPNNCursor.next` |
+| `BoundingCircle` | `center`, `radius` | `Geometry.minimumBoundingRadius` |
+
+The `bool` a cursor's `next` answers says whether there is a record: at the end
+of the walk the member answers the absent value of its language. The names are
+curated in `meta/object-model.json` and the types are read from the signatures;
+a record whose fields and out-parameters differ stops the run.
+
+### Untyped values
+
+A public function taking or answering a `void *` states no type for it, so its
+member is excluded (`ooExclude`, its `ooExcludeReason` naming the cause) and the
+function stays in the low-level layer: `meos_array_add` and `meos_array_get`.
+The array an index search fills is made by `MeosArray.createIndexResult`
+(`index_result_create`) and its n-th id read by `MeosArray.id`
+(`index_result_id`).
+
 ### Language sugar
 
 A method carries `ooSugar`, a list, where a binding offers it through its

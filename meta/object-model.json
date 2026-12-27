@@ -970,10 +970,11 @@
           "kind": "leaf",
           "parent": "Value",
           "prefixes": [
-            "meos_array"
+            "meos_array",
+            "index_result"
           ],
           "temptype": null,
-          "doc": "The growable array MEOS builds its own results in. MEOS registers it in no enum, so it names no temptype."
+          "doc": "The growable array MEOS builds its own results in, the ids an index search or join answers among them: createIndexResult makes the array a search fills and id reads the n-th id. MEOS registers it in no enum, so it names no temptype."
         },
         "SkipList": {
           "kind": "leaf",
@@ -984,6 +985,31 @@
           ],
           "temptype": null,
           "doc": "The state of a temporal aggregate, the value every transition and combine function of a temporal aggregate takes and answers and taggstate_serialize and taggstate_deserialize write and read. MEOS registers it in no enum, so it names no temptype."
+        }
+      }
+    }
+  },
+  "records": {
+    "_comment": "The records of the members whose function answers several values MEOS declares no struct for: each field, in order, with the out-parameter each function writes it through, or null where it is the function's own result. A binding answers the record under this name and these fields.",
+    "IndexNeighbor": {
+      "doc": "An entry a nearest-neighbour walk of an index answers: its id and its distance to the query.",
+      "functions": {
+        "rtree_nn_cursor_next": {
+          "id": "id_out",
+          "distance": "dist_out"
+        },
+        "sptree_nn_cursor_next": {
+          "id": "id_out",
+          "distance": "dist_out"
+        }
+      }
+    },
+    "BoundingCircle": {
+      "doc": "The smallest circle that contains a geometry: its center point and its radius.",
+      "functions": {
+        "geom_minimum_bounding_radius": {
+          "center": null,
+          "radius": "radius"
         }
       }
     }
