@@ -1360,6 +1360,100 @@ class AttachTests(unittest.TestCase):
         )["objectModel"]
         self.assertEqual(om["classes"]["RTreeNNCursor"]["cType"], "RTreeNNCursor")
 
+    @staticmethod
+    def _signature(name, ret, params, outs=()):
+        """A public function of a synthetic catalog, as the entries of
+        #test_a_class_named_as_a_struct_wraps_that_struct, with its out-parameters."""
+        return {
+            "name": name,
+            "api": "public",
+            "returnType": {"c": ret, "canonical": ret},
+            "params": [{"name": n, "cType": t, "canonical": t} for n, t in params],
+            "shape": {"outParams": list(outs)},
+        }
+
+    def _several_values(self, dist="double *"):
+        """The functions of the records of the model, #_signature of each, the R-tree
+        cursor writing its distance as ``dist``."""
+
+        def step(prefix, cursor, dist):
+            params = [("cursor", f"{cursor} *"), ("id_out", "int64 *"), ("dist_out", dist)]
+            return self._signature(f"{prefix}_nn_cursor_next", "bool", params, ("id_out", "dist_out"))
+
+        circle = [("geom", "const GSERIALIZED *"), ("radius", "double *")]
+        return [
+            step("rtree", "RTreeNNCursor", dist),
+            step("sptree", "SPNNCursor", "double *"),
+            self._signature("geom_minimum_bounding_radius", "GSERIALIZED *", circle, ("radius",)),
+        ]
+
+    def test_a_member_of_several_values_answers_a_record(self):
+        om = attach_object_model({"functions": self._several_values()}, MODEL, None)["objectModel"]
+        self.assertEqual(
+            {n: [(f["name"], f["cType"]) for f in r["fields"]] for n, r in om["records"].items()},
+            {
+                "IndexNeighbor": [("id", "int64"), ("distance", "double")],
+                "BoundingCircle": [("center", "GSERIALIZED *"), ("radius", "double")],
+            },
+        )
+        got = {m["function"]: (c, m["ooName"], m["record"]) for c, s in om["classes"].items() for m in s["methods"]}
+        neighbor = {
+            "name": "IndexNeighbor",
+            "fields": [{"name": "id", "param": "id_out"}, {"name": "distance", "param": "dist_out"}],
+        }
+        circle = {
+            "name": "BoundingCircle",
+            "fields": [{"name": "center", "result": True}, {"name": "radius", "param": "radius"}],
+        }
+        self.assertEqual(
+            got,
+            {
+                "rtree_nn_cursor_next": ("RTreeNNCursor", "next", neighbor),
+                "sptree_nn_cursor_next": ("SPNNCursor", "next", neighbor),
+                "geom_minimum_bounding_radius": ("Geometry", "minimumBoundingRadius", circle),
+            },
+        )
+
+    def test_a_record_the_signatures_contradict_stops_the_run(self):
+        unwritten = self._several_values()
+        unwritten[2]["shape"]["outParams"] = []
+        for functions, structs, message in (
+            (unwritten, [], "writes"),
+            (self._several_values(dist="float *"), [], "another function"),
+            (self._several_values(), [{"name": "BoundingCircle", "fields": []}], "the name of a class or a struct"),
+        ):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                attach_object_model({"functions": functions, "structs": structs}, MODEL, None)
+
+    def test_the_array_of_an_index_search_is_made_and_read_by_its_class(self):
+        # MeosArray.create is meos_array_create, so the array a search fills has
+        # a name of its own; an element C declares as void * has no type.
+        read = ("array", "const MeosArray *")
+        ids = [("result", "const MeosArray *"), ("n", "int"), ("id", "int64 *")]
+        functions = [
+            self._signature("meos_array_create", "MeosArray *", [("elem_size", "int")]),
+            self._signature("meos_array_count", "int", [read]),
+            self._signature("meos_array_add", "void", [("array", "MeosArray *"), ("value", "void *")]),
+            self._signature("meos_array_get", "void *", [read, ("n", "int")]),
+            self._signature("index_result_create", "MeosArray *", []),
+            self._signature("index_result_id", "bool", ids, ("id",)),
+        ]
+        om = attach_object_model({"functions": functions}, MODEL, None)["objectModel"]
+        methods = om["classes"]["MeosArray"]["methods"]
+        self.assertEqual(
+            {m["function"]: m["ooName"] for m in methods if not m.get("ooExclude")},
+            {
+                "meos_array_create": "create",
+                "meos_array_count": "count",
+                "index_result_create": "createIndexResult",
+                "index_result_id": "id",
+            },
+        )
+        self.assertEqual(
+            {m["function"]: m["ooExcludeReason"] for m in methods if m.get("ooExclude")},
+            dict.fromkeys(("meos_array_add", "meos_array_get"), "untyped: C declares the value as void *"),
+        )
+
     def test_no_class_wraps_a_type_the_scope_lists(self):
         # A type of hostTypes is the binding's own, and one of
         # outOfBindingScope no binding carries: a leaf whose functions take
@@ -2143,6 +2237,16 @@ class DriftGate(unittest.TestCase):
                 self.assertEqual(spec["cBaseType"], pairs[tt], f"{node} base type does not answer the catalog")
                 leaves += 1
         self.assertTrue(leaves, "no leaf attached")
+
+    @unittest.skipUnless(_HEADERS, "MEOS public headers not available")
+    def test_every_function_of_a_record_is_declared(self):
+        # The functions of the model's records against the headers, as
+        # #test_enums_match_source reads the enums there: a function MEOS names
+        # otherwise would leave its member with no record.
+        text = "\n".join(h.read_text(errors="ignore") for h in _HEADERS)
+        for name, spec in _nodes(self.d["records"]).items():
+            for fname in spec["functions"]:
+                self.assertRegex(text, rf"\b{fname}\s*\(", f"{name} names {fname}, which no header declares")
 
     @unittest.skipUnless(_HEADERS, "MEOS public headers not available")
     def test_enums_match_source(self):

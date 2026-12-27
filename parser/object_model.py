@@ -1257,10 +1257,14 @@ _OONAME_EXCLUDE_SUFFIXES = ("_transfn", "_finalfn", "_combinefn")
 # Deliberately minimal — the clean derived name is canonical, so legacy
 # binding spellings are not carried forward. What belongs here is a function the
 # derivation cannot name at all: one whose whole name IS its class's prefix, so
-# dropping the prefix leaves nothing.
+# dropping the prefix leaves nothing, or one whose derived name another
+# function of its class holds.
 _OONAME_OVERRIDES: dict[str, str] = {
     # `meos_pc_schema(pcid)` answers the schema the cache holds for a pcid.
     "meos_pc_schema": "get",
+    # `create` is `meos_array_create` in the same class, and a binding whose
+    # language has no overloading holds one member of a name.
+    "index_result_create": "createIndexResult",
 }
 
 # The binary writer and reader of a type, `<type>_as_wkb` and
@@ -1649,6 +1653,74 @@ def _class_ctypes(
     return {cls: resolve(cls) for cls in classes}
 
 
+def _untyped_value(fn: dict) -> bool:
+    """Whether the function takes or answers a value C declares as ``void *`` alone
+    (`meos_array_add`, `meos_array_get`), read by #_slot_pointee: no type states what
+    the pointer is to, so an object layer has no class to take or answer, and the
+    function stays in the low-level layer."""
+    return "void" in map(_slot_pointee, [fn.get("returnType") or {}, *(fn.get("params") or [])])
+
+
+def _record_fields(fn: dict, reads: dict) -> list:
+    """The fields of the record a function answers, each of the type its out-parameter
+    (``reads``) points at, as #_slot_pointee reads it, or of the function's own result
+    where the field names no out-parameter."""
+    params = {p["name"]: p for p in fn["params"]}
+    fields = []
+    for field, param in reads.items():
+        if param is None:
+            result = fn["returnType"]
+            typed = {"cType": result["c"], "canonical": result.get("canonical") or result["c"]}
+        else:
+            ctype = _slot_pointee(params[param])
+            typed = {"cType": ctype, "canonical": _pointee(params[param].get("canonical") or "") or ctype}
+        fields.append({"name": field, **typed})
+    return fields
+
+
+def attach_records(model: dict, classes: dict, by_name: dict, taken: frozenset) -> dict:
+    """The records of the model (``records``) typed from the functions answering them, each
+    member of such a function carrying ``record``: the name, and for each field in order
+    the out-parameter it is read from (``param``) or that it is the function's own answer
+    (``result``). A function answering a ``bool`` beside its fields says with it whether
+    there is a record.
+
+    The names are the model's and the types MEOS's, so a statement the signatures
+    contradict raises, as #check_class_names does for a class: a field no out-parameter
+    writes, an out-parameter no field reads, a field of two types over the functions of
+    one record, and a record named as a class or a struct of the catalog (``taken``)."""
+    entries: dict[str, list] = {}
+    for spec in classes.values():
+        for entry in spec["methods"] + spec.get("operators", []):
+            entries.setdefault(entry["function"], []).append(entry)
+    records: dict[str, dict] = {}
+    for name, spec in model.get("records", {}).items():
+        if name.startswith("_"):
+            continue
+        if name in taken or name in classes:
+            raise ValueError(f"record {name}: the name of a class or a struct of the catalog")
+        for fname, reads in spec["functions"].items():
+            fn = by_name.get(fname)
+            if fn is None:
+                continue
+            outs = (fn.get("shape") or {}).get("outParams") or []
+            stated = [p for p in reads.values() if p is not None]
+            if sorted(stated) != sorted(outs):
+                raise ValueError(f"record {name}: {fname} writes {outs} and the model reads {stated}")
+            fields = _record_fields(fn, reads)
+            known = records.setdefault(name, {"doc": spec["doc"], "fields": fields})
+            if known["fields"] != fields:
+                raise ValueError(f"record {name}: {fname} answers {fields} and another function {known['fields']}")
+            for entry in entries.get(fname, []):
+                entry["record"] = {
+                    "name": name,
+                    "fields": [
+                        {"name": f, "result": True} if p is None else {"name": f, "param": p} for f, p in reads.items()
+                    ],
+                }
+    return records
+
+
 def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = None) -> dict:
     """Attach ``idl["objectModel"]`` from the canonical lattice file."""
     if not Path(path).exists():
@@ -1719,6 +1791,9 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         }
         if _oo_excluded(fn, role):
             method["ooExclude"] = True
+        elif _untyped_value(fn):
+            method["ooExclude"] = True
+            method["ooExcludeReason"] = "untyped: C declares the value as void *"
         sugar = []
         if role == "predicate" and not method.get("ooExclude"):
             sugar.append("operator")
@@ -1861,6 +1936,9 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
     relations = idl.get("typeRelations") or (type_relations(catalog) if catalog else {})
     _mark_collection_sizes(classes, by_name, function_to_class, parents, relations.get("byBase") or {})
 
+    taken = frozenset(e["name"] for e in idl.get("structs") or [] if e.get("name"))
+    records = attach_records(model, classes, by_name, taken)
+
     # Error contract
     errors = dict(model["errors"])
     errors["base"] = ERROR_BASE
@@ -1889,6 +1967,7 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         "lattice": lat,
         "traits": model["traits"],
         "companions": model["companions"],
+        "records": records,
         "algebra": model["algebra"],
         "errors": errors,
         "scope": model["scope"],
