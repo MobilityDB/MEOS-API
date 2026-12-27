@@ -12,6 +12,10 @@
       "note": "raster_dump_values answers the values of a band row by row and, in nodata, true for a nodata pixel; its wrapper answers them as a height by width array, NULL for a nodata pixel, as PostGIS's ST_DumpValues does, each row raster_width of the raster long.",
       "nulls": "nodata",
       "rowLength": {"call": "raster_width", "args": ["rast"]}
+    },
+    "clusterDBSCAN": {
+      "note": "geo_cluster_dbscan writes UINT32_MAX for a geometry it assigns to no cluster, a noise point; its wrapper answers NULL for it, as PostGIS's ST_ClusterDBSCAN does.",
+      "nullElement": "4294967295"
     }
   },
   "inputs": {

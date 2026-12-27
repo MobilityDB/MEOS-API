@@ -592,7 +592,8 @@ def declared_composites(path=_COLUMNS_META):
 def declared_arrays(path=_COLUMNS_META):
     """The layout a wrapper gives the SQL array a function returns beyond the C array,
     stated in `meta/sql-columns.json` beside the rows #declared_columns reads, keyed by
-    SQL name: {sqlName: {"nulls": ..., "rowLength": {"call": ..., "args": [...]}}}."""
+    SQL name: {sqlName: {"nulls": ..., "nullElement": ..., "rowLength": {"call": ...,
+    "args": [...]}}}, each statement holding the keys its wrapper needs."""
     doc = json.loads(Path(path).read_text())
     return {key: {k: v for k, v in entry.items() if k != "note"} for key, entry in (doc.get("arrays") or {}).items()}
 
@@ -600,12 +601,15 @@ def declared_arrays(path=_COLUMNS_META):
 def attach_array_shapes(idl, declared=None):
     """(idl, number of signatures stating their array's layout) once each SQL signature
     returning an array whose layout only its wrapper gives states it as `arrayShape`:
-    `nulls`, the output array whose true elements are NULL elements of the SQL array, and
+    `nulls`, the output array whose true elements are NULL elements of the SQL array,
+    `nullElement`, the C value an element holds where the SQL array holds NULL, and
     `rowLength`, the public function and the parameters of the function answering the
     length of each row of a two-dimensional SQL array, its rows laid out one after the
     other in the C array. `dumpValues(raster, integer, boolean)` answers the values of a
     band as a height by width array, NULL where `nodata` is true, each row `raster_width`
     of the raster long, as #declared_columns states what a wrapper computes of a row.
+    `clusterDBSCAN(geometry[], float, integer)` answers NULL for a noise point, for which
+    `geo_cluster_dbscan` writes the greatest `uint32_t`.
 
     A statement naming no output array of its function, a call the catalog does not
     hold or parameters the function does not take, or a statement no signature takes,
