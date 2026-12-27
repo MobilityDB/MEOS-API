@@ -829,6 +829,40 @@ def _sql_operator(fn: dict | None, args: tuple[str, str] | None = None) -> dict 
     return None
 
 
+def _sql_named_methods(classes: dict, by_name: dict, parents: dict) -> int:
+    """Name a method after its SQL function where the name of its operation is
+    another operation of an ancestor, and answer how many it renamed.
+
+    A method is named after the rest of its C name, so ``tjsonb_insert`` is
+    ``insert``, the name ``temporal_insert`` gives every temporal class. The two are
+    different operations: SQL names one after the class, ``tjsonbInsert``, which
+    inserts a JSONB value into every value of a temporal one, and the other by the
+    operation alone, ``insert``, which inserts the instants of a temporal value
+    into another. A subclass redefining ``insert`` hides the inherited one, and a
+    language checking an override refuses it. The method then takes the name of its
+    SQL function (``sqlfn``), the name #_sql_named_operators gives an operator in
+    the same place. Where the member of the ancestor has a SQL function named after
+    a class too, the two are one operation on two classes and share the name."""
+    operations = {}
+    for cls, spec in classes.items():
+        for m in spec.get("methods", []) + spec.get("operators", []):
+            if not m.get("ooExclude"):
+                sql = (by_name.get(m["function"]) or {}).get("sqlfn")
+                operations.setdefault((cls, m["ooName"]), set()).add(sql)
+    n = 0
+    for cls, spec in classes.items():
+        for entry in spec.get("methods", []):
+            sql = (by_name.get(entry["function"]) or {}).get("sqlfn") or ""
+            op = _class_operation(sql, {cls.lower()})
+            name = entry["ooName"]
+            if entry.get("ooExclude") or op is None or name != op[0].lower() + op[1:]:
+                continue
+            if any(name in operations.get((a, name), ()) for a in _ancestors_of(cls, parents)):
+                entry["ooName"] = sql
+                n += 1
+    return n
+
+
 def _reflected_by_commutator(classes: dict, by_name: dict) -> dict[str, int]:
     """Name each reflected member (``receiver: right``, the operation onto the right operand)
     by the commutator its SQL operator declares (#_sql_operator), and answer how many took each
@@ -1915,6 +1949,7 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         }
     unclassified = still
     _sql_named_operators(classes, by_name, parents)
+    _sql_named_methods(classes, by_name, parents)
     _sql_named_lifted_operations(classes, by_name)
     _sql_named_class_operations(classes, by_name)
     _sql_spelled_oonames(classes, by_name)

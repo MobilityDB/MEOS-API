@@ -210,6 +210,18 @@ one class sharing one SQL name (`temporal_at_tstzset` and
 member of its class holds. 35 restrictions take their SQL name this way on the
 catalog of MobilityDB 7a7d538319, under 11 renames.
 
+### Methods named after their SQL function
+
+A method is named after the rest of its C name, which can be the name of another
+operation its class inherits: `tjsonb_insert` inserts a JSONB value into every
+value of a temporal one, and `temporal_insert` inserts the instants of a temporal
+value into another. SQL tells them apart, `tjsonbInsert` and `insert`, so a method
+whose SQL function is its class name and an operation, where an ancestor holds that
+operation under its bare SQL name, takes the whole SQL name: `TJsonb.tjsonbInsert`
+beside the `insert` of every temporal class, as the operator `tjsonbContains`
+stands beside `contains`. It is the one method the rule names on the catalog of
+MobilityDB 560f181dc0.
+
 ### Records of several values
 
 A function answering several values MEOS declares no struct for writes them
