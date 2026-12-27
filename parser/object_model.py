@@ -1743,7 +1743,8 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         pred_src = membership_source(catalog)
         derive_membership(lattice_nodes, pred_src, basetypes)
         derive_membership(trait_nodes, pred_src, basetypes)
-        membership = {"status": "derived", "source": str(catalog)}
+        # The path inside MobilityDB: the catalog says nothing of the machine it was derived on.
+        membership = {"status": "derived", "source": "/".join(catalog.parts[-4:])}
     else:
         # Say so rather than publish an empty membership: a class naming no
         # type would be indistinguishable from one MEOS has no type for. The

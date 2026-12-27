@@ -2024,7 +2024,7 @@ class MembershipDerivationTest(unittest.TestCase):
     @unittest.skipUnless(_CAT_C and _CAT_C.exists(), "MobilityDB sources not available (run setup.py)")
     def test_attaching_with_the_source_says_it_derived(self):
         om = attach_object_model({"functions": []}, MODEL, _SRC)["objectModel"]
-        self.assertEqual(om["membership"]["status"], "derived")
+        self.assertEqual(om["membership"], {"status": "derived", "source": "meos/src/temporal/meos_catalog.c"})
         self.assertIn("T_TPOSECHAIN", om["lattice"]["Temporal"]["temptypes"])
 
 
