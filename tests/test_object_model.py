@@ -457,6 +457,38 @@ class AttachTests(unittest.TestCase):
             },
         )
 
+    def test_an_operator_of_another_answer_than_the_operator_of_its_class_takes_its_sql_name(self):
+        # Same harness as #test_an_operator_of_another_answer_than_a_method_of_its_class_takes_its_sql_name,
+        # over two operators of Jsonb: `contains_jsonb_jsonb` is the one SQL names
+        # after the class (`jsonbContains`) and keeps `contains`;
+        # `contains_jsonb_tjsonb` answers a temporal boolean and takes its SQL name.
+        def fn(name, ret, sqlfn, *ctypes):
+            f = self._fn(name, *ctypes)
+            f["returnType"] = {"c": ret, "canonical": ret}
+            f["sqlfn"] = sqlfn
+            return f
+
+        _om, ops = self._operators(
+            fn("jsonb_hash", "uint32", "jsonbHash", "const Jsonb *"),
+            fn("tjsonb_start_value", "Jsonb *", "startValue", "const Temporal *"),
+            fn("contains_jsonb_jsonb", "bool", "jsonbContains", "const Jsonb *", "const Jsonb *"),
+            fn("contained_jsonb_jsonb", "bool", "jsonbContained", "const Jsonb *", "const Jsonb *"),
+            fn("contains_jsonb_tjsonb", "Temporal *", "tjsonbContains", "const Jsonb *", "const Temporal *"),
+            fn("contained_jsonb_tjsonb", "Temporal *", "tjsonbContained", "const Jsonb *", "const Temporal *"),
+            fn("contained_jsonb_set", "bool", "setContained", "const Jsonb *", "const Set *"),
+        )
+        got = {f: (c, o["ooName"]) for f, (c, o) in ops.items()}
+        self.assertEqual(
+            got,
+            {
+                "contains_jsonb_jsonb": ("Jsonb", "contains"),
+                "contained_jsonb_jsonb": ("Jsonb", "contained"),
+                "contains_jsonb_tjsonb": ("Jsonb", "tjsonbContains"),
+                "contained_jsonb_tjsonb": ("Jsonb", "tjsonbContained"),
+                "contained_jsonb_set": ("Jsonb", "contained"),
+            },
+        )
+
     def test_a_point_operand_is_a_geometry_where_a_type_follows_it(self):
         # Same harness as #test_an_operator_is_a_member_of_its_first_operand;
         # `geo_srid` states the C type of Geo. MEOS spells a geometry operand

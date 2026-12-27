@@ -770,12 +770,13 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
 
     An operator is named after the leading verb of its C name (#_operator_entry),
     so ``contains_tjsonb_jsonb`` is ``contains``, the name ``contains_temporal_temporal``
-    gives every temporal class. Where a method of its own class, or an ancestor's
-    members, of that name answer another type than the operator does (a ``bool``
-    beside a ``Temporal *``), the
-    two are different operations, which no dispatcher of one name can answer
-    both of, and SQL already tells them apart by name: ``@>`` on two temporal
-    JSONB values is ``tjsonbContains``, the containment of their values, and
+    gives every temporal class. Where a method of its own class, an operator SQL
+    names after that class (``jsonbContains`` of ``Jsonb``, read by
+    #_class_operation), or an ancestor's members, of that name answer another type
+    than the operator does (a ``bool`` beside a ``Temporal *``), the two are
+    different operations, which no dispatcher of one name can answer both of, and SQL
+    already tells them apart by name: ``@>`` on two temporal JSONB values is
+    ``tjsonbContains``, the containment of their values, and
     ``#@>`` is ``spanContains``, that of their times. The operator then takes
     the name of its SQL function (``sqlfn``), as the owner ruled on 2026-11-10;
     an operator answering the type its ancestor's members answer
@@ -787,7 +788,7 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
             (((by_name.get(fn) or {}).get("returnType") or {}).get("c") or "").replace("const ", "").split()
         )
 
-    named, methods = {}, {}
+    named, methods, own = {}, {}, {}
     for cls, spec in classes.items():
         for m in spec.get("methods", []) + spec.get("operators", []):
             if not m.get("ooExclude"):
@@ -795,13 +796,20 @@ def _sql_named_operators(classes: dict, by_name: dict, parents: dict) -> int:
         for m in spec.get("methods", []):
             if not m.get("ooExclude"):
                 methods.setdefault((cls, m["ooName"]), []).append(m["function"])
+        for o in spec.get("operators", []):
+            sql = (by_name.get(o["function"]) or {}).get("sqlfn") or ""
+            if not o.get("ooExclude") and _class_operation(sql, {cls.lower()}):
+                own.setdefault((cls, o["ooName"]), []).append(o["function"])
     n = 0
     for cls, spec in classes.items():
         for entry in spec.get("operators", []):
             taken = methods.get((cls, entry["ooName"]), []) + [
                 f for a in _ancestors_of(cls, parents) for f in named.get((a, entry["ooName"]), [])
             ]
-            if not taken or ret(entry["function"]) in {ret(f) for f in taken}:
+            if not any(
+                held and ret(entry["function"]) not in {ret(f) for f in held}
+                for held in (taken, own.get((cls, entry["ooName"])))
+            ):
                 continue
             sql = (by_name.get(entry["function"]) or {}).get("sqlfn")
             if not sql:
