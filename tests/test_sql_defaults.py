@@ -45,6 +45,25 @@ class ArgDefaultTests(unittest.TestCase):
         self.assertEqual(s["argDefaults"], [None, "0"])
         self.assertEqual(s["required"], 1)
 
+    # As #test_an_aggregate_mobilitydb_deprecates_is_left_out of tests/test_aggregates.py.
+    def test_a_signature_mobilitydb_deprecates_is_left_out(self):
+        sql = "".join(
+            f"CREATE FUNCTION {name}({arg})\n  RETURNS bytea AS 'MODULE_PATHNAME', 'Taggstate_serialize' LANGUAGE C;\n"
+            for name, arg in (
+                ("temporalAggSerialize", "internal"),
+                ("old_serialize", "internal"),
+                ("old_serialize", "float8"),
+            )
+        )
+        sql += (
+            "COMMENT ON FUNCTION old_serialize(internal) IS 'Deprecated, removed in MobilityDB 1.5: use x(internal)';\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "x.sql").write_text(sql)
+            sigs = _wrapper_sql_sigs(d)["Taggstate_serialize"]
+        kept = [(s["sqlName"], s["args"]) for s in sigs]
+        self.assertEqual(kept, [("temporalAggSerialize", ["internal"]), ("old_serialize", ["float8"])])
+
     def test_all_required_args_have_all_none_defaults(self):
         sql = (
             "CREATE FUNCTION set_union(floatset, floatset)\n"

@@ -299,13 +299,20 @@ def _wrapper_sql_sigs(sql_src):
     `columns` lists them, or the members of the composite type returned, as
     (name, type) pairs, None for a function returning one value. Two passes: gather
     the type vocabulary and the composite types, then resolve every arg's type
-    against the vocabulary."""
+    against the vocabulary. A signature MobilityDB keeps under a deprecated name
+    (#deprecated_signatures) is none of them, as it is no composition of
+    #attach_compositions: a binding projects the one it renames."""
+    from parser.compositions import _type
+
     out = {}
     stmts, vocab, composites = sql_statements(sql_src)
+    deprecated = deprecated_signatures(sql_src)["function"]
     for sqlname, argdecls, ret, wrapper, retset, _ in stmts:
         if wrapper is None:
             continue  # LANGUAGE SQL / $$ body — no C symbol
-        out.setdefault(wrapper, []).append(sql_signature(sqlname, argdecls, ret, retset, vocab, composites))
+        sig = sql_signature(sqlname, argdecls, ret, retset, vocab, composites)
+        if (sqlname.lower(), tuple(_type(a) for a in sig["args"])) not in deprecated:
+            out.setdefault(wrapper, []).append(sig)
     return out
 
 
