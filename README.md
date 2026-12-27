@@ -289,6 +289,17 @@ functions by name: each reaches the same MEOS function through its portable read
 or writer (`<type>FromText` and `asText`, `<type>FromBinary` and `asBinary`), so a
 binding registers no marked signature. See [`parser/typesupport.py`](parser/typesupport.py).
 
+## Aggregate support functions
+
+Every SQL signature an aggregate names as its transition, combine, final, serialize
+or deserialize function states that role: `aggregateSupport: transition` on
+`tCountTransition(internal, tint)`, `aggregateSupport: final` on
+`tCountFinal(internal, tint)`. The marks are read from the roles of `aggregates`,
+each resolved by name and argument types as PostgreSQL resolves it. A query never
+calls these functions: an engine builds each aggregate from the MEOS functions its
+`aggregates` entry names, so a binding registers no marked signature. See
+[`parser/aggregates.py`](parser/aggregates.py).
+
 ## SQL types a binding carries
 
 `sqlTypes` states, for every SQL type a value of the SQL surface has, how an engine

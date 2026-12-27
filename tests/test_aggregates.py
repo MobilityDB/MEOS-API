@@ -10,6 +10,7 @@ The catalog is synthetic and the SQL sits in a temp dir, as #CompositionTests of
 tests/test_compositions.py arranges them. Plain unittest, no pytest dependency.
 """
 
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -120,7 +121,7 @@ class AggregateTests(unittest.TestCase):
 
     def _attach(self, text, functions=FUNCTIONS):
         (self.sql / "aggregates.in.sql").write_text(text)
-        return attach_aggregates({"functions": [dict(f) for f in functions]}, self.sql)
+        return attach_aggregates({"functions": copy.deepcopy(list(functions))}, self.sql)
 
     def _entries(self):
         idl, n = self._attach(AGGREGATES)
@@ -134,6 +135,45 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(e["transition"], {"sqlName": "tCountTransition", "meos": "temporal_tcount_transfn"})
         self.assertEqual(e["combine"], {"sqlName": "tcount_combinefn", "meos": "temporal_tcount_combinefn"})
         self.assertEqual(e["final"], {"sqlName": "tint_tagg_finalfn", "meos": "temporal_tagg_finalfn"})
+
+    def _supports(self, idl):
+        """The role each signature states, as #_roles of tests/test_typesupport.py reads the
+        marks of #attach_type_support."""
+        return {
+            (s["sqlName"], tuple(s["args"])): s.get("aggregateSupport")
+            for f in idl["functions"]
+            for s in f["sqlSignatures"]
+        }
+
+    # The four cases of #TypeSupportTest that apply to a mark read from the aggregates.
+    def test_each_signature_an_aggregate_names_states_its_role(self):
+        called = _fn("temporal_duration", "duration", [{"args": ["tfloat"], "ret": "interval"}])
+        idl, _ = self._attach(AGGREGATES, [*FUNCTIONS, called])
+        roles = self._supports(idl)
+        self.assertEqual(roles[("tCountTransition", ("internal", "tgeompoint"))], "transition")
+        self.assertEqual(roles[("tcount_combinefn", ("internal", "internal"))], "combine")
+        self.assertEqual(roles[("tint_tagg_finalfn", ("internal",))], "final")
+        self.assertEqual(roles[("stbox_extent_transfn", ("stbox", "tgeompoint"))], "transition")
+        self.assertIsNone(roles[("duration", ("tfloat",))])
+
+    def test_a_signature_no_aggregate_names_states_no_role(self):
+        unused = _fn("temporal_tagg_finalfn", "tCount", [{"args": ["internal"], "ret": "ttext", "sqlName": "unused"}])
+        idl, _ = self._attach(AGGREGATES, [*FUNCTIONS, unused])
+        self.assertIsNone(self._supports(idl)[("unused", ("internal",))])
+
+    def test_a_rerun_restates_the_role(self):
+        idl, _ = self._attach(AGGREGATES)
+        first = self._supports(idl)
+        for f in idl["functions"]:
+            for s in f["sqlSignatures"]:
+                s["aggregateSupport"] = "serialize"
+        idl, _ = attach_aggregates(idl, self.sql)
+        self.assertEqual(self._supports(idl), first)
+
+    def test_a_signature_named_in_two_roles_stops_the_catalog(self):
+        both = AGGREGATES + "CREATE AGGREGATE other(internal) (SFUNC = tcount_combinefn, STYPE = internal);\n"
+        with self.assertRaisesRegex(ValueError, "combine function of another aggregate"):
+            self._attach(both)
 
     def test_a_role_over_postgresql_memory_names_no_meos_function(self):
         e = self._entries()[("tCount", ("tgeompoint",))]
