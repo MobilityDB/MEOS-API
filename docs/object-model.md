@@ -131,7 +131,7 @@ base type MEOS adds reaches the model with no edit to the file.
 `NSegment`, `RaQuet` and `JsonPath` are the MeosTypes no membership
 predicate admits; the model states them, and the same gate states that it
 does. `PCSchema`, `Raster`, `RTree`, `RTreeNNCursor`, `SPTree`, `SPNNCursor`,
-`MeosArray` and `SkipList` go further: MEOS
+`MeosArray`, `SkipList` and `SpanStats` go further: MEOS
 registers them in no enum at all, and they say so with a null `temptype`
 rather than by leaving the field out. To a binding a pointer to a struct
 is one thing — an instance it holds and calls through — whether MEOS

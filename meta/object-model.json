@@ -985,6 +985,15 @@
           ],
           "temptype": null,
           "doc": "The state of a temporal aggregate, the value every transition and combine function of a temporal aggregate takes and answers and taggstate_serialize and taggstate_deserialize write and read. MEOS registers it in no enum, so it names no temptype."
+        },
+        "SpanStats": {
+          "kind": "leaf",
+          "parent": "Value",
+          "prefixes": [
+            "span_stats"
+          ],
+          "temptype": null,
+          "doc": "The statistics of an array of spans: the histograms of their bounds and of their lengths, from which the share of the spans that satisfy an operator is estimated. MEOS registers it in no enum, so it names no temptype."
         }
       }
     }
