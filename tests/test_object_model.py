@@ -1361,8 +1361,32 @@ class AttachTests(unittest.TestCase):
                 "SPNNCursor",
                 "MeosArray",
                 "SkipList",
+                "SpanStats",
             },
         )
+
+    def test_the_statistics_of_spans_are_a_class_and_not_methods_of_a_span(self):
+        # span_stats_make takes an array of spans, so as a method of Span it
+        # would have one span where MEOS reads several.
+        om = attach_object_model(
+            {
+                "functions": [
+                    self._signature(
+                        "span_stats_make",
+                        "SpanStats *",
+                        [("spans", "const Span *"), ("count", "int"), ("nbins", "int")],
+                    ),
+                    self._signature("span_stats_free", "void", [("stats", "SpanStats *")]),
+                    self._signature("span_width", "double", [("s", "const Span *")]),
+                ],
+                "structs": [{"name": "Span", "fields": []}, {"name": "SpanStats", "fields": []}],
+            },
+            MODEL,
+            None,
+        )["objectModel"]
+        self.assertEqual(om["classes"]["SpanStats"]["cType"], "SpanStats")
+        self.assertEqual({m["ooName"] for m in om["classes"]["SpanStats"]["methods"]}, {"make", "free"})
+        self.assertEqual({m["function"] for m in om["classes"]["Span"]["methods"]}, {"span_width"})
 
     def test_the_aggregate_state_is_a_class_and_numeric_is_none(self):
         # A SkipList is what every temporal aggregate's transition function
