@@ -257,8 +257,17 @@ def _candidates(model: dict) -> list:
             prefs = list(spec.get("prefixes", []))
             if spec["kind"] == "leaf":
                 prefs += _COMPANION_PREFIX_ALIASES.get(name, [name.lower()])
+            # A class reached by the functions of several families that have the
+            # same members states the suffix each family's members carry, as the
+            # members of a value box carry the value type (#_value_box_suffix):
+            # `tspatial_stats_make` is NDStats.make and `geo_stats_make`
+            # NDStats.makeGeo.
+            suffixes = spec.get("memberSuffixes", {})
             for pref in prefs:
-                out.append((pref, {"class": name, "scope": "companion", "axis": fam.lower()}))
+                target = {"class": name, "scope": "companion", "axis": fam.lower()}
+                if pref in suffixes:
+                    target["memberSuffix"] = suffixes[pref]
+                out.append((pref, target))
     # The bounding box of a leaf's values: a `bbox` relation of the algebra
     # (TNumber -> TBox) makes `<leaf prefix>box` a prefix of the box class for
     # each leaf below its source, so `tintbox_expand` is a TBox member, named
@@ -1830,7 +1839,8 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
             "scope": tgt["scope"],
             "backing": name,
             "ooName": (_ever_always_ooname(name, cls, tgt) if tgt.get("everAlways") else _ooname(name, cls, pref))
-            + (_value_box_suffix(tgt["valueToken"]) if tgt.get("valueToken") else ""),
+            + (_value_box_suffix(tgt["valueToken"]) if tgt.get("valueToken") else "")
+            + tgt.get("memberSuffix", ""),
         }
         if _oo_excluded(fn, role):
             method["ooExclude"] = True

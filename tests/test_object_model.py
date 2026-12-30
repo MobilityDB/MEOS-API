@@ -1362,6 +1362,8 @@ class AttachTests(unittest.TestCase):
                 "MeosArray",
                 "SkipList",
                 "SpanStats",
+                "TemporalStats",
+                "NDStats",
             },
         )
 
@@ -1387,6 +1389,41 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(om["classes"]["SpanStats"]["cType"], "SpanStats")
         self.assertEqual({m["ooName"] for m in om["classes"]["SpanStats"]["methods"]}, {"make", "free"})
         self.assertEqual({m["function"] for m in om["classes"]["Span"]["methods"]}, {"span_width"})
+
+    def test_the_statistics_of_temporal_and_spatial_values_are_classes(self):
+        # The functions of NDStats come in two families with the same members, so
+        # those of geometries and geographies carry a suffix, and a binding whose
+        # language has no overloading holds each of them.
+        om = attach_object_model(
+            {
+                "functions": [
+                    self._signature("temporal_stats_make", "TemporalStats *", [("temparr", "Temporal **")]),
+                    self._signature("temporal_stats_time", "SpanStats *", [("stats", "const TemporalStats *")]),
+                    self._signature("tspatial_stats_make", "NDStats *", [("temparr", "Temporal **")]),
+                    self._signature("tspatial_stats_free", "void", [("stats", "NDStats *")]),
+                    self._signature("geo_stats_make", "NDStats *", [("geoarr", "const GSERIALIZED **")]),
+                    self._signature("geo_stats_free", "void", [("stats", "NDStats *")]),
+                ],
+                "structs": [{"name": n, "fields": []} for n in ("TemporalStats", "SpanStats", "NDStats")],
+            },
+            MODEL,
+            None,
+        )["objectModel"]
+        names = {c: {m["function"]: m["ooName"] for m in s["methods"]} for c, s in om["classes"].items()}
+        self.assertEqual(
+            names,
+            {
+                "TemporalStats": {"temporal_stats_make": "make", "temporal_stats_time": "time"},
+                "NDStats": {
+                    "tspatial_stats_make": "make",
+                    "tspatial_stats_free": "free",
+                    "geo_stats_make": "makeGeo",
+                    "geo_stats_free": "freeGeo",
+                },
+            },
+        )
+        self.assertEqual(om["classes"]["TemporalStats"]["cType"], "TemporalStats")
+        self.assertEqual(om["classes"]["NDStats"]["cType"], "NDStats")
 
     def test_the_aggregate_state_is_a_class_and_numeric_is_none(self):
         # A SkipList is what every temporal aggregate's transition function

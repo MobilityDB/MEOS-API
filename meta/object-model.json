@@ -994,6 +994,28 @@
           ],
           "temptype": null,
           "doc": "The statistics of an array of spans: the histograms of their bounds and of their lengths, from which the share of the spans that satisfy an operator is estimated. MEOS registers it in no enum, so it names no temptype."
+        },
+        "TemporalStats": {
+          "kind": "leaf",
+          "parent": "Value",
+          "prefixes": [
+            "temporal_stats"
+          ],
+          "temptype": null,
+          "doc": "The statistics of an array of temporal values: the SpanStats of their time spans, which time answers, and, for temporal numbers, the one of their value spans, which value answers. MEOS registers it in no enum, so it names no temptype."
+        },
+        "NDStats": {
+          "kind": "leaf",
+          "parent": "Value",
+          "prefixes": [
+            "tspatial_stats",
+            "geo_stats"
+          ],
+          "memberSuffixes": {
+            "geo_stats": "Geo"
+          },
+          "temptype": null,
+          "doc": "The statistics of the space of an array of spatiotemporal values, or of geometries or geographies: the multidimensional histogram of their boxes, whose cells histogram answers. The functions of the two families have the same members, so that those of geometries and geographies carry the suffix Geo: make takes temporal values and makeGeo geometries. MEOS registers it in no enum, so it names no temptype."
         }
       }
     }
