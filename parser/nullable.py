@@ -38,7 +38,7 @@ _PARAM = re.compile(
 _TAG = re.compile(r"(?<![\w@])@nullable\b")
 # The @freed and @borrowed tags of a @param entry, read by #attach_ownership of
 # parser/ownership.py and removed, as @nullable is, from the description a binding shows.
-_FREED_TAG = re.compile(r"(?<![\w@])@(?:freed|borrowed)\b")
+_FREED_TAG = re.compile(r"(?<![\w@])@(?:freed\b(?:\{\w+\})?|borrowed\b)")
 
 
 def extract_nullable(meos_root: str | Path) -> dict[str, list[str]]:

@@ -209,7 +209,8 @@ def main():
         f"      ownership: {own['caller']} caller-owned results ({own['releasedBy']} "
         f"released by their type's function), {own['borrowed']} borrowed; "
         f"{own['freed']} freed, {own['replaced']} replaced, "
-        f"{own['mutated']} mutated and {own['borrowedParams']} borrowed parameters",
+        f"{own['mutated']} mutated and {own['borrowedParams']} borrowed parameters, "
+        f"{own['conditional']} on a bool parameter",
         file=sys.stderr,
     )
     for t, fns in sorted(own["several"].items()):
