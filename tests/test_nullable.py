@@ -152,10 +152,13 @@ class NullableTests(unittest.TestCase):
 
     def test_param_docs_leave_out_the_tag(self):
         """The description #test_extracts_only_tagged_params reads, without the
-        tag."""
+        tag, and without the ``*`` of the line it continues on."""
         docs = extract_param_docs(self.tmp.name)
         self.assertEqual(docs["jsonb_set_lax"]["newjb"], "New value")
-        self.assertNotIn("@nullable", docs["jsonb_set_lax"]["handle_null"])
+        self.assertEqual(
+            docs["jsonb_set_lax"]["handle_null"],
+            "Null value treatment, one of the four names the function accepts",
+        )
 
     def test_reads_the_arrays_whose_elements_may_be_null(self):
         """The @nullable_elements tag, on a continuation line and beside @nullable,

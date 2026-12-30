@@ -48,6 +48,12 @@ _ELEMENTS_TAG = re.compile(r"(?<![\w@])@nullable_elements\b")
 _FREED_TAG = re.compile(r"(?<![\w@])@(?:freed\b(?:\{\w+\})?|borrowed\b)")
 
 
+def _comment_text(text: str) -> str:
+    """The words of a piece of a Doxygen block on one line, the leading ``*`` of each
+    line removed and the whitespace collapsed."""
+    return " ".join(" ".join(ln.strip().lstrip("*") for ln in text.splitlines()).split())
+
+
 def _tagged_params(meos_root: str | Path, tag: re.Pattern[str]) -> dict[str, list[str]]:
     """Return ``{function: [params]}``, the parameters whose ``@param`` entry carries
     the tag, from the MEOS C sources (#doxygen_sources)."""
@@ -79,8 +85,9 @@ def extract_nullable_elements(meos_root: str | Path) -> dict[str, list[str]]:
 
 def extract_param_docs(meos_root: str | Path) -> dict[str, dict[str, str]]:
     """Return ``{function: {parameter: description}}`` from the MEOS C Doxygen, the
-    ``@param`` text #extract_nullable reads, whitespace collapsed and the @nullable,
-    @nullable_elements, @freed and @borrowed tags removed, over the same files."""
+    ``@param`` text #extract_nullable reads, on one line (#_comment_text) and the
+    @nullable, @nullable_elements, @freed and @borrowed tags removed, over the same
+    files."""
     out: dict[str, dict[str, str]] = {}
     for f in doxygen_sources(meos_root):
         txt = Path(f).read_text(errors="ignore")
@@ -90,7 +97,7 @@ def extract_param_docs(meos_root: str | Path) -> dict[str, dict[str, str]]:
                 desc = pm.group("desc")
                 for tag in (_TAG, _ELEMENTS_TAG, _FREED_TAG):
                     desc = tag.sub("", desc)
-                desc = " ".join(desc.split())
+                desc = _comment_text(desc)
                 for p in (n.strip() for n in pm.group("names").split(",")):
                     if p:
                         docs.setdefault(p, desc)
@@ -133,8 +140,8 @@ _BRIEF = re.compile(r"@brief\s+(?P<text>.*?)(?=\n\s*\*\s*@|\n\s*\*\s*\n|\*/|\Z)"
 
 def extract_briefs(meos_root: str | Path) -> dict[str, str]:
     """Return ``{function: brief}`` from the MEOS C Doxygen, the ``@brief`` of the block
-    #extract_param_docs reads, whitespace collapsed and the leading ``*`` of each line
-    removed, over the same files; a function documented twice keeps its first brief."""
+    #extract_param_docs reads, on one line (#_comment_text), over the same files; a
+    function documented twice keeps its first brief."""
     out: dict[str, str] = {}
     for f in doxygen_sources(meos_root):
         txt = Path(f).read_text(errors="ignore")
@@ -142,8 +149,7 @@ def extract_briefs(meos_root: str | Path) -> dict[str, str]:
             bm = _BRIEF.search(m.group("doc"))
             if not bm:
                 continue
-            text = " ".join(ln.strip().lstrip("*").strip() for ln in bm.group("text").splitlines())
-            text = " ".join(text.split())
+            text = _comment_text(bm.group("text"))
             if text:
                 out.setdefault(m.group("name"), text)
     return out
