@@ -120,6 +120,49 @@ value_finalfn(State *state)
 }
 
 /**
+ * @ingroup meos_temporal
+ * @brief Append an instant to a value
+ * @param[in,out] temp Value @freed{expand}
+ * @param[in] inst Instant
+ * @param[in] expand True when reserving space
+ */
+Temporal *
+value_append(Temporal *temp, const Instant *inst, bool expand)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Append an instant to a sequence
+ * @param[in,out] seq Sequence @freed{expand}
+ * @param[in] expand True when reserving space
+ */
+Temporal *
+sequence_append(Sequence *seq, bool expand)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Close a file
+ * @param[in] file File @freed{last}
+ * @param[in] last True for its last reader
+ */
+void
+file_close(File *file, bool last)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Open a file
+ */
+File *
+file_open(void)
+{
+}
+
+/**
  * @ingroup meos_misc
  * @brief Return the context of the thread
  * @return The context of the thread, which the library destroys @borrowed
@@ -166,6 +209,14 @@ IDL = {
         _function("value_transfn", "State *", [_param("state", "State *"), _param("temp", "const Temporal *")]),
         _function("walk_close", "Temporal **", [_param("state", "State *"), _param("count", "int *")]),
         _function("value_finalfn", "Temporal *", [_param("state", "State *")]),
+        _function(
+            "value_append",
+            "Temporal *",
+            [_param("temp", "Temporal *"), _param("inst", "const Instant *"), _param("expand", "bool")],
+        ),
+        _function("sequence_append", "Temporal *", [_param("seq", "Sequence *"), _param("expand", "bool")]),
+        _function("file_close", "void", [_param("file", "File *"), _param("last", "bool")]),
+        _function("file_open", "File *", []),
         _function("library_context", "Context *", []),
         _function("cursor_open", "Cursor *", [_param("tree", "const Tree *"), _param("query", "const Box *")]),
     ]
@@ -221,8 +272,30 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(self.entry("value_finalfn", "state")["ownership"], "freed")
         self.assertEqual(self.fn["value_finalfn"]["ownership"], "caller")
 
+    def test_an_argument_replaced_on_a_bool_parameter_names_it(self):
+        """The conditional tag beside #test_an_inout_argument_of_the_result_type_is_replaced,
+        for a result of the argument's type and for one of its general type."""
+        for fn, arg in (("value_append", "temp"), ("sequence_append", "seq")):
+            self.assertEqual(self.entry(fn, arg)["ownership"], "replaced")
+            self.assertEqual(self.entry(fn, arg)["ownershipWhen"], "expand")
+            self.assertNotIn("ownership", self.entry(fn, "expand"))
+        self.assertNotIn("ownershipWhen", self.entry("value_transfn", "state"))
+        self.assertEqual(self.counts["conditional"], 3)
+
+    def test_a_function_that_may_keep_its_argument_releases_no_type(self):
+        self.assertEqual(self.entry("file_close", "file")["ownership"], "freed")
+        self.assertEqual(self.entry("file_close", "file")["ownershipWhen"], "last")
+        self.assertNotIn("releasedBy", self.fn["file_open"])
+
+    def test_a_tag_naming_no_bool_parameter_is_refused(self):
+        idl = copy.deepcopy(IDL)
+        next(f for f in idl["functions"] if f["name"] == "value_append")["params"][2]["canonical"] = "int"
+        with self.assertRaisesRegex(ValueError, "value_append"):
+            attach_ownership(idl, self.tmp.name)
+
     def test_the_tag_leaves_the_parameter_description(self):
         docs = extract_param_docs(self.tmp.name)
+        self.assertEqual(docs["value_append"]["temp"], "Value")
         self.assertEqual(docs["value_arr_free"]["arr"], "Array")
         self.assertEqual(docs["cursor_open"]["tree"], "Tree the cursor reads until it is closed")
 

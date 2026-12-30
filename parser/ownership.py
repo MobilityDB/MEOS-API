@@ -35,6 +35,14 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   call (#temporal_append_tinstant, the transition functions of the aggregates); otherwise
   the call modifies the argument in place and the caller keeps it (``"mutated"``), as
   #reachabilitystate_close keeps its state until #reachabilitystate_free.
+- **When the call takes the parameter over** (``params[].ownershipWhen``). ``@freed{expand}``
+  names the ``bool`` parameter the call frees the argument on: #temporal_append_tinstant
+  answers a value that replaces its argument when ``expand`` is true and the call succeeds;
+  otherwise the caller keeps the argument and releases it beside the result. The field stands
+  beside ``"freed"`` or ``"replaced"``, the latter for a ``@param[in,out]`` argument of a
+  function returning a pointer, whichever subtype of its type the result is
+  (#tsequence_append_tinstant answers a ``Temporal *``). Without the field the ownership
+  holds at every call.
 - **A parameter the result reads** (``params[].ownership`` ``"borrowed"``). A ``@borrowed``
   tag inside a ``@param`` entry marks an argument the value the call makes stores and
   reads until it is released: the caller keeps the argument and releases it no sooner than
@@ -50,8 +58,9 @@ from pathlib import Path
 from parser.nullable import _PARAM
 from parser.outparam import _FUNC, doxygen_sources
 
-# The @freed tag inside a @param entry, of the argument the call frees.
-_FREED = re.compile(r"(?<![\w@])@freed\b")
+# The @freed tag inside a @param entry, of the argument the call frees, with the bool
+# parameter it is freed on when the tag names one (@freed{expand}).
+_FREED = re.compile(r"(?<![\w@])@freed\b(?:\{(?P<when>\w+)\})?")
 # The @return entry of a Doxygen block, up to the next command, and the @borrowed tag ending it.
 _RETURN = re.compile(r"@returns?\b(?P<desc>.*?)(?=\n\s*\*?\s*@\w|\Z)", re.S)
 _BORROWED = re.compile(r"(?<![\w@])@borrowed\b")
@@ -155,12 +164,12 @@ def result_release(
     return None
 
 
-def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[str]]]:
+def extract_param_directions(meos_root: str | Path) -> dict[str, dict]:
     """Return ``{function: {"inout": {parameter}, "freed": {parameter}, "borrowed":
-    {parameter}}}``: the parameters MEOS documents as ``@param[in,out]`` and those whose
-    entry carries ``@freed`` or ``@borrowed``, read by the @param reader #extract_nullable
-    shares."""
-    out: dict[str, dict[str, set[str]]] = {}
+    {parameter}, "when": {parameter: bool parameter}}}``: the parameters MEOS documents as
+    ``@param[in,out]`` and those whose entry carries ``@freed`` or ``@borrowed``, read by the
+    @param reader #extract_nullable shares, and the parameter a ``@freed{name}`` names."""
+    out: dict[str, dict] = {}
     for f in doxygen_sources(meos_root):
         txt = Path(f).read_text(errors="ignore")
         for m in _FUNC.finditer(txt):
@@ -168,7 +177,8 @@ def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[s
                 kinds = []
                 if pm.group("dir").replace(" ", "") == "in,out":
                     kinds.append("inout")
-                if _FREED.search(pm.group("desc")):
+                fm = _FREED.search(pm.group("desc"))
+                if fm:
                     kinds.append("freed")
                 if _BORROWED.search(pm.group("desc")):
                     kinds.append("borrowed")
@@ -176,6 +186,8 @@ def extract_param_directions(meos_root: str | Path) -> dict[str, dict[str, set[s
                     for k in kinds:
                         if p:
                             out.setdefault(m.group("name"), {}).setdefault(k, set()).add(p)
+                    if p and fm and fm.group("when"):
+                        out[m.group("name")].setdefault("when", {})[p] = fm.group("when")
     return out
 
 
@@ -203,7 +215,9 @@ def releasers(idl: dict, directions: dict) -> tuple[dict[str, str], dict[str, li
         if f["returnType"]["canonical"].strip() != "void":
             continue
         pointers = [p for p in f.get("params") or [] if _is_pointer(p["canonical"])]
-        freed = directions.get(f["name"], {}).get("freed", set())
+        d = directions.get(f["name"], {})
+        # A function that may keep its argument releases no type
+        freed = d.get("freed", set()) - d.get("when", {}).keys()
         if len(pointers) == 1 and pointers[0]["name"] in freed:
             found.setdefault(_bare(pointers[0]["canonical"]), []).append(f["name"])
     single = {t: fns[0] for t, fns in found.items() if len(fns) == 1}
@@ -215,7 +229,8 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     """Record, per function, the ownership of its pointer result (``ownership``), the
     function releasing it when MEOS states one (``releasedBy``), what releases a
     caller-owned result whole (``release``), and the ownership of each
-    ``@freed`` or ``@param[in,out]`` pointer parameter (``params[].ownership``). Returns
+    ``@freed`` or ``@param[in,out]`` pointer parameter (``params[].ownership``), with the
+    ``bool`` parameter it depends on (``params[].ownershipWhen``). Returns
     ``(idl, counts)``, the types stated by more than one releaser under ``several`` and
     the caller-owned result types no rule releases whole under ``unreleased``."""
     directions = extract_param_directions(meos_root)
@@ -235,6 +250,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
         "freed": 0,
         "replaced": 0,
         "mutated": 0,
+        "conditional": 0,
         "borrowedParams": 0,
         "several": several,
         "free": 0,
@@ -265,7 +281,16 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
         for p in f.get("params") or []:
             if not _is_pointer(p["canonical"]):
                 continue
-            if p["name"] in d.get("freed", ()):
+            when = d.get("when", {}).get(p["name"])
+            if when:
+                flag = next((q for q in f["params"] if q["name"] == when), None)
+                if flag is None or flag["canonical"] not in ("bool", "_Bool"):
+                    raise ValueError(f"{f['name']}: @freed{{{when}}} of {p['name']} names no bool parameter")
+                replaces = p["name"] in d.get("inout", ()) and _is_pointer(rt["canonical"])
+                p["ownership"] = "replaced" if replaces else "freed"
+                p["ownershipWhen"] = when
+                counts["conditional"] += 1
+            elif p["name"] in d.get("freed", ()):
                 p["ownership"] = "freed"
             elif p["name"] in d.get("inout", ()):
                 same = _bare(p["canonical"]) == _bare(rt["canonical"])
