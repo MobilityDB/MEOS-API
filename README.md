@@ -144,6 +144,10 @@ A typical function entry looks like this:
 }
 ```
 
+A parameter whose array may hold `NULL` elements states `"nullableElements": true`, read
+from the `@nullable_elements` tag of its Doxygen entry; a binding refuses a `NULL` element
+of every other array.
+
 `file` names the declaring header and `include` its path under the parsed include
 directory, which for the installed headers is the path a binding `#include`s it by
 (`pointcloud/pgsql_compat.h` for a header MobilityDB installs in a subdirectory).

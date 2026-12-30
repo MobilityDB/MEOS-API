@@ -25,7 +25,7 @@ from parser.extractors import find_unlisted_foreign_structs
 from parser.families import all_families, use_headers_dir
 from parser.header_types import reconcile
 from parser.indexsearch import attach_index_search, attach_operators
-from parser.nullable import attach_function_docs, extract_param_docs, merge_nullable
+from parser.nullable import attach_function_docs, extract_param_docs, merge_nullable, merge_nullable_elements
 from parser.nullresult import attach_null_result
 from parser.object_model import attach_object_model, find_mobilitydb_src
 from parser.outparam import extract_param_names, merge_outparams
@@ -190,6 +190,8 @@ def main():
     _doxy_root = _src_root if (_src_root / "src").is_dir() else HEADERS_DIR.parent
     idl, nn = merge_nullable(idl, _doxy_root)
     print(f"      nullable params from Doxygen `@nullable`: {nn}", file=sys.stderr)
+    idl, nne = merge_nullable_elements(idl, _doxy_root)
+    print(f"      arrays with NULL elements from Doxygen `@nullable_elements`: {nne}", file=sys.stderr)
     idl, ndoc = attach_function_docs(idl, _doxy_root)
     print(f"      function docs from Doxygen `@brief`: {ndoc}", file=sys.stderr)
     _param_docs = extract_param_docs(_doxy_root)

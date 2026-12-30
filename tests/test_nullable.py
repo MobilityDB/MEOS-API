@@ -14,7 +14,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from parser.nullable import attach_function_docs, extract_briefs, extract_nullable, extract_param_docs, merge_nullable
+from parser.nullable import (
+    attach_function_docs,
+    extract_briefs,
+    extract_nullable,
+    extract_nullable_elements,
+    extract_param_docs,
+    merge_nullable,
+    merge_nullable_elements,
+)
 
 SAMPLE = """
 /**
@@ -70,6 +78,20 @@ jsonb_set_lax(const Jsonb *jb, const Jsonb *newjb, const text *handle_null,
   return NULL;
 }
 #endif /* MEOS */
+
+/**
+ * @brief Extract the value at a path
+ * @param[in] jb JSONB value
+ * @param[in] path_elems Array of keys, the path to
+ * the value @nullable_elements
+ * @param[in] keys Array of keys @nullable @nullable_elements
+ * @param[in] path_len Number of elements in the array
+ */
+Jsonb *
+jsonb_extract_path(const Jsonb *jb, text **path_elems, text **keys, int path_len)
+{
+  return NULL;
+}
 """
 
 
@@ -135,6 +157,26 @@ class NullableTests(unittest.TestCase):
         self.assertEqual(docs["jsonb_set_lax"]["newjb"], "New value")
         self.assertNotIn("@nullable", docs["jsonb_set_lax"]["handle_null"])
 
+    def test_reads_the_arrays_whose_elements_may_be_null(self):
+        """The @nullable_elements tag, on a continuation line and beside @nullable,
+        which it does not state, as #test_reads_the_tag_inside_the_param_entry reads
+        @nullable."""
+        self.assertEqual(extract_nullable_elements(self.tmp.name), {"jsonb_extract_path": ["path_elems", "keys"]})
+        self.assertEqual(extract_nullable(self.tmp.name)["jsonb_extract_path"], ["keys"])
+        docs = extract_param_docs(self.tmp.name)["jsonb_extract_path"]
+        self.assertNotIn("@nullable_elements", docs["path_elems"])
+        self.assertEqual(docs["keys"], "Array of keys")
+
+    def test_states_nullable_elements_on_the_parameter(self):
+        """The field on the parameters of the signature alone, as
+        #test_merge_only_existing_params holds shape.nullable to them."""
+        idl = {"functions": [{"name": "jsonb_extract_path", "params": [{"name": "jb"}, {"name": "path_elems"}]}]}
+        idl, n = merge_nullable_elements(idl, self.tmp.name)
+        self.assertEqual(
+            idl["functions"][0]["params"], [{"name": "jb"}, {"name": "path_elems", "nullableElements": True}]
+        )
+        self.assertEqual(n, 1)
+
     def test_merge_only_existing_params(self):
         idl = {
             "functions": [
@@ -155,7 +197,7 @@ class NullableTests(unittest.TestCase):
         briefs = extract_briefs(self.tmp.name)
         self.assertEqual(briefs["temporal_as_mfjson"], "Return the MF-JSON representation")
         self.assertEqual(briefs["jsonb_set_lax"], "Replace a value at a path")
-        self.assertEqual(len(briefs), 4)
+        self.assertEqual(len(briefs), 5)
 
     def test_function_docs_keep_a_doc_the_meta_states(self):
         idl = {
