@@ -156,6 +156,13 @@ class CategoryTests(unittest.TestCase):
         self.assertEqual(c["meos_initialize"], "lifecycle")
         self.assertEqual(c["rtree_insert"], "index")
 
+    def test_a_format_of_the_inout_group_is_io(self):
+        """`_as_` and `_from_` name both a format and a conversion: the group tells them apart."""
+        svg = fn("geo_as_svg", "char *", ("const struct Geo *", "gs"))
+        self.assertEqual(classify_category(dict(svg, group="meos_geo_base_inout")), "io")
+        self.assertEqual(classify_category(dict(svg, group="meos_geo_base_conversion")), "conversion")
+        self.assertEqual(classify_category(svg), "conversion")
+
 
 class TypeEncodingTests(unittest.TestCase):
     def setUp(self):

@@ -446,7 +446,9 @@ def classify_category(fn: dict) -> str:
     if _SETOP_RE.match(name):
         return "setop"
     if _CONVERSION_RE.search(name):
-        return "conversion"
+        # The two share their names (``_as_``, ``_from_``): the doxygen group tells a value
+        # written in a format, ``geo_as_svg``, from one turned into another type
+        return "io" if (fn.get("group") or "").endswith("_inout") else "conversion"
     if _ACCESSOR_RE.search(name):
         return "accessor"
     return "transformation"
