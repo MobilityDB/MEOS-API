@@ -62,6 +62,26 @@ list_destroy_all(List *list)
 
 /**
  * @ingroup meos_temporal
+ * @brief Free the summary of an array of numbers
+ * @param[in] summary Summary @freed
+ */
+void
+number_summary_free(Summary *summary)
+{
+}
+
+/**
+ * @ingroup meos_temporal
+ * @brief Free the summary of an array of points
+ * @param[in] summary Summary @freed
+ */
+void
+point_summary_free(Summary *summary)
+{
+}
+
+/**
+ * @ingroup meos_temporal
  * @brief Build a tree
  */
 Tree *
@@ -203,6 +223,11 @@ IDL = {
         _function("value_arr_free", "void", [_param("arr", "Value *"), _param("count", "int")]),
         _function("list_destroy", "void", [_param("list", "List *")]),
         _function("list_destroy_all", "void", [_param("list", "List *")]),
+        _function("number_summary_free", "void", [_param("summary", "Summary *")]),
+        _function("point_summary_free", "void", [_param("summary", "Summary *")]),
+        _function("number_summary_make", "Summary *", []),
+        _function("point_summary_make", "Summary *", []),
+        _function("summary_merge", "Summary *", []),
         _function("tree_make", "Tree *", []),
         _function("type_name", "const char *", [_param("type", "int")]),
         _function("list_make", "List *", []),
@@ -256,6 +281,18 @@ class OwnershipTests(unittest.TestCase):
     def test_a_type_with_two_releasers_states_none(self):
         self.assertNotIn("releasedBy", self.fn["list_make"])
         self.assertEqual(self.counts["several"]["List *"], ["list_destroy", "list_destroy_all"])
+
+    def test_a_type_each_family_frees_is_released_by_the_function_of_the_family(self):
+        """The releasers of two families, beside #test_a_type_with_two_releasers_states_none,
+        whose releasers do different things."""
+        for family in ("number", "point"):
+            made = self.fn[f"{family}_summary_make"]
+            self.assertEqual(made["releasedBy"], f"{family}_summary_free")
+            self.assertEqual(made["release"], f"{family}_summary_free")
+        # A result of neither family states none
+        self.assertNotIn("releasedBy", self.fn["summary_merge"])
+        self.assertNotIn("release", self.fn["summary_merge"])
+        self.assertNotIn("Summary *", self.counts["several"])
 
     def test_a_freed_argument_beside_a_count_still_names_the_releaser(self):
         self.assertEqual(self.entry("value_arr_free", "arr")["ownership"], "freed")

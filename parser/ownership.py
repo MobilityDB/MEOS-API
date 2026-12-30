@@ -15,7 +15,9 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   the tag to the code. A public ``void`` function whose only pointer parameter is ``@freed``
   releases that type: #rtree_free, #geomval_arr_free with its count. A type stated by more
   than one such function (#meos_array_destroy beside #meos_array_destroy_free) has no single
-  releaser and is reported.
+  releaser and is reported, unless each is the ``free`` of a family of functions
+  (#tspatial_stats_free beside #geo_stats_free): a result of a family is then released by the
+  function of that family (#family_releaser).
 - **What releases a caller-owned result** (``release``). The function stated by
   ``releasedBy`` when it takes the pointer alone; otherwise, when the value is one
   allocation, the function MEOS states as freeing any memory it returns, a one-pointer
@@ -225,13 +227,30 @@ def releasers(idl: dict, directions: dict) -> tuple[dict[str, str], dict[str, li
     return single, several
 
 
+def release_alike(fns: list[str]) -> bool:
+    """Whether releasers of one type end with the same word, as #family_releaser states."""
+    return len({fn.rsplit("_", 1)[-1] for fn in fns}) == 1
+
+
+def family_releaser(fname: str, fns: list[str]) -> str | None:
+    """The function of ``fns``, the releasers of one type as #releasers reports them, that
+    belongs to the family of ``fname``. Functions that end with the same word release alike,
+    each for the family its name states before that word: #tspatial_stats_make is released by
+    #tspatial_stats_free and #geo_stats_make by #geo_stats_free. Functions that end with
+    different words do different things (#meos_array_destroy keeps the elements that
+    #meos_array_destroy_free frees), and none is chosen."""
+    if not release_alike(fns):
+        return None
+    return next((fn for fn in fns if fname.startswith(fn.rsplit("_", 1)[0] + "_")), None)
+
+
 def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     """Record, per function, the ownership of its pointer result (``ownership``), the
     function releasing it when MEOS states one (``releasedBy``), what releases a
     caller-owned result whole (``release``), and the ownership of each
     ``@freed`` or ``@param[in,out]`` pointer parameter (``params[].ownership``), with the
     ``bool`` parameter it depends on (``params[].ownershipWhen``). Returns
-    ``(idl, counts)``, the types stated by more than one releaser under ``several`` and
+    ``(idl, counts)``, the types whose releasers do different things under ``several`` and
     the caller-owned result types no rule releases whole under ``unreleased``."""
     directions = extract_param_directions(meos_root)
     borrowed = extract_borrowed_results(meos_root)
@@ -252,7 +271,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
         "mutated": 0,
         "conditional": 0,
         "borrowedParams": 0,
-        "several": several,
+        "several": {t: fns for t, fns in several.items() if not release_alike(fns)},
         "free": 0,
         "unreleased": {},
     }
@@ -265,7 +284,8 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
             else:
                 f["ownership"] = "caller"
                 counts["caller"] += 1
-                by = release.get(_bare(rt["canonical"]))
+                t = _bare(rt["canonical"])
+                by = release.get(t) or family_releaser(f["name"], several.get(t, []))
                 if by:
                     f["releasedBy"] = by
                     counts["releasedBy"] += 1
@@ -275,7 +295,6 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
                     if how == whole:
                         counts["free"] += 1
                 else:
-                    t = _bare(rt["canonical"])
                     counts["unreleased"][t] = counts["unreleased"].get(t, 0) + 1
         d = directions.get(f["name"], {})
         for p in f.get("params") or []:
