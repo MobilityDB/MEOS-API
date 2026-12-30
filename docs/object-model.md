@@ -131,7 +131,7 @@ base type MEOS adds reaches the model with no edit to the file.
 `NSegment`, `RaQuet` and `JsonPath` are the MeosTypes no membership
 predicate admits; the model states them, and the same gate states that it
 does. `PCSchema`, `Raster`, `RTree`, `RTreeNNCursor`, `SPTree`, `SPNNCursor`,
-`MeosArray`, `SkipList` and `SpanStats` go further: MEOS
+`MeosArray`, `SkipList`, `SpanStats`, `TemporalStats` and `NDStats` go further: MEOS
 registers them in no enum at all, and they say so with a null `temptype`
 rather than by leaving the field out. To a binding a pointer to a struct
 is one thing — an instance it holds and calls through — whether MEOS
@@ -289,7 +289,10 @@ such prefix is a prefix of the box class, and the member is named with the
 leaf's value type, its class name without the `T`: `tintbox_expand` is
 `TBox.expandInt`, `tfloatbox_expand` `TBox.expandFloat`, `tbigintbox_value_tiles`
 `TBox.valueTilesBigint`. The int, float and bigint forms all take a number, so
-the suffix is what keeps them apart in a binding without overloading.
+the suffix is what keeps them apart in a binding without overloading. A class
+reached by the functions of several families that have the same members states
+their suffixes in `memberSuffixes`: `tspatial_stats_make` is `NDStats.make` and
+`geo_stats_make` `NDStats.makeGeo`.
 
 ### Constructors from base values
 
