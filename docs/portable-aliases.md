@@ -96,7 +96,7 @@ end state.
 
 ## Parity audit
 
-`portable_parity.py` is the meos-api.json analogue of MobilityDB's
+`portable_parity.py` is the meos-idl.json analogue of MobilityDB's
 `tools/portable_aliases/generate.py --check`: it cross-references every
 bare name against the catalog's function families (by the MEOS bare-name
 prefix convention), and every position or topological operator against the

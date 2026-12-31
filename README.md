@@ -1,6 +1,6 @@
 # MEOS-API
 
-**MEOS-API** is the machine-readable description of the [MEOS](https://github.com/MobilityDB/MEOS) C library's public API. It is a JSON catalog — `meos-api.json` — that lists every function, structure, and enum that MEOS exposes, with the type signatures, ownership rules, and documentation strings.
+**MEOS-API** is the machine-readable description of the [MEOS](https://github.com/MobilityDB/MEOS) C library's public API. It is a JSON catalog — `meos-idl.json` — that lists every function, structure, and enum that MEOS exposes, with the type signatures, ownership rules, and documentation strings.
 
 This catalog is the foundation for generating language bindings (Python, Java, Go, Rust, and .NET/C#), building documentation, or powering any tooling that needs to understand the MEOS API without re-parsing C headers. See [Ecosystem](#ecosystem) for the projects that build on it.
 
@@ -22,7 +22,7 @@ This catalog is the foundation for generating language bindings (Python, Java, G
 
 MEOS is the common computational substrate of the MobilityDB ecosystem. This
 catalog is the language-independent contract that the projects below consume —
-directly against the MEOS C library or by code-generating from `meos-api.json`.
+directly against the MEOS C library or by code-generating from `meos-idl.json`.
 The full ecosystem (including visualization and tooling) lives at
 [github.com/MobilityDB](https://github.com/MobilityDB).
 
