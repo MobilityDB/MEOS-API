@@ -34,7 +34,7 @@
 
 # ── WAVE 2 — INTEGRATION / DOCS ──
 14    feat/integration-train                # Waves 0–5 dependency-ordered manifest + verifier
-9     docs/cross-repo-handoff               # cross-repo handoff brief for consuming meos-api.json
+9     docs/cross-repo-handoff               # cross-repo handoff brief for consuming meos-idl.json
 
 # ════════════════════════════════════════════════════════════════════════════════════
 # Language BINDINGS (PyMEOS/JMEOS/GoMEOS/MEOS.NET/meos-rs/Duck/Spark/Flink/Kafka/Nebula) are

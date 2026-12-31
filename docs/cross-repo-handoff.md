@@ -1,6 +1,6 @@
-# Consuming meos-api.json
+# Consuming meos-idl.json
 
-`meos-api.json` is the **single source of truth** for the MobilityDB
+`meos-idl.json` is the **single source of truth** for the MobilityDB
 ecosystem: the language-agnostic contract that every binding and engine
 generates from, so a user learns one canonical surface and every platform
 reproduces it. This guide is for a downstream generator (PyMEOS, JMEOS,
@@ -45,7 +45,7 @@ no per-binding exceptions.
 uniformization, highest leverage first: class `out-param-naming` (lone
 out-parameter → `result`), then `array-return-shape` (add trailing
 `int *count`), then `multi-out` (return a struct). Done = the class shrinks
-to 0 on the next `meos-api.json` regeneration — the catalog auto-adopts, so
+to 0 on the next `meos-idl.json` regeneration — the catalog auto-adopts, so
 there is no coupling. The `stateful` and `plumbing` classes are correct
 exclusions, not gaps.
 

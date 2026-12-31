@@ -1,4 +1,4 @@
-# Portable bare-name parity audit — the meos-api.json analogue of
+# Portable bare-name parity audit — the meos-idl.json analogue of
 # MobilityDB's `tools/portable_aliases/generate.py --check`.
 #
 #     python run.py                 # catalog with `portableAliases` + functions
