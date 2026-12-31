@@ -228,7 +228,7 @@ next family and silently classifies that family's whole surface as `CORE`.
 
 ## Adding metadata
 
-Manual annotations (additional documentation, deprecation flags, etc.) live in `meta/meos-meta.json`. Ownership is not one of them: `parser/ownership.py` reads it from MEOS (a `const` pointer result is `"borrowed"`, any other `"caller"`; the `@freed` tag of a `@param` entry names the argument a call frees and the releaser of its type, `releasedBy`; `@param[in,out]` makes a parameter `"replaced"` or `"mutated"`; `@freed{expand}` names the `bool` parameter a call takes the argument over on, `ownershipWhen`). The merger applies them on top of the libclang-parsed structure when generating the final catalog — including any field derived by the service-projection pass (e.g. correcting a `category` or forcing `network.exposable`).
+Manual annotations (additional documentation, deprecation flags, etc.) live in `meta/meos-meta.json`. Ownership is not one of them: `parser/ownership.py` reads it from MEOS (a `const` pointer result is `"borrowed"`, any other `"caller"`; the `@freed` tag of a `@param` entry names the argument a call frees and the releaser of its type, `releasedBy`; `@param[in,out]` makes a parameter `"replaced"` or `"mutated"`; `@freed{expand}` names the `bool` parameter a call takes the argument over on, `ownershipWhen`; an output parameter answering one value through a `T **` is `"caller"`, with the `release` of that value). The merger applies them on top of the libclang-parsed structure when generating the final catalog — including any field derived by the service-projection pass (e.g. correcting a `category` or forcing `network.exposable`).
 
 ## Portable bare-name dialect
 
