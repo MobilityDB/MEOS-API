@@ -236,11 +236,24 @@ that it is the function's own answer (`result`).
 |---|---|---|
 | `IndexNeighbor` | `id`, `distance` | `RTreeNNCursor.next`, `SPNNCursor.next` |
 | `BoundingCircle` | `center`, `radius` | `Geometry.minimumBoundingRadius` |
+| `PointCoords` | `xcoords`, `ycoords`, `zcoords`, `times` | `TPoint.coords` |
+| `HistogramCells` | `boxes`, `values` | `NDStats.histogram` |
 
 The `bool` a cursor's `next` answers says whether there is a record: at the end
 of the walk the member answers the absent value of its language. The names are
 curated in `meta/object-model.json` and the types are read from the signatures;
 a record whose fields and out-parameters differ stops the run.
+
+A field may be an array: the one the function answers (`shape.arrayReturn`) or
+one it fills beside it (`shape.outputArrays`). Its type is the C type of the
+array, `double *`, and its length the one count of the function, which is no
+field. An array MEOS leaves NULL, the z coordinates of a point without Z, is an
+empty array.
+
+An array a function fills beside the one it answers takes its name from a column
+of the rows of its SQL signatures, from a record, or flags the absent elements of
+the answered array (`arrayShape.nulls`, the nodata pixels of `Raster.dumpValues`).
+A member whose function fills an array nothing names stops the run.
 
 ### Untyped values
 
