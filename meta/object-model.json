@@ -1043,6 +1043,26 @@
           "radius": "radius"
         }
       }
+    },
+    "PointCoords": {
+      "doc": "The instants of a temporal point as parallel arrays: the x, y and z coordinates and the timestamps, no z coordinates for a point without Z.",
+      "functions": {
+        "tpoint_coords": {
+          "xcoords": null,
+          "ycoords": "ycoords",
+          "zcoords": "zcoords",
+          "times": "times"
+        }
+      }
+    },
+    "HistogramCells": {
+      "doc": "The cells of the histogram of spatial statistics as parallel arrays: the box of each cell and its value.",
+      "functions": {
+        "tspatial_stats_histogram": {
+          "boxes": null,
+          "values": "values"
+        }
+      }
     }
   },
   "algebra": {

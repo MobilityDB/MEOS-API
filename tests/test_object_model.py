@@ -26,6 +26,7 @@ from parser.object_model import (
     attach_object_model,
     byreference_basetypes,
     check_class_names,
+    check_named_arrays,
     derive_membership,
     exception_name,
     find_mobilitydb_src,
@@ -1542,6 +1543,53 @@ class AttachTests(unittest.TestCase):
                 "geom_minimum_bounding_radius": ("Geometry", "minimumBoundingRadius", circle),
             },
         )
+
+    def _parallel_arrays(self):
+        """A temporal point's coordinates, #_signature of tpoint_coords with the shape
+        parser/shapeinfer.py states: the array answered, those filled beside it and their count."""
+        outs = [("ycoords", "double **"), ("zcoords", "double **"), ("times", "TimestampTz **"), ("count", "int *")]
+        params = [("temp", "const Temporal *"), *outs]
+        fn = self._signature("tpoint_coords", "double *", params, [n for n, _ in outs])
+        fn["shape"]["arrayReturn"] = {"lengthFrom": {"kind": "param", "name": "count"}}
+        fn["shape"]["outputArrays"] = [{"param": n} for n, _ in outs[:3]]
+        return fn
+
+    def test_the_arrays_a_function_fills_are_fields_of_its_record(self):
+        # As #test_a_member_of_several_values_answers_a_record, the fields arrays: each is typed
+        # as the array it is, and the count they share is no field.
+        idl = attach_object_model({"functions": [self._parallel_arrays()]}, MODEL, None)
+        om = check_named_arrays(idl)["objectModel"]
+        self.assertEqual(
+            [(f["name"], f["cType"]) for f in om["records"]["PointCoords"]["fields"]],
+            [("xcoords", "double *"), ("ycoords", "double *"), ("zcoords", "double *"), ("times", "TimestampTz *")],
+        )
+        (coords,) = [m for s in om["classes"].values() for m in s["methods"] if m["function"] == "tpoint_coords"]
+        self.assertEqual(
+            coords["record"],
+            {
+                "name": "PointCoords",
+                "fields": [
+                    {"name": "xcoords", "result": True},
+                    {"name": "ycoords", "param": "ycoords"},
+                    {"name": "zcoords", "param": "zcoords"},
+                    {"name": "times", "param": "times"},
+                ],
+            },
+        )
+
+    def test_an_array_nothing_names_stops_the_run(self):
+        # A column read from the array names it, and so does the flag of the absent elements.
+        for sig, unnamed in (
+            ({"columns": [{"name": "y", "from": "ycoords"}]}, "zcoords"),
+            ({"arrayShape": {"nulls": "zcoords"}}, "ycoords"),
+        ):
+            idl = attach_object_model({"functions": [self._parallel_arrays()]}, MODEL, None)
+            for spec in idl["objectModel"]["classes"].values():
+                for m in spec["methods"]:
+                    m.pop("record", None)
+            idl["functions"][0]["sqlSignatures"] = [sig]
+            with self.subTest(unnamed), self.assertRaisesRegex(ValueError, unnamed):
+                check_named_arrays(idl)
 
     def test_a_record_the_signatures_contradict_stops_the_run(self):
         unwritten = self._several_values()

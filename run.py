@@ -27,7 +27,7 @@ from parser.header_types import reconcile
 from parser.indexsearch import attach_index_search, attach_operators
 from parser.nullable import attach_function_docs, extract_param_docs, merge_nullable, merge_nullable_elements
 from parser.nullresult import attach_null_result
-from parser.object_model import attach_object_model, find_mobilitydb_src
+from parser.object_model import attach_object_model, check_named_arrays, find_mobilitydb_src
 from parser.outparam import extract_param_names, merge_outparams
 from parser.ownership import attach_ownership
 from parser.parser import merge_meta, parse_all_headers
@@ -528,6 +528,8 @@ def main():
     if SQL_SRC.exists():
         idl, narrays = attach_array_shapes(idl)
         print(f"      SQL arrays stating their layout: {narrays}", file=sys.stderr)
+        # so every array a member's function fills beside the one it answers has a name
+        check_named_arrays(idl)
         # and the C parameters a wrapper fills from a two-dimensional array it takes
         idl, ninputs = attach_input_shapes(idl)
         print(f"      SQL signatures stating the layout of an array they take: {ninputs}", file=sys.stderr)

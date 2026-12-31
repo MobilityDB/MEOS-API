@@ -1714,8 +1714,9 @@ def _untyped_value(fn: dict) -> bool:
 
 def _record_fields(fn: dict, reads: dict) -> list:
     """The fields of the record a function answers, each of the type its out-parameter
-    (``reads``) points at, as #_slot_pointee reads it, or of the function's own result
-    where the field names no out-parameter."""
+    (``reads``) points at, or of the function's own result where the field names no
+    out-parameter. The type is the parameter's less one ``*``, so what is written through
+    a ``double **`` is the ``double *`` a function answering that array returns."""
     params = {p["name"]: p for p in fn["params"]}
     fields = []
     for field, param in reads.items():
@@ -1723,10 +1724,20 @@ def _record_fields(fn: dict, reads: dict) -> list:
             result = fn["returnType"]
             typed = {"cType": result["c"], "canonical": result.get("canonical") or result["c"]}
         else:
-            ctype = _slot_pointee(params[param])
-            typed = {"cType": ctype, "canonical": _pointee(params[param].get("canonical") or "") or ctype}
+            ctype, canonical = (
+                _QUALIFIER_RE.sub("", params[param].get(k) or "").strip().removesuffix("*").strip()
+                for k in ("cType", "canonical")
+            )
+            typed = {"cType": ctype, "canonical": canonical or ctype}
         fields.append({"name": field, **typed})
     return fields
+
+
+def _array_count(fn: dict) -> str | None:
+    """The out-parameter holding the length of the array a function answers, which is no
+    value of the record: an array of its record is as long as it states."""
+    source = ((fn.get("shape") or {}).get("arrayReturn") or {}).get("lengthFrom") or {}
+    return source.get("name") if source.get("kind") == "param" else None
 
 
 def attach_records(model: dict, classes: dict, by_name: dict, taken: frozenset) -> dict:
@@ -1739,7 +1750,9 @@ def attach_records(model: dict, classes: dict, by_name: dict, taken: frozenset) 
     The names are the model's and the types MEOS's, so a statement the signatures
     contradict raises, as #check_class_names does for a class: a field no out-parameter
     writes, an out-parameter no field reads, a field of two types over the functions of
-    one record, and a record named as a class or a struct of the catalog (``taken``)."""
+    one record, and a record named as a class or a struct of the catalog (``taken``). A
+    field read from an array is of the array's type, and the length of the arrays
+    (#_array_count) is no field."""
     entries: dict[str, list] = {}
     for spec in classes.values():
         for entry in spec["methods"] + spec.get("operators", []):
@@ -1754,7 +1767,7 @@ def attach_records(model: dict, classes: dict, by_name: dict, taken: frozenset) 
             fn = by_name.get(fname)
             if fn is None:
                 continue
-            outs = (fn.get("shape") or {}).get("outParams") or []
+            outs = [o for o in (fn.get("shape") or {}).get("outParams") or [] if o != _array_count(fn)]
             stated = [p for p in reads.values() if p is not None]
             if sorted(stated) != sorted(outs):
                 raise ValueError(f"record {name}: {fname} writes {outs} and the model reads {stated}")
@@ -1770,6 +1783,28 @@ def attach_records(model: dict, classes: dict, by_name: dict, taken: frozenset) 
                     ],
                 }
     return records
+
+
+def check_named_arrays(idl: dict) -> dict:
+    """Every array a member's function fills beside the one it answers is named, so that each
+    binding answers it: a column of the rows of a SQL signature is read from it, a record of
+    the model holds it (#attach_records), or it flags the absent elements of the answered
+    array (`arrayShape.nulls`). An array nothing names raises, since a binding answering named
+    values would leave it out. Read once the columns and the array shapes are stated."""
+    by_name = {f["name"]: f for f in idl["functions"]}
+    for cls, spec in idl["objectModel"]["classes"].items():
+        for entry in spec["methods"] + spec.get("operators", []):
+            fn = by_name.get(entry["function"])
+            if fn is None or _array_count(fn) is None or "ooExclude" in entry:
+                continue
+            named = {f.get("param") for f in (entry.get("record") or {}).get("fields") or []}
+            for sig in fn.get("sqlSignatures") or []:
+                named |= {c.get("from") for c in sig.get("columns") or []}
+                named.add((sig.get("arrayShape") or {}).get("nulls"))
+            unnamed = [a["param"] for a in fn["shape"].get("outputArrays") or [] if a["param"] not in named]
+            if unnamed:
+                raise ValueError(f"{cls}.{entry['ooName']}: no column or record names {unnamed} of {fn['name']}")
+    return idl
 
 
 def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = None) -> dict:
