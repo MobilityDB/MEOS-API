@@ -373,6 +373,8 @@ class ReleaseTests(unittest.TestCase):
     """What releases a caller-owned result whole (``release``), on the fixture of
     #OwnershipTests (SAMPLE and IDL) with the struct bodies of a family header beside it."""
 
+    whole = "free"
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -384,6 +386,7 @@ class ReleaseTests(unittest.TestCase):
         idl["structs"] = [
             {"name": "Pose", "fields": []},
             {"name": "Raster", "fields": []},
+            {"name": "Tile", "fields": []},
             {"name": "Span", "fields": [_param("lower", "Datum")]},
             {"name": "Chain", "fields": [_param("next", "Chain *")]},
         ]
@@ -395,6 +398,12 @@ class ReleaseTests(unittest.TestCase):
             _function("skiplist_make", "SkipList *", []),
             _function("walker_make", "Walker *", []),
             _function("raster_make", "Raster *", []),
+            _function("raster_copy", "Raster *", [_param("rast", "const Raster *")]),
+            _function("tile_make", "Tile *", []),
+            _function("tile_copy", "Tile *", [_param("tile", "const Tile *")]),
+            _function("tile_mem_size", "int", [_param("tile", "const Tile *")]),
+            _function("skiplist_copy", "SkipList *", [_param("list", "const SkipList *")]),
+            _function("skiplist_mem_size", "int", [_param("list", "const SkipList *")]),
             _function("span_make", "Span *", []),
             _function("chain_make", "Chain *", []),
             _function("geo_make", "GSERIALIZED *", []),
@@ -417,10 +426,18 @@ class ReleaseTests(unittest.TestCase):
     def test_a_body_holding_a_pointer_states_no_release(self):
         self.assertNotIn("release", self.fn["skiplist_make"])
         self.assertNotIn("release", self.fn["walker_make"])
-        self.assertEqual(self.counts["unreleased"]["SkipList *"], 1)
+        self.assertNotIn("release", self.fn["skiplist_copy"])
+        self.assertEqual(self.counts["unreleased"]["SkipList *"], 2)
 
     def test_a_struct_with_no_body_states_no_release(self):
         self.assertNotIn("release", self.fn["raster_make"])
+
+    def test_a_struct_with_no_body_copied_from_its_flat_image_is_freed(self):
+        """A type a ``_copy`` duplicates and a ``_mem_size`` sizes, beside
+        #test_a_struct_with_no_body_states_no_release, whose type no function sizes."""
+        self.assertEqual(self.fn["tile_make"]["release"], self.whole)
+        self.assertEqual(self.fn["tile_copy"]["release"], self.whole)
+        self.assertNotIn("release", self.fn["raster_copy"])
 
     def test_catalog_fields_decide_a_struct_the_headers_do_not_hold(self):
         self.assertEqual(self.fn["span_make"]["release"], "free")
@@ -471,6 +488,8 @@ class WholeReleaserTests(ReleaseTests):
     """The fixture of #ReleaseTests with a function freeing any memory MEOS returns, a
     one-pointer ``void`` function whose ``void *`` argument is ``@freed``, as #meos_free is."""
 
+    whole = "mem_free"
+
     def setUp(self):
         global SAMPLE
         kept = SAMPLE
@@ -492,7 +511,7 @@ class WholeReleaserTests(ReleaseTests):
     def test_a_varlena_or_a_scalar_buffer_is_freed(self):
         self.assertEqual(self.fn["text_make"]["release"], "mem_free")
         self.assertEqual(self.fn["string_make"]["release"], "mem_free")
-        self.assertEqual(self.counts["free"], 4)
+        self.assertEqual(self.counts["free"], 6)
 
     def test_it_releases_no_type_of_its_own(self):
         """A ``void *`` result is no value of one allocation, and the function freeing any
