@@ -26,7 +26,9 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   MEOS that states none. One allocation is a type MEOS states as no struct (a varlena such
   as ``GSERIALIZED`` or ``text``) or a struct none of whose members is a pointer, its body
   read from the headers under ``meos_root`` (a pose, a point cloud patch, a raquet), which
-  the installed headers declare opaque. A result holding pointers (a skip list), a struct with no body, a ``void *``, an
+  the installed headers declare opaque, or a struct with no body whose flat memory image a
+  public ``_copy`` duplicates and a public ``_mem_size`` sizes (a raster, #flat_images). A
+  result holding pointers (a skip list), any other struct with no body, a ``void *``, an
   array (a ``**`` result or the catalog's ``shape.arrayReturn``, read as views into it) and a
   releaser taking a count beside the pointer state no ``release``: no rule frees them whole.
 - **A parameter the call takes over or modifies** (``params[].ownership``). A ``@freed``
@@ -135,6 +137,24 @@ def _resolutions(name: str, typedefs: dict[str, str]) -> list[str]:
     return out
 
 
+def flat_images(functions: list[dict]) -> set[str]:
+    """The types a public ``T *f(const T *)`` named ``_copy`` duplicates and a public
+    ``int f(const T *)`` named ``_mem_size`` sizes: a value is the bytes of its flat memory
+    image, one allocation, the pair #_image of parser/codecs.py states as ``image``."""
+    copied, sized = set(), set()
+    for f in functions:
+        params = f.get("params") or []
+        if len(params) != 1 or params[0]["canonical"].count("*") != 1:
+            continue
+        base = _base(params[0]["canonical"])
+        ret = f["returnType"]["canonical"]
+        if f["name"].endswith("_copy") and ret.count("*") == 1 and _base(ret) == base:
+            copied.add(base)
+        elif f["name"].endswith("_mem_size") and ret == "int":
+            sized.add(base)
+    return copied & sized
+
+
 def result_release(
     f: dict,
     layouts: dict[str, bool],
@@ -142,6 +162,7 @@ def result_release(
     arity: dict[str, int],
     typedefs: dict[str, str],
     whole: str = "free",
+    images: frozenset[str] | set[str] = frozenset(),
 ) -> str | None:
     """The function releasing the caller-owned result of ``f`` whole, ``whole`` for a value
     that is one allocation, or None."""
@@ -154,6 +175,8 @@ def result_release(
     if by:
         return by if arity.get(by) == 1 else None
     base = _base(canonical)
+    if base in images and base not in layouts:
+        return whole
     for name in _resolutions(base, typedefs):
         if name == "varlena" or _SCALAR.match(name):
             return whole
@@ -259,6 +282,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     # that is one allocation, and it is the releaser of no type of its own
     whole = release.pop("void *", "free")
     layouts = struct_layouts(meos_root)
+    images = flat_images(idl["functions"])
     structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
     arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
     typedefs = {t["name"]: t["canonical"] for t in idl.get("typedefs") or []}
@@ -289,7 +313,7 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
                 if by:
                     f["releasedBy"] = by
                     counts["releasedBy"] += 1
-                how = result_release(f, layouts, structs, arity, typedefs, whole)
+                how = result_release(f, layouts, structs, arity, typedefs, whole, images)
                 if how:
                     f["release"] = how
                     if how == whole:
