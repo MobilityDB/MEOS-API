@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 from parser.nullable import extract_param_docs
-from parser.ownership import attach_ownership
+from parser.ownership import attach_output_ownership, attach_ownership
 
 SAMPLE = """
 /**
@@ -469,6 +469,28 @@ class ReleaseTests(unittest.TestCase):
 
     def test_a_borrowed_result_states_no_release(self):
         self.assertNotIn("release", self.fn["type_name"])
+
+    def test_a_value_written_through_a_pointer_is_the_callers(self):
+        """The value of an output parameter is released as the result of its type is, beside
+        #test_a_flat_body_the_headers_keep_is_freed."""
+        written = {
+            "pose": ("Pose **", self.whole),
+            "tree": ("Tree **", "tree_free"),
+            "list": ("SkipList **", None),
+            "name": ("const char **", None),
+            "count": ("int *", None),
+            "values": ("double **", None),
+        }
+        params = [_param(name, ctype) for name, (ctype, _) in written.items()]
+        fn = _function("value_n", "bool", [*params, _param("input", "Pose **")])
+        fn["shape"] = {"outParams": list(written), "outputArrays": [{"param": "values"}]}
+        idl, count = attach_output_ownership({**self.idl, "functions": [*self.idl["functions"], fn]}, self.tmp.name)
+        entry = {p["name"]: p for p in fn["params"]}
+        self.assertEqual(count, 3)
+        owned = [name for name, p in entry.items() if p.get("ownership") == "caller"]
+        self.assertEqual(owned, ["pose", "tree", "list"])
+        self.assertEqual({n: entry[n].get("release") for n in written}, {n: r for n, (_, r) in written.items()})
+        self.assertEqual(entry["tree"]["releasedBy"], "tree_free")
 
 
 WHOLE = """

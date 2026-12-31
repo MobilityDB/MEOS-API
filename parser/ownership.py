@@ -52,6 +52,12 @@ one MEOS states in its C declarations or in the structure of its Doxygen, never 
   reads until it is released: the caller keeps the argument and releases it no sooner than
   the result, as the cursor #rtree_nn_cursor_open answers reads its tree until
   #rtree_nn_cursor_close. MobilityDB's check_freed_params.py holds the tag to the code.
+- **A value the call writes through a pointer** (``params[].ownership`` ``"caller"``). The
+  value a ``T **`` output parameter answers follows the rule of a result: a pointer that is
+  not ``const`` is a new value the caller owns once the call succeeds, as the one
+  #ttext_value_n writes, and ``params[].releasedBy`` and ``params[].release`` state how it is
+  released (#attach_output_ownership). The arrays of ``shape.outputArrays`` are the
+  ``release`` of no single value and state none.
 """
 
 from __future__ import annotations
@@ -267,6 +273,68 @@ def family_releaser(fname: str, fns: list[str]) -> str | None:
     return next((fn for fn in fns if fname.startswith(fn.rsplit("_", 1)[0] + "_")), None)
 
 
+def release_facts(idl: dict, meos_root: str | Path, directions: dict) -> dict:
+    """What #state_release reads: the releaser of each type and the types with several
+    (#releasers), the function freeing any memory MEOS returns, and the layouts, the flat
+    images, the structs, the number of parameters and the typedefs #result_release takes."""
+    release, several = releasers(idl, directions)
+    # The function freeing a void * frees any memory MEOS returns: it releases every value
+    # that is one allocation, and it is the releaser of no type of its own
+    whole = release.pop("void *", "free")
+    return {
+        "release": release,
+        "several": several,
+        "whole": whole,
+        "layouts": struct_layouts(meos_root),
+        "images": flat_images(idl["functions"]),
+        "structs": {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []},
+        "arity": {f["name"]: len(f.get("params") or []) for f in idl["functions"]},
+        "typedefs": {t["name"]: t["canonical"] for t in idl.get("typedefs") or []},
+    }
+
+
+def state_release(entry: dict, fname: str, value: dict, facts: dict) -> None:
+    """State on ``entry`` the ``releasedBy`` and the ``release`` of the caller-owned
+    ``value`` of the function ``fname``, a function's own entry for its result as
+    #result_release reads it, or a parameter's for the value written through it."""
+    t = _bare(value["returnType"]["canonical"])
+    by = facts["release"].get(t) or family_releaser(fname, facts["several"].get(t, []))
+    if by:
+        entry["releasedBy"] = value["releasedBy"] = by
+    how = result_release(
+        value,
+        facts["layouts"],
+        facts["structs"],
+        facts["arity"],
+        facts["typedefs"],
+        facts["whole"],
+        facts["images"],
+    )
+    if how:
+        entry["release"] = how
+
+
+def attach_output_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, int]:
+    """Record on each output parameter (``shape.outParams``) answering one value through a
+    ``T **`` that the caller owns the value (``params[].ownership`` ``"caller"``), and how it
+    is released, as #attach_ownership does for a result. Returns ``(idl, count)``."""
+    facts = release_facts(idl, meos_root, extract_param_directions(meos_root))
+    n = 0
+    for f in idl["functions"]:
+        shape = f.get("shape") or {}
+        arrays = {a["param"] for a in shape.get("outputArrays") or []}
+        for p in f.get("params") or []:
+            canonical = p["canonical"]
+            if p["name"] not in (shape.get("outParams") or []) or p["name"] in arrays:
+                continue
+            if canonical.count("*") != 2 or "const" in canonical:
+                continue
+            p["ownership"] = "caller"
+            state_release(p, f["name"], {"returnType": {"canonical": canonical.rstrip()[:-1].rstrip()}}, facts)
+            n += 1
+    return idl, n
+
+
 def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     """Record, per function, the ownership of its pointer result (``ownership``), the
     function releasing it when MEOS states one (``releasedBy``), what releases a
@@ -277,15 +345,8 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
     the caller-owned result types no rule releases whole under ``unreleased``."""
     directions = extract_param_directions(meos_root)
     borrowed = extract_borrowed_results(meos_root)
-    release, several = releasers(idl, directions)
-    # The function freeing a void * frees any memory MEOS returns: it releases every value
-    # that is one allocation, and it is the releaser of no type of its own
-    whole = release.pop("void *", "free")
-    layouts = struct_layouts(meos_root)
-    images = flat_images(idl["functions"])
-    structs = {st["name"]: st.get("fields") or [] for st in idl.get("structs") or []}
-    arity = {f["name"]: len(f.get("params") or []) for f in idl["functions"]}
-    typedefs = {t["name"]: t["canonical"] for t in idl.get("typedefs") or []}
+    facts = release_facts(idl, meos_root, directions)
+    several, whole = facts["several"], facts["whole"]
     counts = {
         "caller": 0,
         "borrowed": 0,
@@ -309,14 +370,11 @@ def attach_ownership(idl: dict, meos_root: str | Path) -> tuple[dict, dict]:
                 f["ownership"] = "caller"
                 counts["caller"] += 1
                 t = _bare(rt["canonical"])
-                by = release.get(t) or family_releaser(f["name"], several.get(t, []))
-                if by:
-                    f["releasedBy"] = by
+                state_release(f, f["name"], f, facts)
+                if "releasedBy" in f:
                     counts["releasedBy"] += 1
-                how = result_release(f, layouts, structs, arity, typedefs, whole, images)
-                if how:
-                    f["release"] = how
-                    if how == whole:
+                if "release" in f:
+                    if f["release"] == whole:
                         counts["free"] += 1
                 else:
                     counts["unreleased"][t] = counts["unreleased"].get(t, 0) + 1

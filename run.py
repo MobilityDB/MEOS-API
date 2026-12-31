@@ -29,7 +29,7 @@ from parser.nullable import attach_function_docs, extract_param_docs, merge_null
 from parser.nullresult import attach_null_result
 from parser.object_model import attach_object_model, check_named_arrays, find_mobilitydb_src
 from parser.outparam import extract_param_names, merge_outparams
-from parser.ownership import attach_ownership
+from parser.ownership import attach_output_ownership, attach_ownership
 from parser.parser import merge_meta, parse_all_headers
 from parser.portable import attach_portable_aliases, attach_position_names, classify_backing_sqlfn
 from parser.readable import attach_readable_names
@@ -227,6 +227,8 @@ def main():
         print(f"        {t}: {n}", file=sys.stderr)
     idl, no, out_drift = merge_outparams(idl, _doxy_root)
     print(f"      out params from Doxygen `@param[out]`: {no}", file=sys.stderr)
+    idl, nov = attach_output_ownership(idl, _doxy_root)
+    print(f"      caller-owned values written through an out param: {nov}", file=sys.stderr)
     if out_drift:
         print(
             f"      ⚠ {len(out_drift)} @param[out] tag(s) disagree with the C signature "
