@@ -260,6 +260,18 @@ value's doc comment names and the operator's `CREATE OPERATOR` declaration.
 `columnRight` is null for an operator declaring no commutator, where an engine
 scans. See [`docs/index-search.md`](docs/index-search.md).
 
+## The number of rows of a table function
+
+A function whose SQL function returns rows states in `rowsFunction` the MEOS
+function that finds these rows without building them, read from the tag
+`@csqlrows` of its doc comment: `rowsFunction: temporal_occurrence_origins` on
+`temporal_occurrences`. That function takes the input arguments of the other, in
+their order, and answers a set with one value per row, `NULL` when there is no
+row. An engine that plans a query with constant arguments calls it to count the
+rows; a binding that is not a query engine needs no count, since the function
+answers its rows with their number. A tag naming no public function of these
+arguments and this result stops the catalog.
+
 ## Alternative SQL names
 
 Every SQL signature whose wrapper states `@altsqlfn` carries the name a Spark or

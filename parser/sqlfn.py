@@ -49,6 +49,10 @@ _CSQLFN_END = re.compile(r"@\w|\*/")
 # shared by two aggregates (the spanset union finalfn) carries both, so collect all
 # references (reusing _CSQLFN_REF / _CSQLFN_END, the same value grammar).
 _CSQLAGGFN = re.compile(r"@csqlaggfn\b")
+# @csqlrows, on a MEOS function whose SQL function returns rows, names the MEOS function
+# that finds these rows without building them (#temporal_occurrence_origins() on
+# temporal_occurrences). One hop, the same value grammar.
+_CSQLROWS = re.compile(r"@csqlrows\b")
 # After the doxygen close, the MEOS-C definition. The return type may sit on its
 # own line (`bool\nleft_tpcbox_tpcbox(`) OR on the same line as the name
 # (`bool tpcbox_eq(const TPCBox *box1, ...)`, the one-line predicate style). Match
@@ -432,6 +436,26 @@ def _meos_definition_files(meos_src):
             yield from root.rglob("*.c")
 
 
+def _meos_tag_names(meos_src, tag):
+    """MEOS-C function name -> ordered list of the names its ``tag`` references as
+    ``#Name()``. ``tag`` is the compiled tag (#_CSQLFN, #_CSQLAGGFN, #_CSQLROWS); its value
+    runs to the next tag or the close of the comment, and belongs to the definition that
+    follows the comment."""
+    out = {}
+    for cf in _meos_definition_files(meos_src):
+        text = cf.read_text(errors="ignore")
+        for m in tag.finditer(text):
+            tail = text[m.end() :]
+            end = _CSQLFN_END.search(tail)
+            names = _CSQLFN_REF.findall(tail[: end.start()] if end else tail)
+            fm = _FNDEF.search(text, m.end()) if names else None
+            if not fm:
+                continue
+            lst = out.setdefault(fm.group(1), [])
+            lst.extend(nm for nm in dict.fromkeys(names) if nm not in lst)
+    return out
+
+
 def _meos_to_mdb(meos_src):
     """MEOS-C function name -> ordered list of MobilityDB-C wrapper names (from
     @csqlfn). One MEOS function can back more than one wrapper — the ever/always
@@ -439,24 +463,7 @@ def _meos_to_mdb(meos_src):
     `@csqlfn #Edisjoint_…() #Adisjoint_…()` — so each @csqlfn carries one or more
     #Wrapper() references; collect them all (mirrors _mdb_to_sql collecting every
     @sqlfn rather than the first)."""
-    out = {}
-    for cf in _meos_definition_files(meos_src):
-        text = cf.read_text(errors="ignore")
-        for m in _CSQLFN.finditer(text):
-            tail = text[m.end() :]
-            end = _CSQLFN_END.search(tail)
-            value = tail[: end.start()] if end else tail
-            wrappers = _CSQLFN_REF.findall(value)
-            if not wrappers:
-                continue
-            fm = _FNDEF.search(text, m.end())
-            if not fm:
-                continue
-            lst = out.setdefault(fm.group(1), [])
-            for w in wrappers:
-                if w not in lst:
-                    lst.append(w)
-    return out
+    return _meos_tag_names(meos_src, _CSQLFN)
 
 
 def _meos_agg_names(meos_src):
@@ -465,24 +472,7 @@ def _meos_agg_names(meos_src):
     (#setUnionTransition()), so there is no wrapper indirection to resolve — unlike
     _meos_to_mdb, whose #Wrapper() references need a second _mdb_to_sql hop. A member
     shared by two aggregates (spanset_union_finalfn) carries several names."""
-    out = {}
-    for cf in _meos_definition_files(meos_src):
-        text = cf.read_text(errors="ignore")
-        for m in _CSQLAGGFN.finditer(text):
-            tail = text[m.end() :]
-            end = _CSQLFN_END.search(tail)
-            value = tail[: end.start()] if end else tail
-            names = _CSQLFN_REF.findall(value)
-            if not names:
-                continue
-            fm = _FNDEF.search(text, m.end())
-            if not fm:
-                continue
-            lst = out.setdefault(fm.group(1), [])
-            for nm in names:
-                if nm not in lst:
-                    lst.append(nm)
-    return out
+    return _meos_tag_names(meos_src, _CSQLAGGFN)
 
 
 def _mdb_to_sql(mdb_src):
@@ -1319,6 +1309,40 @@ def attach_aggfn_map(idl, meos_src):
             f["sqlAggRole"] = names
             n += 1
     return idl, n
+
+
+def attach_rows_function(idl, meos_src):
+    """Attach `rowsFunction`, the MEOS function that finds the rows of a function whose SQL
+    function returns rows, read from @csqlrows in meos/src: an engine planning a query with
+    constant arguments counts the rows with it. The named function takes the input arguments
+    of the tagged one, in their order, and answers a set with one value per row, NULL when
+    there is no row (doc/specs/meos-naming.md of MobilityDB, Section 5.2).
+
+    Returns (idl, number attached, errors): a tag naming no public function, several, or one
+    that does not take these arguments or answer a set is an error and attaches nothing."""
+    byname = {f["name"]: f for f in idl["functions"]}
+    n, errors = 0, []
+    for name, refs in sorted(_meos_tag_names(meos_src, _CSQLROWS).items()):
+        f, g = byname.get(name), byname.get(refs[0])
+        if f is None:
+            errors.append(f"{name}: @csqlrows sits on a function the catalog does not hold")
+            continue
+        if len(refs) > 1:
+            errors.append(f"{name}: @csqlrows names {len(refs)} functions: {', '.join(refs)}")
+            continue
+        if g is None or g.get("api") != "public":
+            errors.append(f"{name}: @csqlrows names {refs[0]}, which is no public function")
+            continue
+        outs = set((f.get("shape") or {}).get("outParams") or [])
+        want = [p["canonical"] for p in f["params"] if p["name"] not in outs]
+        if [p["canonical"] for p in g["params"]] != want:
+            errors.append(f"{name}: {refs[0]} does not take the input arguments of {name}")
+        elif g["returnType"]["canonical"] != "Set *":
+            errors.append(f"{name}: {refs[0]} answers {g['returnType']['canonical']}, not a set")
+        else:
+            f["rowsFunction"] = refs[0]
+            n += 1
+    return idl, n, errors
 
 
 def attach_sqlaggfn_map(idl, meos_src, mdb_src):

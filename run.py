@@ -48,6 +48,7 @@ from parser.sqlfn import (
     attach_declared_signatures,
     attach_input_shapes,
     attach_row_sources,
+    attach_rows_function,
     attach_sqlaggfn_map,
     attach_sqlfn_map,
     lint_container_family_csqlfn,
@@ -284,6 +285,13 @@ def main():
         # named binary set/span union function. One-hop, faithful to the source tag.
         idl, nagg = attach_aggfn_map(idl, MEOS_SRC)
         print(f"      Attached {nagg} @csqlaggfn aggregate-role names", file=sys.stderr)
+        # The MEOS function that finds the rows of a set-returning one, from @csqlrows: an
+        # engine planning a query counts the rows with it. It reads the `api` of enrich and
+        # the out-parameters, both attached above.
+        idl, nrowsfn, rows_errors = attach_rows_function(idl, MEOS_SRC)
+        if rows_errors:
+            raise ValueError("@csqlrows tags naming no function of the rows:\n  " + "\n  ".join(rows_errors))
+        print(f"      Attached {nrowsfn} @csqlrows functions finding the rows of another", file=sys.stderr)
         # The SQL aggregate a member serves, from @sqlaggfn on its PG wrapper. It
         # rides the same @csqlfn chain as `sqlfn`, and holds the name a binding
         # registers the aggregate under, so `sqlfn` is free to state the CREATE
