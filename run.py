@@ -33,6 +33,7 @@ from parser.ownership import attach_output_ownership, attach_ownership
 from parser.parser import merge_meta, parse_all_headers
 from parser.portable import attach_portable_aliases, attach_position_names, classify_backing_sqlfn
 from parser.readable import attach_readable_names
+from parser.serialized import attach_serialized
 from parser.shapeinfer import (
     attach_array_releases,
     attach_counted_array_returns,
@@ -463,6 +464,13 @@ def main():
         raise ValueError("type encodings that contradict themselves:\n  " + "\n  ".join(codec_errors))
     # Each function's wire names the codec its classes now state.
     idl = restate_wire(idl)
+
+    # State on each parameter and result SQL holds as `bytea`, as it does the statistics, the
+    # function that reads it or writes it (#attach_serialized).
+    idl, n_serialized, ser_errors = attach_serialized(idl)
+    if ser_errors:
+        raise ValueError("serialized values the catalog cannot place:\n  " + "\n  ".join(ser_errors))
+    print(f"      functions whose SQL function takes or returns a serialized value: {n_serialized}", file=sys.stderr)
 
     # 6. Attach the temporal-covering descriptor (Parquet/Iceberg projection)
     print(f"      Attaching temporal covering from {COVERING_PATH}...", file=sys.stderr)
