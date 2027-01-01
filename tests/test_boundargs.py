@@ -14,8 +14,10 @@ import unittest
 from pathlib import Path
 
 from parser.boundargs import (
+    _copied,
     _notnull_default,
     _sql_arg_params,
+    _wrapper_bound,
     attach_call_literals,
     attach_null_default_binds,
     attach_type_derived_args,
@@ -965,6 +967,25 @@ class GuardedDefaultTests(unittest.TestCase):
         )
         f = idl["functions"][0]
         self.assertEqual([s.get("boundArgs") for s in f["sqlSignatures"]], [{"sorigin": "NULL"}, None])
+
+    def test_a_copy_of_a_guarded_local_carries_its_default(self):
+        # #test_signature_omitting_the_argument_carries_the_default where the wrapper passes
+        # `dd`, which it copies from the guarded local; a copy assigned again is not followed
+        body = """
+  int dbl_dig = OUT_DEFAULT_DECIMAL_DIGITS;
+  if (PG_NARGS() > 1 && ! PG_ARGISNULL(1))
+    dbl_dig = PG_GETARG_INT32(1);
+  int dd = dbl_dig;
+  strarr = tspatialarr_as_ewkt(temparr, count, dd);
+"""
+        self.assertEqual(_copied(body, "dd"), "dbl_dig")
+        self.assertEqual(_copied(body, "dbl_dig"), "dbl_dig")
+        self.assertEqual(_copied(body + "  dd = other;\n", "dd"), "dd")
+        func = {"name": "tspatialarr_as_ewkt", "params": [{"name": "temparr"}, {"name": "count"}, {"name": "maxdd"}]}
+        guarded = {}
+        documented = {"tspatialarr_as_ewkt": {"temparr", "count", "maxdd"}}
+        _wrapper_bound(body, func, [], documented, guarded=guarded)
+        self.assertEqual(guarded["maxdd"][1], "OUT_DEFAULT_DECIMAL_DIGITS")
 
     def test_assignment_outside_the_guard_is_not_a_default(self):
         # the else branch assigns LINEAR when the argument is omitted, so STEP is not what

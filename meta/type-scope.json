@@ -229,6 +229,10 @@
       "types": ["tint"],
       "note": "The tint arm of the tnumber/tbox nearest-approach set."
     },
+    "tspatialarr_as_ewkt": {
+      "types": "*",
+      "note": "Generic over Temporal *: writes an array of values of any spatiotemporal type. Its int count and maxdd parameters are no scope."
+    },
     "nad_tbigint_tbox": {
       "types": ["tbigint"],
       "note": "The tbigint arm of the tnumber/tbox nearest-approach set."

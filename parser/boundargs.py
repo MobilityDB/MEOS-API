@@ -701,6 +701,20 @@ def _guarded_default(body: str, var: str) -> tuple[frozenset, str] | None:
     return runs, lit
 
 
+def _copied(body: str, var: str) -> str:
+    """The local ``var`` copies, or ``var`` itself: ``Spatialarr_as_text_common`` names its
+    ``dbl_dig_for_wkt`` in ``int dd = dbl_dig_for_wkt;`` and passes ``dd``, whose default is
+    the one #_guarded_default reads from ``dbl_dig_for_wkt``. Only a local assigned once,
+    by every call, from another local of the body is a copy."""
+    v = re.escape(var)
+    assigns = list(re.finditer(r"(?<![\w.>])" + v + r"\s*=(?!=)\s*([^;,]+?)\s*[;,]", body))
+    if len(assigns) != 1 or _runs_at(body, assigns[0].start()) != _ARITIES:
+        return var
+    source = assigns[0].group(1)
+    local = _IDENT.match(source) and re.search(r"\w\s+\**" + re.escape(source) + r"\s*=(?!=)", body)
+    return source if local and _literal(source) is None else var
+
+
 def _wrapper_bound(
     body: str,
     func: dict,
@@ -750,7 +764,7 @@ def _wrapper_bound(
             guarded.setdefault(pname, gsubst[a])
             continue
         if a in assigned and _IDENT.match(a) and guarded is not None:
-            dflt = _guarded_default(body, a)
+            dflt = _guarded_default(body, _copied(body, a))
             if dflt is not None:
                 guarded.setdefault(pname, dflt)
                 continue

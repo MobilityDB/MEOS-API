@@ -256,6 +256,19 @@ class DeclaredScopeContractTests(unittest.TestCase):
                 f"{name} serves {sorted(first)}",
             )
 
+    def test_the_array_writer_serves_every_spatiotemporal_type(self):
+        # as #test_append_and_merge_serve_every_temporal_type: the int count and maxdd of
+        # tspatialarr_as_ewkt read as a scope, keeping the signatures naming an integer alone.
+        # A point cloud array takes no digits, maxdd the default its wrapper copies to a local.
+        sigs = {s["args"][0]: s for s in self.fns["tspatialarr_as_ewkt"].get("sqlSignatures") or ()}
+        self.assertTrue(
+            {"tgeompoint[]", "tgeometry[]", "tcbuffer[]", "tnpoint[]", "tpose[]", "trgeometry[]"} <= set(sigs),
+            f"tspatialarr_as_ewkt serves {sorted(sigs)}",
+        )
+        for name in ("tpcpoint[]", "tpcpatch[]"):
+            self.assertEqual(sigs[name]["args"], [name])
+            self.assertEqual(sigs[name]["boundArgs"], {"maxdd": "OUT_DEFAULT_DECIMAL_DIGITS"})
+
 
 if __name__ == "__main__":
     unittest.main()
