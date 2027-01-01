@@ -272,6 +272,19 @@ rows; a binding that is not a query engine needs no count, since the function
 answers its rows with their number. A tag naming no public function of these
 arguments and this result stops the catalog.
 
+## Values SQL holds as bytes
+
+The statistics have no SQL type: an SQL function takes and returns them as the
+`bytea` a pair of MEOS functions writes and reads. Each such parameter states
+the function that reads it, and each such result the one that writes it:
+`bytes: {decoder: geo_stats_deserialize}` on the `stats` of `geo_stats_sel` and
+`bytes: {encoder: geo_stats_serialize}` on the result of `geo_stats_finalfn`.
+The pair belongs to the function and not to the class, since the statistics of
+geometries and those of temporal values are one class whose two readers refuse
+each other's bytes. A binding that is not a query engine holds the value itself
+and needs neither. A signature that does not say which value is a `bytea` stops
+the catalog.
+
 ## Alternative SQL names
 
 Every SQL signature whose wrapper states `@altsqlfn` carries the name a Spark or
