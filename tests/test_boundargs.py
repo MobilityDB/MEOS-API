@@ -1613,8 +1613,19 @@ class TypeDerivedArgTests(unittest.TestCase):
         self.assertEqual(sigs[1]["boundArgs"], {"interp": "STEP"})
 
     def test_the_class_of_the_return_type_is_bound(self):
-        idl, _ = attach_type_derived_args(self._idl(), self.tmp.name)
-        self.assertEqual(idl["functions"][1]["sqlSignatures"][0]["boundArgs"], {"interp": "STEP"})
+        # Read by the function of PostgreSQL or by the helper of the extension over it
+        source = Path(self.tmp.name) / "src" / "temporal.c"
+        for read in ("get_fn_expr_rettype(fcinfo->flinfo)", "fcinfo_rettype(fcinfo)"):
+            source.write_text(TYPE_DERIVED.replace("get_fn_expr_rettype(fcinfo->flinfo)", read))
+            idl, _ = attach_type_derived_args(self._idl(), self.tmp.name)
+            with self.subTest(read):
+                self.assertEqual(idl["functions"][1]["sqlSignatures"][0]["boundArgs"], {"interp": "STEP"})
+
+    def test_a_type_read_in_an_unknown_way_stops_the_run(self):
+        source = Path(self.tmp.name) / "src" / "temporal.c"
+        source.write_text(TYPE_DERIVED.replace("get_fn_expr_rettype(fcinfo->flinfo)", "type_of_the_call(fcinfo)"))
+        with self.assertRaisesRegex(ValueError, "interp follows the class of temptype"):
+            attach_type_derived_args(self._idl(), self.tmp.name)
 
     def test_a_signature_carrying_the_interpolation_binds_none(self):
         idl, n = attach_type_derived_args(self._idl(), self.tmp.name)

@@ -987,10 +987,11 @@ _TYPE_CHOICE = (
     r"\s*\?\s*(\w+)\s*:\s*(\w+)\s*;"
 )
 # The temporal type of the call, read from its return or from argument i:
-# `temptype = oid_meostype(get_fn_expr_rettype(fcinfo->flinfo))`.
+# `temptype = oid_meostype(fcinfo_rettype(fcinfo))`, the helper of the extension over
+# PostgreSQL's `get_fn_expr_rettype(fcinfo->flinfo)`.
 _CALL_TYPE = (
-    r"(?<![\w.>]){var}\s*=(?!=)\s*oid_meostype\s*\(\s*get_fn_expr_(rettype|argtype)"
-    r"\s*\(\s*fcinfo\s*->\s*flinfo\s*(?:,\s*(\d+)\s*)?\)\s*\)"
+    r"(?<![\w.>]){var}\s*=(?!=)\s*oid_meostype\s*\(\s*(?:get_fn_expr_|fcinfo_)(rettype|argtype)"
+    r"\s*\(\s*fcinfo(?:\s*->\s*flinfo)?\s*(?:,\s*(\d+)\s*)?\)\s*\)"
 )
 
 
@@ -999,13 +1000,14 @@ def _type_choice(body: str, var: str) -> tuple[int | None, str, int | None, str,
     ``temptype_supports_linear(t) ? linear : other`` and ``t`` is the temporal type of the
     call's return (``source`` "ret") or of its argument ``i`` (``source`` "arg"); ``k`` is
     the SQL argument the wrapper otherwise reads ``var`` from (#_caller_index), None when it
-    reads none."""
+    reads none. A type the wrapper reads in no way #_CALL_TYPE knows raises, since the
+    signatures would state no value for ``var`` and every binding would leave them out."""
     m = re.search(_TYPE_CHOICE.format(var=re.escape(var)), body)
     if not m:
         return None
     t = re.search(_CALL_TYPE.format(var=re.escape(m.group(1))), body)
     if not t:
-        return None
+        raise ValueError(f"{var} follows the class of {m.group(1)}, whose type is read in a way no signature states")
     k = _caller_index(body, var)
     return (
         k,
