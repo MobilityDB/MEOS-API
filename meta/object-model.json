@@ -1054,15 +1054,6 @@
           "times": "times"
         }
       }
-    },
-    "HistogramCells": {
-      "doc": "The cells of the histogram of spatial statistics as parallel arrays: the box of each cell and its value.",
-      "functions": {
-        "tspatial_stats_histogram": {
-          "boxes": null,
-          "values": "values"
-        }
-      }
     }
   },
   "algebra": {

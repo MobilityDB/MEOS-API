@@ -237,12 +237,13 @@ that it is the function's own answer (`result`).
 | `IndexNeighbor` | `id`, `distance` | `RTreeNNCursor.next`, `SPNNCursor.next` |
 | `BoundingCircle` | `center`, `radius` | `Geometry.minimumBoundingRadius` |
 | `PointCoords` | `xcoords`, `ycoords`, `zcoords`, `times` | `TPoint.coords` |
-| `HistogramCells` | `boxes`, `values` | `NDStats.histogram` |
 
 The `bool` a cursor's `next` answers says whether there is a record: at the end
 of the walk the member answers the absent value of its language. The names are
 curated in `meta/object-model.json` and the types are read from the signatures;
-a record whose fields and out-parameters differ stops the run.
+a record whose fields and out-parameters differ stops the run. A function whose
+SQL signature states rows has no record: the columns name its answer in every
+binding, and a record over it stops the run.
 
 A field may be an array: the one the function answers (`shape.arrayReturn`) or
 one it fills beside it (`shape.outputArrays`). Its type is the C type of the
