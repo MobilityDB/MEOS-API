@@ -843,6 +843,9 @@ def _sql_ctypes(idl):
             ctype = (classes.get(cls) or {}).get("cType")
             if rel.get(kind) and ctype:
                 out.setdefault(rel[kind], set()).add(_c_base(ctype)[0])
+    # PostgreSQL's own name of float8, which the SQL of MobilityDB states beside `float`
+    if "float" in out:
+        out["double precision"] = out["float"]
     return out
 
 
@@ -968,7 +971,80 @@ def _column_sources(func, sig, sqlc, declared, struct):
     return result
 
 
-def attach_row_sources(idl, declared=None):
+def declared_loops(path=_COLUMNS_META):
+    """The elements a wrapper looping over a SQL array reads for a NULL array, stated in
+    `meta/sql-columns.json` beside the layouts #declared_arrays reads, keyed by SQL name:
+    {sqlName: {"call": ..., "args": [...]}}."""
+    doc = json.loads(Path(path).read_text())
+    return {key: dict(entry["absent"]) for key, entry in (doc.get("loops") or {}).items()}
+
+
+def _loop_composition(func, sig, sqlc, layouts, loops, names):
+    """The composition a signature #_loops_over_an_array states, or None when a column of
+    its rows has no source: `func` called once per element of the array, each call answering
+    one row. `dumpValues(raster, integer[], boolean)` is
+
+        {"operands": [{"arg": 0, "param": "rast"},
+                      {"each": 1, "param": "band",
+                       "absent": {"call": "raster_num_bands", "args": ["rast"]}},
+                      {"arg": 2, "param": "exclude_nodata"}],
+         "columns": [{"name": "nband", "type": "integer", "from": "each"},
+                     {"name": "valarray", "type": "double precision[]", "from": "return",
+                      "arrayShape": {...}}],
+         "call": "raster_dump_values"}
+
+    where `each` is the argument whose elements the calls read in order and `absent` the
+    public function answering the number n of calls for a NULL array, whose elements are
+    then 1 to n. A row holds the element, in the one column of its type, and the array the
+    call answers, laid out as #attach_array_shapes states it for the signature of one
+    element. An array with a default of NULL needs its `absent` statement."""
+    inputs, types = _signature_inputs(func, sig)
+    at = [
+        k
+        for k, (t, p) in enumerate(zip(types, inputs, strict=False))
+        if t.endswith("[]") and not _fits(t, *_c_base(p.get("cType")), sqlc)
+    ]
+    name = sig.get("sqlName") or func.get("sqlfn")
+    layout, absent = layouts.get(name) or {}, loops.get(name)
+    shape = func.get("shape") or {}
+    defaults = list(sig.get("argDefaults") or [None] * len(types))
+    if len(at) != 1 or not shape.get("arrayReturn"):
+        return None
+    k = at[0]
+    element = [c for c in sig["columns"] if SQL_ALIASES.get(c["type"], c["type"]) == types[k][:-2]]
+    answer = [c for c in sig["columns"] if c not in element]
+    if len(element) != 1 or len(answer) != 1 or not answer[0]["type"].endswith("[]"):
+        return None
+    elem, stars = _c_base(shape["arrayReturn"]["element"]["c"])
+    if not _fits(answer[0]["type"], elem, stars + 1, sqlc):
+        return None
+    # An array the call fills beside the one it answers flags its NULL elements
+    if {a["param"] for a in shape.get("outputArrays") or ()} - {layout.get("nulls")}:
+        return None
+    if str(defaults[k]).upper() == "NULL" and absent is None:
+        return None
+    if absent and (absent["call"] not in names or not set(absent["args"]) <= {p["name"] for p in inputs}):
+        return None
+    operands = [{"arg": i, "param": p["name"]} for i, p in enumerate(inputs)]
+    operands[k] = {"each": k, "param": inputs[k]["name"], **({"absent": absent} if absent else {})}
+    source = {
+        element[0]["name"]: {"from": "each"},
+        answer[0]["name"]: {"from": "return", **({"arrayShape": dict(layout)} if layout else {})},
+    }
+    return {
+        "sqlName": name,
+        "args": list(sig["args"]),
+        "required": sum(1 for d in defaults if d is None),
+        "argDefaults": defaults,
+        "ret": sig["ret"],
+        "retSet": True,
+        "columns": [{"name": c["name"], "type": c["type"], **source[c["name"]]} for c in sig["columns"]],
+        "operands": operands,
+        "call": func["name"],
+    }
+
+
+def attach_row_sources(idl, declared=None, layouts=None, loops=None):
     """Name the C value feeding each column of every row a SQL signature returns.
 
     Runs once the object model and the type relations are attached, since a column
@@ -976,11 +1052,19 @@ def attach_row_sources(idl, declared=None):
     declaration feeds stops the catalog: guessing a column's source would hand a
     binding a row PostgreSQL does not return. Such a row of a signature passing a SQL
     array where the function takes one element of it (#_loops_over_an_array) is the
-    wrapper's loop of calls, not a projection of the function, and the function gives the
-    signature up, as #attach_claims_fit gives up an unfit shared signature:
+    wrapper's loop of calls, not a projection of the function: it moves to the top-level
+    `compositions`, as #attach_wrapper_compositions moves the signature of a wrapper casting
+    an argument, with the operand the calls loop over (#_loop_composition).
     `dumpValues(raster, integer[], boolean)` calls `raster_dump_values` once per band of
-    its array, and each row's `nband` is a band of the argument."""
+    its array, and each row's `nband` is a band of the argument. A statement of
+    `meta/sql-columns.json` on a loop no signature takes stops the catalog."""
+    # The statements of the file are held to the SQL signatures, once there are any
+    checked = declared is None and any(f.get("sqlSignatures") for f in idl["functions"])
     declared = declared_columns() if declared is None else declared
+    layouts = declared_arrays() if layouts is None else layouts
+    loops = declared_loops() if loops is None else loops
+    names = {f["name"] for f in idl["functions"] if f.get("api") in (None, "public")}
+    composed = []
     sqlc = _sql_ctypes(idl)
     structs = {s["name"]: s for s in idl.get("structs") or ()}
     unfed, n = [], 0
@@ -992,8 +1076,12 @@ def attach_row_sources(idl, declared=None):
             if not s.get("columns"):
                 continue
             columns = _column_sources(f, s, sqlc, declared, struct)
-            if columns is None and _loops_over_an_array(f, s, sqlc):
+            loop = None
+            if columns is None and s.get("retSet") and _loops_over_an_array(f, s, sqlc):
+                loop = _loop_composition(f, s, sqlc, layouts, loops, names)
+            if loop is not None:
                 unfit.append(s)
+                composed.append(loop)
             elif columns is None:
                 unfed.append(
                     f"{f['name']}: {s.get('sqlName', f.get('sqlfn'))}({', '.join(s['args'])}) RETURNS {s['ret']}"
@@ -1008,6 +1096,13 @@ def attach_row_sources(idl, declared=None):
             "SQL rows with a column MEOS states no source for; state it in "
             "meta/sql-columns.json:\n  " + "\n  ".join(sorted(set(unfed)))
         )
+    unused = set(loops) - {c["sqlName"] for c in composed}
+    if checked and unused:
+        raise ValueError(
+            "loops meta/sql-columns.json states that no SQL signature takes:\n  " + "\n  ".join(sorted(unused))
+        )
+    if composed:
+        idl.setdefault("compositions", []).extend(composed)
     return idl, n
 
 

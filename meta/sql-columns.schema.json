@@ -77,6 +77,36 @@
         }
       }
     },
+    "loops": {
+      "type": "object",
+      "description": "The elements a wrapper calling its function once per element of a SQL array reads for a NULL array, keyed by SQL name.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["note", "absent"],
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "What the wrapper loops over, and why MEOS does not state it.",
+            "minLength": 1
+          },
+          "absent": {
+            "description": "The public function, and the parameters of the function it takes, answering the number n of calls for a NULL array, whose elements are then 1 to n.",
+            "type": "object",
+            "required": ["call", "args"],
+            "additionalProperties": false,
+            "properties": {
+              "call": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$"},
+              "args": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$"}
+              }
+            }
+          }
+        }
+      }
+    },
     "inputs": {
       "type": "object",
       "description": "The C parameters a wrapper fills from a two-dimensional SQL array it takes, keyed by SQL name.",

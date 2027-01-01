@@ -26,6 +26,11 @@ the call returns into the column `column` of the row the composition returns:
 and `nearestApproachInstant(tpcpoint, geometry)` restores the instant the call returns,
 `SELECT atTime($1, getTimestamp(nearestApproachInstant($1::tgeompoint, $2)))`.
 
+A wrapper calling its function once per element of a SQL array states a composition too,
+read from its signature by #attach_row_sources of parser/sqlfn.py: the operand `each` is
+the argument whose elements the calls read, `absent` the function answering the number of
+calls for a NULL array, and each call answers one row, its column `from` `each` the element.
+
 The body is read from the deployed `.in.sql` statements, the surface PostgreSQL creates.
 Each step resolves through the SQL signatures the catalog already carries: `$1::T` names
 the function of the `CREATE CAST` from the argument's type to `T`, `f($1)` and the call
@@ -549,7 +554,8 @@ def attach_compositions(idl, sql_src):
                 out.append(entry)
     if errors:
         raise ValueError("SQL compositions with a step no public MEOS function takes:\n  " + "\n  ".join(errors))
-    idl["compositions"] = out
+    # beside the loops of calls #attach_row_sources of parser/sqlfn.py states
+    idl.setdefault("compositions", []).extend(out)
     return idl, len(out)
 
 
