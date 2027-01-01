@@ -5,8 +5,11 @@ SQL function takes and returns them as the ``bytea`` a pair of MEOS functions wr
 reads, ``span_stats_serialize`` and ``span_stats_deserialize``. Each parameter and each
 result of such a function states its own function of the pair:
 
-- a parameter ``"bytes": {"decoder": "span_stats_deserialize"}``
-- a result ``"bytes": {"encoder": "span_stats_serialize"}``
+- a parameter ``"bytes": {"decoder": "span_stats_deserialize", "free": "span_stats_free"}``
+- a result ``"bytes": {"encoder": "span_stats_serialize", "free": "span_stats_free"}``
+
+``free`` releases the value the reader made, or the one the function returned and the writer
+wrote: the statistics hold allocations of their own, so releasing the pointer alone leaks them.
 
 The fact is one of the parameter and not of its class, as #state_type_encodings of
 parser/codecs.py states for the WKB of a type: ``NDStats`` holds the statistics of
@@ -18,7 +21,7 @@ the pair is the one the name of the function begins with (``geo_stats_sel`` read
 
 from parser.enrich import _base
 
-_READ, _WRITE = "_deserialize", "_serialize"
+_READ, _WRITE, _FREE = "_deserialize", "_serialize", "_free"
 
 
 def _classes(f):
@@ -27,8 +30,9 @@ def _classes(f):
 
 
 def _pairs(fns):
-    """{class: {stem: (reader, writer)}} of the functions named as a pair whose reader
-    answers the class its writer takes."""
+    """{class: {stem: (reader, writer, release)}} of the functions named as a pair whose reader
+    answers the class its writer takes; the release is the function of the same name taking that
+    class alone and returning nothing, or None."""
     names = {f["name"]: f for f in fns}
     out = {}
     for name, f in names.items():
@@ -38,7 +42,9 @@ def _pairs(fns):
         writer = names.get(stem + _WRITE)
         cls = _classes(f)[1]
         if writer and _classes(writer)[0][:1] == [cls]:
-            out.setdefault(cls, {})[stem] = (name, writer["name"])
+            free = names.get(stem + _FREE)
+            released = free is not None and _classes(free) == ([cls], "void")
+            out.setdefault(cls, {})[stem] = (name, writer["name"], free["name"] if released else None)
     return out
 
 
@@ -75,6 +81,9 @@ def attach_serialized(idl):
             if pair is None:
                 errors.append(f"{f['name']}: no pair of {cls} has the name of the function")
                 continue
-            slot["bytes"] = {key: pair[side]}
+            if pair[2] is None:
+                errors.append(f"{f['name']}: no function releases the {cls} {pair[0]} makes")
+                continue
+            slot["bytes"] = {key: pair[side], "free": pair[2]}
         count += reads or writes
     return idl, count, errors

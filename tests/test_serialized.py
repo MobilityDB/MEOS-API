@@ -25,6 +25,7 @@ def _pair(stem, cls):
     return [
         _fn(f"{stem}_deserialize", f"{cls} *", [("bytes", "const uint8 *"), ("size", "size_t")]),
         _fn(f"{stem}_serialize", "uint8 *", [("stats", f"const {cls} *"), ("size_out", "size_t *")]),
+        _fn(f"{stem}_free", "void", [("stats", f"{cls} *")]),
     ]
 
 
@@ -85,9 +86,32 @@ class SerializedTest(unittest.TestCase):
             _fn("geo_stats_finalfn", "NDStats *", [("state", "const StatsState *")], (["internal"], "bytea")),
         )
         self.assertEqual(_decoders(fns["temporal_stats_time"]), ["temporal_stats_deserialize"])
-        self.assertEqual(fns["temporal_stats_time"]["returnType"]["bytes"], {"encoder": "span_stats_serialize"})
-        self.assertEqual(fns["geo_stats_finalfn"]["returnType"]["bytes"], {"encoder": "geo_stats_serialize"})
+        self.assertEqual(
+            fns["temporal_stats_time"]["returnType"]["bytes"],
+            {"encoder": "span_stats_serialize", "free": "span_stats_free"},
+        )
+        self.assertEqual(
+            fns["geo_stats_finalfn"]["returnType"]["bytes"],
+            {"encoder": "geo_stats_serialize", "free": "geo_stats_free"},
+        )
         self.assertEqual(_decoders(fns["geo_stats_finalfn"]), [None])
+
+    def test_the_value_read_is_released_by_the_function_of_its_pair(self):
+        fns, _, _ = _attach(
+            _fn("temporal_stats_time", "SpanStats *", [("stats", "const TemporalStats *")], (["bytea"], "bytea")),
+            _fn("geo_stats_sel", "double", [("stats", "const NDStats *")], (["bytea"], "float")),
+        )
+        self.assertEqual(fns["temporal_stats_time"]["params"][0]["bytes"]["free"], "temporal_stats_free")
+        self.assertEqual(fns["geo_stats_sel"]["params"][0]["bytes"]["free"], "geo_stats_free")
+
+    def test_a_pair_without_a_release_is_refused(self):
+        """A function of the name of the release taking more than the value is none."""
+        sel = _fn("other_stats_sel", "double", [("stats", "const Other *")], (["bytea"], "float"))
+        pair = _pair("other_stats", "Other")
+        for fns in (pair[:2], [*pair[:2], _fn("other_stats_free", "void", [("s", "Other *"), ("n", "int")])]):
+            out, count, errors = _attach(*fns, sel)
+            self.assertEqual(len(errors), 1)
+            self.assertNotIn("bytes", out["other_stats_sel"]["params"][0])
 
     def test_a_function_without_bytea_states_nothing(self):
         """An aggregate state is an internal argument, and a function no SQL function calls
