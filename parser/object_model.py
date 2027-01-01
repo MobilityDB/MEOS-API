@@ -1790,13 +1790,19 @@ def check_named_arrays(idl: dict) -> dict:
     binding answers it: a column of the rows of a SQL signature is read from it, a record of
     the model holds it (#attach_records), or it flags the absent elements of the answered
     array (`arrayShape.nulls`). An array nothing names raises, since a binding answering named
-    values would leave it out. Read once the columns and the array shapes are stated."""
+    values would leave it out. A record over a function whose SQL signature states the rows
+    raises too: the columns are the names of its answer in every binding. Read once the
+    columns and the array shapes are stated."""
     by_name = {f["name"]: f for f in idl["functions"]}
     for cls, spec in idl["objectModel"]["classes"].items():
         for entry in spec["methods"] + spec.get("operators", []):
             fn = by_name.get(entry["function"])
             if fn is None or _array_count(fn) is None or "ooExclude" in entry:
                 continue
+            if entry.get("record") and any(sig.get("columns") for sig in fn.get("sqlSignatures") or []):
+                raise ValueError(
+                    f"record {entry['record']['name']}: the columns of the SQL signature of {fn['name']} name its rows"
+                )
             named = {f.get("param") for f in (entry.get("record") or {}).get("fields") or []}
             for sig in fn.get("sqlSignatures") or []:
                 named |= {c.get("from") for c in sig.get("columns") or []}

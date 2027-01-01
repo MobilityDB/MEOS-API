@@ -1591,6 +1591,13 @@ class AttachTests(unittest.TestCase):
             with self.subTest(unnamed), self.assertRaisesRegex(ValueError, unnamed):
                 check_named_arrays(idl)
 
+    def test_a_record_over_the_rows_of_a_signature_stops_the_run(self):
+        # The columns of a SQL signature name the rows, so a record beside them is a second answer.
+        idl = attach_object_model({"functions": [self._parallel_arrays()]}, MODEL, None)
+        idl["functions"][0]["sqlSignatures"] = [{"columns": [{"name": "y", "from": "ycoords"}]}]
+        with self.assertRaisesRegex(ValueError, "record PointCoords: the columns"):
+            check_named_arrays(idl)
+
     def test_a_record_the_signatures_contradict_stops_the_run(self):
         unwritten = self._several_values()
         unwritten[2]["shape"]["outParams"] = []
