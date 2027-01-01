@@ -276,9 +276,11 @@ arguments and this result stops the catalog.
 
 The statistics have no SQL type: an SQL function takes and returns them as the
 `bytea` a pair of MEOS functions writes and reads. Each such parameter states
-the function that reads it, and each such result the one that writes it:
-`bytes: {decoder: geo_stats_deserialize}` on the `stats` of `geo_stats_sel` and
-`bytes: {encoder: geo_stats_serialize}` on the result of `geo_stats_finalfn`.
+the function that reads it, and each such result the one that writes it, with
+the function that releases the value, which holds allocations of its own:
+`bytes: {decoder: geo_stats_deserialize, free: geo_stats_free}` on the `stats`
+of `geo_stats_sel` and `bytes: {encoder: geo_stats_serialize, free:
+geo_stats_free}` on the result of `geo_stats_finalfn`.
 The pair belongs to the function and not to the class, since the statistics of
 geometries and those of temporal values are one class whose two readers refuse
 each other's bytes. A binding that is not a query engine holds the value itself
