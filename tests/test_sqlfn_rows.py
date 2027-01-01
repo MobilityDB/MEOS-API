@@ -447,21 +447,77 @@ def _dump_values(args):
     }
 
 
-def _attach_raster(func):
+DUMP_VALUES_LAYOUT = {"dumpValues": {"nulls": "nodata", "rowLength": {"call": "raster_width", "args": ["rast"]}}}
+DUMP_VALUES_LOOP = {"dumpValues": {"call": "raster_num_bands", "args": ["rast"]}}
+
+
+def _attach_raster(func, layouts=None, loops=None):
+    """The catalog of `func` and of raster_num_bands through #attach_row_sources."""
     idl = copy.deepcopy(CATALOG)
     idl["objectModel"]["classes"]["Raster"] = {"cType": "Raster"}
-    idl["functions"] = [func]
-    idl, _ = attach_row_sources(idl, {})
-    return idl["functions"][0]["sqlSignatures"]
+    idl["functions"] = [func, {"name": "raster_num_bands", "api": "public"}]
+    idl, _ = attach_row_sources(
+        idl,
+        {},
+        DUMP_VALUES_LAYOUT if layouts is None else layouts,
+        DUMP_VALUES_LOOP if loops is None else loops,
+    )
+    return idl
+
+
+def _dump_every_band():
+    """raster_dump_values, its array of bands NULL by default as MobilityDB declares it."""
+    func = _dump_values(["raster", "integer[]", "boolean"])
+    func["sqlSignatures"][0]["argDefaults"] = [None, "NULL", "true"]
+    return func
 
 
 class UnfedRowTests(unittest.TestCase):
-    def test_an_unfed_row_of_an_unfit_signature_is_given_up(self):
-        """As #attach_claims_fit gives up an unfit shared signature: dumpValues(raster,
-        integer[], boolean) loops over the bands of its array, so no C value feeds nband
-        and its arguments do not fit the one band the C function takes."""
-        sigs = _attach_raster(_dump_values(["raster", "integer[]", "boolean"]))
-        self.assertEqual([s["args"] for s in sigs], [["raster", "integer", "boolean"]])
+    def test_a_loop_over_an_array_is_a_composition(self):
+        """As #test_the_coordinates_are_gathered_into_the_values of tests/test_compositions.py:
+        dumpValues(raster, integer[], boolean) calls raster_dump_values once per band of its
+        array, each row the band and its values, and the signature of one band keeps its place."""
+        idl = _attach_raster(_dump_every_band())
+        self.assertEqual([s["args"] for s in idl["functions"][0]["sqlSignatures"]], [["raster", "integer", "boolean"]])
+        self.assertEqual(
+            idl["compositions"],
+            [
+                {
+                    "sqlName": "dumpValues",
+                    "args": ["raster", "integer[]", "boolean"],
+                    "required": 1,
+                    "argDefaults": [None, "NULL", "true"],
+                    "ret": "record",
+                    "retSet": True,
+                    "columns": [
+                        {"name": "nband", "type": "integer", "from": "each"},
+                        {
+                            "name": "valarray",
+                            "type": "double precision[]",
+                            "from": "return",
+                            "arrayShape": DUMP_VALUES_LAYOUT["dumpValues"],
+                        },
+                    ],
+                    "operands": [
+                        {"arg": 0, "param": "rast"},
+                        {"each": 1, "param": "band", "absent": DUMP_VALUES_LOOP["dumpValues"]},
+                        {"arg": 2, "param": "exclude_nodata"},
+                    ],
+                    "call": "raster_dump_values",
+                }
+            ],
+        )
+
+    def test_a_loop_over_an_array_a_call_may_omit_states_its_elements(self):
+        """A NULL array read by no statement, or by one naming a function the catalog does not
+        hold, leaves a binding without the elements to loop over."""
+        for loops in ({}, {"dumpValues": {"call": "raster_bands", "args": ["rast"]}}):
+            with self.assertRaisesRegex(ValueError, "dumpValues"):
+                _attach_raster(_dump_every_band(), loops=loops)
+
+    def test_a_loop_whose_null_elements_no_layout_names_stops_the_catalog(self):
+        with self.assertRaisesRegex(ValueError, "dumpValues"):
+            _attach_raster(_dump_every_band(), layouts={})
 
     def test_an_unfed_row_of_a_fitting_signature_still_stops_the_catalog(self):
         """As #test_a_column_no_c_value_fits_stops_the_catalog, for a signature that fits."""
@@ -599,9 +655,6 @@ class DeclaredColumnsTests(unittest.TestCase):
         del doc["arrays"]["dumpValues"]["rowLength"]["call"]
         with self.assertRaises(jsonschema.ValidationError):
             jsonschema.validate(doc, json.loads(SCHEMA.read_text()))
-
-
-DUMP_VALUES_LAYOUT = {"dumpValues": {"nulls": "nodata", "rowLength": {"call": "raster_width", "args": ["rast"]}}}
 
 
 def _array_idl(layout=None):

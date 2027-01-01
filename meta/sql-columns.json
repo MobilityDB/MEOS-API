@@ -18,6 +18,12 @@
       "nullElement": "4294967295"
     }
   },
+  "loops": {
+    "dumpValues": {
+      "note": "Raster_dump_values calls raster_dump_values once per band of its array, or once per band of the raster, from 1 to raster_num_bands, for a NULL array, as PostGIS's ST_DumpValues does.",
+      "absent": {"call": "raster_num_bands", "args": ["rast"]}
+    }
+  },
   "inputs": {
     "setValues": {
       "note": "Raster_set_values reads its values, a one- or two-dimensional array, row by row into the values of raster_set_values, true in nodata for a NULL element, its rows and columns the height and width of the block, as PostGIS's ST_SetValues does; it reads its flags, an array of their own size, into noset, a NULL flag false.",
