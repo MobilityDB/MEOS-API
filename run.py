@@ -27,7 +27,7 @@ from parser.header_types import reconcile
 from parser.indexsearch import attach_index_search, attach_operators
 from parser.nullable import attach_function_docs, extract_param_docs, merge_nullable, merge_nullable_elements
 from parser.nullresult import attach_null_result
-from parser.object_model import attach_object_model, check_named_arrays, find_mobilitydb_src
+from parser.object_model import attach_object_model, check_named_arrays, find_mobilitydb_src, narrow_operators
 from parser.outparam import extract_param_names, merge_outparams
 from parser.ownership import attach_output_ownership, attach_ownership
 from parser.parser import merge_meta, parse_all_headers
@@ -568,6 +568,7 @@ def main():
         if MEOS_SRC.exists() and MDB_SRC.exists():
             idl, nwcomp = attach_wrapper_compositions(idl, MDB_SRC, SQL_SRC, MEOS_SRC)
             print(f"      C wrapper compositions through a public cast: {nwcomp}", file=sys.stderr)
+            print(f"      operators over fewer classes for them: {narrow_operators(idl)}", file=sys.stderr)
 
     # State each SQL aggregate: its arguments, its result type and the SQL and MEOS
     # function of each of its roles, read from the deployed CREATE AGGREGATE statements

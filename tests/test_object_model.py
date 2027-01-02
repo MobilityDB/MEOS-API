@@ -31,6 +31,7 @@ from parser.object_model import (
     exception_name,
     find_mobilitydb_src,
     membership_source,
+    narrow_operators,
     predicate_temptypes,
     release_nodes,
 )
@@ -584,6 +585,29 @@ class AttachTests(unittest.TestCase):
             ),
         )
         self.assertEqual(ops["contains_set_geo"][0], "GeoSet")
+
+    def test_a_composition_is_no_instantiation_of_the_function_it_calls(self):
+        # Same harness as #test_an_operator_of_a_template_is_a_member_of_its_instantiation.
+        # The signature of the temporal pose moves to the compositions once the model is
+        # built (#attach_wrapper_compositions), and its pair goes with it.
+        geo = ("const Temporal *", "const GSERIALIZED *")
+        fn = self._sql(
+            "eintersects_tgeo_geo", geo, ("tgeometry", "geometry"), ("tgeompoint", "geometry"), ("tpose", "geometry")
+        )
+        om, ops = self._operators(self._fn("tgeo_centroid", "const Temporal *"), fn)
+        entry = ops["eintersects_tgeo_geo"][1]
+        self.assertIn({"receiverClass": "TPose", "otherClass": "Geometry"}, entry["instantiations"])
+        fn["sqlSignatures"].pop()
+        idl = {"functions": [fn], "objectModel": om, "compositions": [{"call": "eintersects_tgeo_geo"}]}
+        self.assertEqual(narrow_operators(idl), 1)
+        self.assertEqual(
+            entry["instantiations"],
+            [
+                {"receiverClass": "TGeomPoint", "otherClass": "Geometry"},
+                {"receiverClass": "TGeometry", "otherClass": "Geometry"},
+            ],
+        )
+        self.assertEqual(narrow_operators(idl), 0)
 
     def test_a_type_modifier_names_the_same_instantiation(self):
         # Same harness as #test_an_operator_of_a_template_is_a_member_of_its_instantiation;

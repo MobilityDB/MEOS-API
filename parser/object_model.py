@@ -1850,6 +1850,44 @@ def check_named_arrays(idl: dict) -> dict:
     return idl
 
 
+def narrow_operators(idl: dict) -> int:
+    """Read again the operands of the operators whose function lost a SQL signature to
+    the ``compositions``, and answer how many operators state fewer pairs.
+
+    The object model is built before #attach_wrapper_compositions moves the signatures
+    of the wrappers that cast an argument first, so ``eintersects_tgeo_geo`` also
+    instantiated the pair of a TPose and a Geometry, which that function refuses: the
+    composition casts the pose to its point. The pairs the remaining signatures name
+    (#_sql_instantiations) stay as they are, and the other operand is the class common to
+    them (#_sql_other_class)."""
+    model = idl.get("objectModel")
+    if not model:
+        return 0
+    sql_classes = _sql_type_classes(model)
+    parents = {n: s.get("parent") for n, s in model["lattice"].items()}
+    for fam in _companion_families(model):
+        parents.update((n, s.get("parent")) for n, s in model["companions"][fam]["nodes"].items() if n[0] != "_")
+    by_name = {f["name"]: f for f in idl["functions"]}
+    called = {c.get("call") for c in idl.get("compositions") or []}
+    n = 0
+    for spec in model["classes"].values():
+        for entry in spec.get("operators", []):
+            fn = by_name.get(entry["function"]) or {}
+            if entry["function"] not in called or not entry.get("instantiations") or not fn.get("sqlSignatures"):
+                continue
+            stated = _sql_instantiations(fn, entry, sql_classes) or []
+            kept = [p for p in entry["instantiations"] if {k: p[k] for k in ("receiverClass", "otherClass")} in stated]
+            if kept == entry["instantiations"]:
+                continue
+            if kept:
+                entry["instantiations"] = kept
+            else:
+                del entry["instantiations"]
+            entry["otherClass"] = _sql_other_class(fn, entry, sql_classes, parents) or entry["otherClass"]
+            n += 1
+    return n
+
+
 def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = None) -> dict:
     """Attach ``idl["objectModel"]`` from the canonical lattice file."""
     if not Path(path).exists():
