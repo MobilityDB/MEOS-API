@@ -587,6 +587,40 @@ def _gathers(body, nargs):
     return out
 
 
+# A file-local function of one value, `static Temporal *tposechain_tpoint(const Temporal *temp)`
+_CHAIN_HEAD = re.compile(r"^static\s+\w+\s*\*\s*(\w+)\s*\(\s*const\s+\w+\s*\*\s*(\w+)\s*\)\s*\{", re.M)
+_CHAIN_STEP = re.compile(r"(?<![\w.>])(\w+)\s*=(?!=)\s*([^;]+);")
+_CHAIN_RETURN = re.compile(r"\breturn\s+([^;]+);")
+
+
+def _helper_casts(mdb_src, public):
+    """{helper: its casts in order} of every file-local function of the wrappers that
+    answers its one argument passed through public functions of one argument alone:
+    ``tposechain_tpoint`` answers ``tpose_to_tpoint(tposechain_to_tpose(temp))`` and is
+    ``["tposechain_to_tpose", "tpose_to_tpoint"]``. #extract_helpers of parser/boundargs.py
+    reads the helpers taking the call info, which these do not."""
+    from parser.boundargs import _body
+
+    out = {}
+    for cf in built_files(mdb_src, "*.c"):
+        text = cf.read_text(errors="ignore")
+        for head in _CHAIN_HEAD.finditer(text):
+            body = _body(text, head.end() - 1)
+            steps, returns = _CHAIN_STEP.findall(body), _CHAIN_RETURN.findall(body)
+            if len(returns) != 1 or len({lhs for lhs, _ in steps}) != len(steps):
+                continue
+            value, casts, locals_ = returns[0].strip(), [], dict(steps)
+            while value != head.group(2):
+                call = _CAST_CALL.match(locals_.pop(value, value))
+                if not call or len(public.get(call.group(1), {}).get("params") or ()) != 1:
+                    break
+                casts.insert(0, call.group(1))
+                value = call.group(2)
+            if value == head.group(2) and casts and not locals_:
+                out[head.group(1)] = casts
+    return out
+
+
 def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
     """(idl, count): the signatures a C wrapper states by converting an argument through a
     public cast before it calls its MEOS function, moved from that function's
@@ -602,7 +636,8 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
     body cannot reach. Each signature is traced to the wrapper whose CREATE FUNCTION
     states it (#_signature_wrapper of parser/boundargs.py) and each argument of the call to
     the SQL argument it carries (#_caller_index); a cast is a public catalog function of
-    one parameter. A C literal the wrapper passes, as ``true`` for the ``spheroid`` of
+    one parameter, or a helper of the file made of them (#_helper_casts).
+    A C literal the wrapper passes, as ``true`` for the ``spheroid`` of
     ``edwithin_tgeo_geo``, is a value operand. The arguments a wrapper gathers into a C
     array (#_gathers) are a gather operand and their count a value operand:
     ``pcpoint(integer, double precision, double precision)`` is ``{"operands": [{"arg": 0,
@@ -626,6 +661,7 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
     m2d = _meos_to_mdb(meos_src)
     w2sig = _wrapper_sql_sigs(sql_src)
     public = {f["name"]: f for f in idl["functions"] if f.get("api") == "public"}
+    chains = _helper_casts(mdb_src, public)
     out = idl.setdefault("compositions", [])
     n = 0
     for func in idl["functions"]:
@@ -676,6 +712,9 @@ def attach_wrapper_compositions(idl, mdb_src, sql_src, meos_src):
                         operands.append({"value": bound[p], "param": p})
                     elif cast in public and len(public[cast].get("params") or ()) == 1:
                         operands.append({"arg": _caller_index(body, hit.group(2)), "casts": [cast], "param": p})
+                        cast_seen = True
+                    elif cast in chains:
+                        operands.append({"arg": _caller_index(body, hit.group(2)), "casts": chains[cast], "param": p})
                         cast_seen = True
                     else:
                         operands.append({"arg": _caller_index(body, a), "param": p})

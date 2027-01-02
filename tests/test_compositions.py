@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from parser.compositions import attach_compositions, attach_wrapper_compositions
+from parser.compositions import _helper_casts, attach_compositions, attach_wrapper_compositions
 
 
 def _fn(name, sqlfn, params, sigs, api="public", shape=None):
@@ -704,6 +704,86 @@ class WrapperCompositionTests(unittest.TestCase):
     def test_the_wrapper_casting_nothing_keeps_its_signature(self):
         idl, _ = self._attach()
         self.assertEqual([s["args"] for s in idl["functions"][0]["sqlSignatures"]], [["tgeompoint", "geometry"]])
+
+
+CHAIN_WRAPPERS = """
+static Temporal *
+tposechain_tpoint(const Temporal *temp)
+{
+  Temporal *tpose = tposechain_to_tpose(temp);
+  Temporal *result = tpose_to_tpoint(tpose);
+  pfree(tpose);
+  return result;
+}
+
+static Temporal *
+tposechain_checked(const Temporal *temp)
+{
+  if (! ensure_valid(temp))
+    return NULL;
+  Temporal *result = tpose_to_tpoint(temp);
+  return result;
+}
+
+Datum
+Eintersects_tposechain_geo(PG_FUNCTION_ARGS)
+{
+  Temporal *temp = PG_GETARG_TEMPORAL_P(0);
+  GSERIALIZED *gs = PG_GETARG_GSERIALIZED_P(1);
+  Temporal *tpoint = tposechain_tpoint(temp);
+  int result = eintersects_tgeo_geo(tpoint, gs);
+  PG_RETURN_BOOL(result ? true : false);
+}
+"""
+
+
+class HelperCastTests(unittest.TestCase):
+    """#_helper_casts: a wrapper casting through a helper of its file states the casts the
+    helper is made of."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for sub, text in (
+            ("src", CHAIN_WRAPPERS),
+            ("sql", CAST_SQL.replace("tpose", "tposechain")),
+            ("meos", CAST_MEOS.replace("tpose", "tposechain")),
+        ):
+            (self.root / sub).mkdir()
+            (self.root / sub / ("rels.in.sql" if sub == "sql" else "rels.c")).write_text(text)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_the_casts_of_the_helper_are_the_ones_of_the_operand(self):
+        casts = [
+            {"name": name, "api": "public", "params": [{"name": "temp"}], "sqlSignatures": []}
+            for name in ("tposechain_to_tpose", "tpose_to_tpoint")
+        ]
+        rel = {
+            "name": "eintersects_tgeo_geo",
+            "api": "public",
+            "sqlfn": "eIntersects",
+            "params": [{"name": "temp"}, {"name": "gs"}],
+            "sqlSignatures": [{"args": ["tposechain", "geometry"], "ret": "boolean"}],
+        }
+        idl = {"functions": [rel, *casts], "compositions": []}
+        idl, n = attach_wrapper_compositions(idl, *(self.root / d for d in ("src", "sql", "meos")))
+        self.assertEqual((n, rel["sqlSignatures"]), (1, []))
+        self.assertEqual(
+            idl["compositions"][0]["operands"],
+            [
+                {"arg": 0, "casts": ["tposechain_to_tpose", "tpose_to_tpoint"], "param": "temp"},
+                {"arg": 1, "param": "gs"},
+            ],
+        )
+
+    def test_a_helper_doing_more_than_casting_states_none(self):
+        public = {name: {"params": [{}]} for name in ("tposechain_to_tpose", "tpose_to_tpoint")}
+        self.assertEqual(
+            _helper_casts(self.root / "src", public),
+            {"tposechain_tpoint": ["tposechain_to_tpose", "tpose_to_tpoint"]},
+        )
 
 
 HELPER_WRAPPERS = """
