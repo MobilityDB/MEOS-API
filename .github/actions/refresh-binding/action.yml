@@ -102,6 +102,7 @@ runs:
         PREFIX: ${{ steps.provision.outputs.libmeos-prefix }}
         CATALOG: ${{ steps.provision.outputs.catalog-path }}
         DEPENDS: ${{ steps.conf.outputs.depends }}
+        MDB_SRC_ROOT: ${{ steps.provision.outputs.mobilitydb-src }}
       run: |
         set -euo pipefail
         URL="https://github.com/MobilityDB/$DEPENDS"
@@ -131,6 +132,7 @@ runs:
       env:
         PREFIX: ${{ steps.provision.outputs.libmeos-prefix }}
         CATALOG: ${{ steps.provision.outputs.catalog-path }}
+        MDB_SRC_ROOT: ${{ steps.provision.outputs.mobilitydb-src }}
       run: |
         set -euo pipefail
         BINDING="$GITHUB_WORKSPACE"; BUILD_DIR=.
