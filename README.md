@@ -44,6 +44,7 @@ The full ecosystem (including visualization and tooling) lives at
 | [meos-rs](https://github.com/MobilityDB/meos-rs) | Rust |
 | [MEOS.NET](https://github.com/MobilityDB/MEOS.NET) | .NET / C# |
 | [MEOS.js](https://github.com/MobilityDB/MEOS.js) | JavaScript (WebAssembly / Node.js) |
+| [MEOS.jl](https://github.com/MobilityDB/MEOS.jl) | Julia |
 
 ### Analytics & services
 
