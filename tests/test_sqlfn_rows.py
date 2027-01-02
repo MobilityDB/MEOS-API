@@ -257,7 +257,11 @@ def _pairs(with_periods):
         {"name": "count2", "cType": "int"},
         _count(),
     ]
-    shape = {"arrayReturn": {"element": {"c": "int"}, "groupSize": 2}, "outParams": ["count"]}
+    shape = {
+        "inputArrays": [{"param": "arr1"}, {"param": "arr2"}],
+        "arrayReturn": {"element": {"c": "int"}, "groupSize": 2},
+        "outParams": ["count"],
+    }
     cols = [("i", "integer"), ("j", "integer")]
     if with_periods:
         params.append({"name": "periods", "cType": "SpanSet ***"})
@@ -274,9 +278,6 @@ def _pairs(with_periods):
             {"args": ["tgeometry[]", "tgeometry[]"], "ret": "record", "retSet": True, "columns": _cols(*cols)}
         ],
     }
-
-
-PAIRS_OFFSET = {"i": {"offset": 1}, "j": {"offset": 1}}
 
 
 def _value_count(sqlfn, column):
@@ -306,7 +307,7 @@ class RowSourceTests(unittest.TestCase):
         )
 
     def test_a_flattened_pair_feeds_one_column_per_element(self):
-        cols, _ = _attach(_pairs(False), {"eDisjointPairs": PAIRS_OFFSET})
+        cols, _ = _attach(_pairs(False))
         self.assertEqual(
             cols,
             [
@@ -316,7 +317,7 @@ class RowSourceTests(unittest.TestCase):
         )
 
     def test_an_out_parameter_array_feeds_the_column_after_the_pair(self):
-        cols, _ = _attach(_pairs(True), {"tDisjointPairs": PAIRS_OFFSET})
+        cols, _ = _attach(_pairs(True))
         self.assertEqual(cols[2], {"name": "periods", "type": "tstzspanset", "from": "periods"})
         self.assertEqual([c.get("element") for c in cols[:2]], [0, 1])
 
@@ -543,9 +544,11 @@ class UnfedRowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _attach(func)
 
-    def test_an_undeclared_offset_is_not_invented(self):
-        """Without its declaration the pair reads the C indices as they are."""
-        cols, _ = _attach(_pairs(False))
+    def test_integers_that_index_no_input_array_take_no_offset(self):
+        """A group of integers of a function over no array reads the C values as they are."""
+        func = _pairs(False)
+        del func["shape"]["inputArrays"]
+        cols, _ = _attach(func)
         self.assertNotIn("offset", cols[0])
 
     def test_two_c_values_of_one_type_need_a_statement(self):
@@ -612,7 +615,6 @@ class DeclaredColumnsTests(unittest.TestCase):
     def test_the_declarations_are_read_by_row(self):
         declared = declared_columns(COLUMNS)
         self.assertEqual(declared["index_tbox"], {"index": {"from": "ordinal"}})
-        self.assertEqual(declared["tDisjointPairs"], PAIRS_OFFSET)
 
     def test_the_composites_are_read_by_type(self):
         """As #test_the_declarations_are_read_by_row reads the rows."""
