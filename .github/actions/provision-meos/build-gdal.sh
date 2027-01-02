@@ -34,7 +34,8 @@ URL="https://github.com/OSGeo/gdal/releases/download/v$VERSION/gdal-$VERSION.tar
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-curl -fsSL --retry 3 --max-time 600 -o "$WORK/gdal.tar.gz" "$URL"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 600 \
+  -o "$WORK/gdal.tar.gz" "$URL"
 # sha256sum on Linux, shasum on macOS: the same check, by whichever the runner has.
 if command -v sha256sum >/dev/null; then
   echo "$SHA256  $WORK/gdal.tar.gz" | sha256sum -c -
