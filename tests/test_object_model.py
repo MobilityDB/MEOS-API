@@ -196,6 +196,49 @@ class AttachTests(unittest.TestCase):
         self.assertIsNone(ftc["add_int_int"]["class"])
         self.assertIn("no-prefix-match", ftc["add_int_int"]["reason"])
 
+    def test_the_writer_of_an_array_is_a_member_of_the_class_of_its_elements(self):
+        def writer(name, element, sql):
+            return {
+                "name": name,
+                "api": "public",
+                "sqlfn": sql,
+                "shape": {"inputArrays": [{"param": "arr", "element": {"c": element}}]},
+            }
+
+        idl = attach_object_model(
+            {
+                "functions": [
+                    {"name": "temporal_out"},
+                    {"name": "tspatial_as_text"},
+                    {"name": "tposechain_as_geopose"},
+                    writer("temparr_out", "Temporal *", "asText"),
+                    writer("tspatialarr_as_text", "Temporal *", "asText"),
+                    writer("tposechainarr_as_geopose", "Temporal *", "asGeoPose"),
+                    writer("temparr_round", "Temporal *", "round"),
+                ]
+            },
+            MODEL,
+            None,
+        )
+        om = idl["objectModel"]
+        members = {
+            m["function"]: (cls, m["ooName"])
+            for cls, spec in om["classes"].items()
+            for m in spec["methods"]
+            if m["scope"] == "array"
+        }
+        self.assertEqual(
+            members,
+            {
+                "temparr_out": ("Temporal", "asTextArray"),
+                "tspatialarr_as_text": ("TSpatial", "asTextArray"),
+                "tposechainarr_as_geopose": ("TPoseChain", "asGeoPoseArray"),
+            },
+        )
+        self.assertEqual(om["functionToClass"]["temparr_out"]["class"], "Temporal")
+        # a function of an array that writes nothing stays in the low-level layer
+        self.assertIsNone(om["functionToClass"]["temparr_round"]["class"])
+
     @staticmethod
     def _fn(name, *ctypes):
         """A public function with typed parameters, built as

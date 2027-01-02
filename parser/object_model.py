@@ -759,6 +759,43 @@ def _classify_from_base(fn: dict, candidates: list, ctypes: dict):
     return cls, entry
 
 
+_ARRAY_WRITER_RE = re.compile(r"([a-z0-9]+)arr_\w+")
+
+
+def _classify_array_writer(fn: dict, classes: dict, candidates: list):
+    """The class and entry of a function writing an array of values, which MEOS names
+    ``<type>arr_<writer>`` beside the ``<type>_<writer>`` writing one, so no class prefix
+    starts it and #_classify leaves it out, as #_classify_from_base finds the constructors
+    it leaves out.
+
+    A writer is a function whose SQL name is ``as<Format>``. `tspatialarr_as_text`, whose
+    SQL name is ``asText``, is the member of the class of the elements with that name and
+    ``Array`` after it: TSpatial.asTextArray beside TSpatial.asText, as
+    `temporal_merge_array` is Temporal.mergeArray beside Temporal.merge, which a binding
+    without overloading keeps apart. ``<type>`` is the prefix of a class, or stands for the
+    class of the C type of the elements (`temparr_out`, over an array of `Temporal`)."""
+    match = _ARRAY_WRITER_RE.fullmatch(fn["name"])
+    arrays = (fn.get("shape") or {}).get("inputArrays") or []
+    sql = fn.get("sqlfn") or ""
+    if match is None or not arrays or not re.match("as[A-Z]", sql):
+        return None
+    cls = next((tgt["class"] for pref, tgt in candidates if pref == match[1]), None)
+    if cls is None:
+        cls = _pointee(arrays[0]["element"]["c"])
+    if cls not in classes:
+        return None
+    entry = {
+        "function": fn["name"],
+        "role": "output",
+        "scope": "array",
+        "backing": fn["name"],
+        "ooName": sql + "Array",
+    }
+    if fn.get("api") != "public":
+        entry["ooExclude"] = True
+    return cls, entry
+
+
 def _sql_return_class(fn: dict, sql_classes: dict, parents: dict) -> str | None:
     """The nearest class common to the types the SQL signatures of a function
     answer, as #_sql_receiver_class reads the receiver: ``int_to_set`` answers a
@@ -1999,6 +2036,16 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
             "backing": name,
         }
     unclassified = still
+
+    # The writers of an array of values, members of the class of its elements.
+    for name in unclassified:
+        made = _classify_array_writer(by_name[name], classes, candidates)
+        if made is None:
+            continue
+        cls, entry = made
+        classes[cls]["methods"].append(entry)
+        function_to_class[name] = {"class": cls, "scope": "array", "axis": "array", "via": "array", "backing": name}
+    unclassified = [n for n in unclassified if function_to_class[n]["class"] is None]
     _sql_named_operators(classes, by_name, parents)
     _sql_named_methods(classes, by_name, parents)
     _sql_named_lifted_operations(classes, by_name)
