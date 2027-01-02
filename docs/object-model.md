@@ -410,6 +410,35 @@ Base-type
 arithmetic and comparisons (`add_int32_int32`, `eq_date_timestamp`) have no
 class to belong to and stay unclassified.
 
+### Functions no name places
+
+A public function with a SQL name that the rules above leave out is placed by its
+SQL signatures, so that each function a user calls in SQL is reached in every binding.
+
+The **first SQL argument** names the class: `h3GridRing(h3index, integer)` is
+`H3Index.h3GridRing` and `tjsonArrayLength(ttext)` is `TText.tjsonArrayLength`. The
+argument must also be the first C parameter and a value of the class there. A function
+whose signatures name several classes is a member of each: `tpcboxes` is a member of
+`TPCPoint` and of `TPCPatch`, since their common class `TSpatial` would offer it on a
+`TGeomPoint` too. Where the signatures name every class below one, it is a member of that
+one: `lineLocatePoint` over `geometry` and `geography` is `Geo.lineLocatePoint`. An
+operator of two operands is an entry of `operators`, with the `otherClass` of the
+signatures of its receiver (`contains_numspan_tnumber` is `IntSpan.contains(TInt)` and
+`FloatSpan.contains(TFloat)`); any other is an entry of `methods` of
+`scope: "firstArgument"` under its SQL name. `functionToClass` records
+`via: "firstArgument"`, and `classes` where there are several.
+
+Where the first argument is no value of a class, or there is none, the function is one
+**of the module**: `objectModel.functions` lists it as
+`{function, role: "function", scope: "module", backing, ooName}`, and `functionToClass`
+records `via: "module"`. `ooName` is its SQL name (`meosVersion`, `srsSRID`, `round`).
+SQL tells the functions of one name apart by their types; for a binding without
+overloading, one over an array adds the class of its elements and `Array`
+(`roundPoseArray`), and one whose C name ends its verb with what tells it apart adds that
+ending (`makePoint2d`).
+
+An internal function and a step of an aggregate (`int_extent_transfn`) are in neither.
+
 ## The error contract
 
 MEOS has a single raise mechanism:

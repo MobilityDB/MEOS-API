@@ -1223,6 +1223,114 @@ def _sql_spelled_oonames(classes: dict, by_name: dict) -> int:
     return n
 
 
+def _is_plumbing(fn: dict) -> bool:
+    """Whether a function is no operation a user calls: one that is not public, one SQL
+    does not name, and a step of an aggregate, which SQL reaches through the aggregate."""
+    steps = (*_OONAME_EXCLUDE_SUFFIXES, "_serialize", "_deserialize")
+    return fn.get("api") != "public" or not fn.get("sqlfn") or fn["name"].endswith(steps)
+
+
+def _covering_classes(found: set, parents: dict) -> list:
+    """The fewest classes holding exactly the classes ``found``: a class stands for the
+    ones below it where every one of them is there. ``geometry`` and ``geography`` are all
+    the classes below Geo, so a function of both is a member of Geo, while ``tpcpoint`` and
+    ``tpcpatch`` are two of the many below TSpatial, which would offer it on a
+    TGeomPoint that it refuses."""
+    below: dict[str, set] = {}
+    for cls, parent in parents.items():
+        below.setdefault(parent, set()).add(cls)
+    held = set(found)
+    while True:
+        whole = {p for p, children in below.items() if p and p not in held and children <= held}
+        if not whole:
+            return sorted(c for c in held if parents.get(c) not in held)
+        held |= whole
+
+
+def _classify_by_first_argument(fn: dict, sql_classes: dict, parents: dict, ctypes: dict, byvalue: frozenset) -> list:
+    """The classes and entries of a function the other rules leave without a class, read
+    from the first argument of its SQL signatures: ``h3GridRing(h3index, integer)`` is
+    H3Index.h3GridRing. The decision of the owner of 2027-01-02.
+
+    The first SQL argument must be the first C parameter, and that parameter a value of
+    the class: ``srsSRID(text)`` takes a ``char *``, which no class is. A function whose
+    signatures name several classes is a member of each (#_covering_classes), with the
+    other operand read from the signatures of that class, so ``tpcpoint -|- tpcpoint``
+    and ``tpcpatch -|- tpcpatch`` are two members though one C function answers both.
+
+    A member is named as SQL names it. An operator of two operands, which MEOS names
+    ``<op>_<left>_<right>``, is an operator entry as #_classify_operator builds one."""
+    if _is_plumbing(fn):
+        return []
+    named = _sql_classes_by_signature(fn, 0, sql_classes)
+    if not named:
+        return []
+    sigs, first = fn["sqlSignatures"], fn["params"][0]
+    for cls in named:
+        if cls in byvalue:
+            if "*" in first.get("cType", ""):
+                return []
+        elif not _operator_receiver(first, cls, ctypes):
+            return []
+    parts = fn["name"].split("_")
+    operator = len(fn["params"]) == 2 and len(parts) > 2 and any(s.get("operator") for s in sigs)
+    others = _sql_classes_by_signature(fn, 1, sql_classes) if operator else None
+    out = []
+    for cls in _covering_classes(set(named), parents):
+        if operator:
+            entry = _operator_entry(fn, "_".join(parts[:-2]), "left", parts[-1])
+            taken = {o for c, o in zip(named, others or [], strict=False) if cls in (c, *_ancestors_of(c, parents))}
+            other = _nearest_common(taken, parents) if taken else None
+            if other:
+                entry["otherClass"] = other
+        else:
+            entry = {
+                "function": fn["name"],
+                "role": _role(fn["name"]),
+                "scope": "firstArgument",
+                "backing": fn["name"],
+                "ooName": fn["sqlfn"],
+            }
+        out.append((cls, entry))
+    return out
+
+
+def _module_functions(fns: list, parents: dict, sql_classes: dict) -> list:
+    """The functions no class holds and a user calls, each a function of the module under
+    its SQL name: ``meosVersion()``, ``round(float, integer)`` and ``minDistance`` of two
+    arrays, whose first argument is no value of a class. The decision of the owner of
+    2027-01-02.
+
+    SQL tells the functions of one name apart by their types. A binding without
+    overloading reads ``ooName``, which is one function's alone: where several share the
+    SQL name, one over an array adds the class of its elements and ``Array``
+    (``roundPoseArray`` beside ``round``), as #_classify_array_writer writes
+    ``asTextArray``, and one whose C name ends its verb with what tells it apart adds that
+    ending (``makePoint2d`` of `geompoint_make2d`, ``makePoint3d`` of `geompoint_make3d`)."""
+    entries = [
+        {"function": fn["name"], "role": "function", "scope": "module", "backing": fn["name"], "ooName": fn["sqlfn"]}
+        for fn in fns
+    ]
+    names = [e["ooName"] for e in entries]
+    for fn, entry in zip(fns, entries, strict=True):
+        if names.count(fn["sqlfn"]) < 2:
+            continue
+        firsts = [(s.get("args") or [""])[0].strip() for s in fn.get("sqlSignatures") or []]
+        elements = {sql_classes.get(a.removesuffix("[]")) for a in firsts if a.endswith("[]")}
+        common = _nearest_common(elements, parents) if elements and None not in elements else None
+        verb = re.match(r"[a-z]+", fn["sqlfn"])
+        ending = re.search(rf"_{verb[0]}([a-z0-9]+)$", fn["name"]) if verb else None
+        if common:
+            entry["ooName"] += common + "Array"
+        elif ending:
+            entry["ooName"] += ending[1]
+    names = [e["ooName"] for e in entries]
+    shared = sorted({n for n in names if names.count(n) > 1})
+    if shared:
+        raise ValueError(f"functions of the module sharing a name: {', '.join(shared)}")
+    return entries
+
+
 def _operator_entry(fn: dict, op: str, receiver: str, other: str) -> dict:
     """One operator of a class: the method the receiver-typed rule names."""
     entry = {
@@ -2084,6 +2192,36 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         classes[cls]["methods"].append(entry)
         function_to_class[name] = {"class": cls, "scope": "array", "axis": "array", "via": "array", "backing": name}
     unclassified = [n for n in unclassified if function_to_class[n]["class"] is None]
+
+    # What is left and a user calls belongs to the class of its first SQL argument, or to
+    # the module where that is no value of a class.
+    for name in unclassified:
+        made = _classify_by_first_argument(by_name[name], sql_classes, parents, ctypes, byvalue)
+        for cls, entry in made:
+            kind = "operators" if entry["scope"] == "operator" else "methods"
+            classes.setdefault(cls, {"methods": []}).setdefault(kind, []).append(entry)
+        if made:
+            function_to_class[name] = {
+                "class": made[0][0],
+                "scope": made[0][1]["scope"],
+                "axis": "firstArgument",
+                "via": "firstArgument",
+                "backing": name,
+            }
+            if len(made) > 1:
+                function_to_class[name]["classes"] = [cls for cls, _entry in made]
+    unclassified = [n for n in unclassified if function_to_class[n]["class"] is None]
+    module = _module_functions([by_name[n] for n in unclassified if not _is_plumbing(by_name[n])], parents, sql_classes)
+    for entry in module:
+        function_to_class[entry["function"]] = {
+            "class": None,
+            "scope": "module",
+            "axis": "module",
+            "via": "module",
+            "backing": entry["function"],
+        }
+    held = {e["function"] for e in module}
+    unclassified = [n for n in unclassified if n not in held]
     _sql_named_operators(classes, by_name, parents)
     _sql_named_methods(classes, by_name, parents)
     _sql_named_lifted_operations(classes, by_name)
@@ -2154,6 +2292,7 @@ def attach_object_model(idl: dict, path: Path, mobilitydb_src: Path | None = Non
         "notes": model["notes"],
         "corrections": model["corrections"],
         "classes": classes,
+        "functions": module,
         "functionToClass": function_to_class,
         "summary": {
             "latticeNodes": len(lat),

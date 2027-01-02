@@ -237,8 +237,127 @@ class AttachTests(unittest.TestCase):
             },
         )
         self.assertEqual(om["functionToClass"]["temparr_out"]["class"], "Temporal")
-        # a function of an array that writes nothing stays in the low-level layer
+        # a function of an array that writes nothing is no member of a class
         self.assertIsNone(om["functionToClass"]["temparr_round"]["class"])
+
+    @staticmethod
+    def _called(name, sqlfn, ctypes, *sigs, operator=None, api="public"):
+        """A function with typed parameters and the SQL signatures ``(args, ret)``."""
+        signatures = [{"args": args, "ret": ret} for args, ret in sigs]
+        for sig in signatures:
+            if operator:
+                sig["operator"] = {"symbol": operator}
+        return {
+            "name": name,
+            "api": api,
+            "sqlfn": sqlfn,
+            "params": [{"name": f"p{i}", "cType": t, "canonical": t} for i, t in enumerate(ctypes)],
+            "returnType": {"c": "int", "canonical": "int"},
+            "sqlSignatures": signatures,
+        }
+
+    # The functions no name rule reaches, with one of each class that states its C type
+    LEFT_OVER = [
+        ("h3_grid_ring", "h3GridRing", ["uint64_t", "int"], (["h3index", "integer"], "h3indexset")),
+        (
+            "line_locate_point",
+            "lineLocatePoint",
+            ["const GSERIALIZED *", "const GSERIALIZED *"],
+            (["geography", "geography"], "float"),
+            (["geometry", "geometry"], "float"),
+        ),
+        (
+            "tpointcloud_tpcboxes",
+            "tpcboxes",
+            ["const Temporal *", "int *"],
+            (["tpcpatch"], "tpcbox[]"),
+            (["tpcpoint"], "tpcbox[]"),
+        ),
+        ("srs_srid", "srsSRID", ["const char *"], (["text"], "integer")),
+        ("meos_version", "meosVersion", [], ([], "text")),
+        ("float_round", "round", ["double", "int"], (["float", "integer"], "float")),
+        ("posearr_round", "round", ["const Pose **", "int", "int"], (["pose[]", "integer"], "pose[]")),
+        ("geompoint_make2d", "makePoint", ["int32", "double"], (["float", "integer"], "geometry")),
+        ("geompoint_make3d", "makePoint", ["int32", "double"], (["float", "integer"], "geometry")),
+    ]
+
+    def _left_over(self):
+        functions = [self._called(name, sql, ctypes, *sigs) for name, sql, ctypes, *sigs in self.LEFT_OVER]
+        functions.append(
+            self._called(
+                "contains_numspan_tnumber",
+                "tboxContains",
+                ["const Span *", "const Temporal *"],
+                (["floatspan", "tfloat"], "boolean"),
+                (["intspan", "tint"], "boolean"),
+                operator="@>",
+            )
+        )
+        functions += [
+            self._called("int_extent_transfn", "extent", ["Span *", "int"], (["intspan", "integer"], "intspan")),
+            self._called("h3_plumbing", "h3Plumbing", ["uint64_t"], (["h3index"], "h3index"), api="internal"),
+            {"name": "add_int_int", "api": "public", "params": []},
+        ]
+        # what states the C type of each class
+        for name, ctype in (
+            ("temporal_start", "const Temporal *"),
+            ("tpcpoint_start", "const Temporal *"),
+            ("tpcpatch_start", "const Temporal *"),
+            ("intspan_start", "const Span *"),
+            ("floatspan_start", "const Span *"),
+            ("geom_start", "const GSERIALIZED *"),
+            ("geog_start", "const GSERIALIZED *"),
+            ("text_start", "const text *"),
+        ):
+            functions.append({"name": name, "api": "public", "params": [{"name": "v", "cType": ctype}]})
+        return attach_object_model({"functions": functions}, MODEL, None)["objectModel"]
+
+    def test_a_function_without_a_class_belongs_to_that_of_its_first_sql_argument(self):
+        om = self._left_over()
+        members = sorted(
+            (m["function"], cls, m["ooName"], m.get("otherClass"))
+            for cls, spec in om["classes"].items()
+            for m in spec["methods"] + spec.get("operators", [])
+            if om["functionToClass"][m["function"]]["via"] == "firstArgument"
+        )
+        self.assertEqual(
+            members,
+            [
+                # each number span with the temporal number it is compared with
+                ("contains_numspan_tnumber", "FloatSpan", "contains", "TFloat"),
+                ("contains_numspan_tnumber", "IntSpan", "contains", "TInt"),
+                # passed by value, and named as SQL names it
+                ("h3_grid_ring", "H3Index", "h3GridRing", None),
+                # geometry and geography are all the classes below Geo
+                ("line_locate_point", "Geo", "lineLocatePoint", None),
+                # two of the many classes below TSpatial, which refuses the function elsewhere
+                ("tpointcloud_tpcboxes", "TPCPatch", "tpcboxes", None),
+                ("tpointcloud_tpcboxes", "TPCPoint", "tpcboxes", None),
+            ],
+        )
+        self.assertEqual(om["functionToClass"]["tpointcloud_tpcboxes"]["classes"], ["TPCPatch", "TPCPoint"])
+
+    def test_a_function_whose_first_argument_has_no_class_is_one_of_the_module(self):
+        om = self._left_over()
+        self.assertEqual(
+            {e["function"]: e["ooName"] for e in om["functions"]},
+            {
+                # a char * is no value of a class, though SQL writes it text
+                "srs_srid": "srsSRID",
+                "meos_version": "meosVersion",
+                "float_round": "round",
+                # one name of SQL, told apart for a binding without overloading
+                "posearr_round": "roundPoseArray",
+                "geompoint_make2d": "makePoint2d",
+                "geompoint_make3d": "makePoint3d",
+            },
+        )
+        self.assertEqual(om["functionToClass"]["meos_version"]["via"], "module")
+        # the step of an aggregate, an internal function and one SQL does not name stay out
+        left = om["summary"]["unclassifiedNames"]
+        for name in ("int_extent_transfn", "h3_plumbing", "add_int_int"):
+            self.assertIn(name, left)
+        self.assertNotIn("meos_version", left)
 
     @staticmethod
     def _fn(name, *ctypes):
