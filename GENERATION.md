@@ -34,7 +34,7 @@ MobilityDB pin
   -> MEOS-API   run.py  -> output/meos-idl.json   (+ libmeos.so built from the same pin)
        -> JMEOS  (jar)  -> { MobilitySpark, MobilityFlink, MobilityKafka }
        -> PyMEOS-CFFI   -> PyMEOS
-       -> GoMEOS / MEOS.NET / meos-rs / MobilityDuck / MobilityNebula
+       -> GoMEOS / MEOS.NET / MEOS.js / MEOS.jl / meos-rs / MobilityDuck / MobilityNebula
 ```
 
 ## Producing the catalog by hand
