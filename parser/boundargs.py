@@ -1031,7 +1031,8 @@ def attach_type_derived_args(
     when the call carries it. A signature stating at most ``k`` arguments therefore passes
     LINEAR or STEP as fixed as a literal, the class #attach_temporal_types states for its
     temporal type (``linear``, read from ``temptype_supports_linear``), so it is bound on
-    the signature as #merge_boundargs binds a literal the wrapper starts a local from. Runs
+    the signature as #merge_boundargs binds a literal the wrapper starts a local from, and
+    leaves its ``sqlArgParams``, as #merge_sql_arg_params leaves out a bound parameter. Runs
     once the temporal types are attached; the wrappers are traced as #merge_boundargs
     traces them."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
@@ -1070,6 +1071,9 @@ def attach_type_derived_args(
                 if params[pos] not in bound:
                     bound[params[pos]] = lin if linear[t] else other
                     n += 1
+                order = sig.get("sqlArgParams") or (func.get("shape") or {}).get("sqlArgParams") or []
+                if params[pos] in order:
+                    sig["sqlArgParams"] = [p for p in order if p != params[pos]]
     return idl, n
 
 
@@ -1505,7 +1509,10 @@ def merge_sql_arg_params(
     ``sqlArgParams`` (``Concat_jsonb_jsonbset`` reads the jsonb first and
     ``Concat_jsonbset_jsonb`` the set, over one ``concat_jsonbset_jsonb``). Stated for the
     exception only, as ``boundArgs`` is: where it is absent, the SQL arguments follow the C
-    parameters."""
+    parameters. A signature names the parameters of its own arguments alone, so one that
+    binds a parameter of the order carries its own without it: ``tDistance(geometry,
+    tgeometry)`` binds the ``spheroid`` that ``tDistance(geography, tgeography, boolean)``
+    reads."""
     from parser.sqlfn import _meos_to_mdb, _wrapper_sql_sigs
 
     wrappers = extract_wrappers(mdb_src)
@@ -1536,14 +1543,15 @@ def merge_sql_arg_params(
             _sql_arg_params(reading_body(w, func), func, bodies.get(func["name"])) if w in wrappers else None
             for w in sig_ws
         ]
-        if len({tuple(o or ()) for o in orders}) == 1:
-            if orders[0]:
-                func.setdefault("shape", {})["sqlArgParams"] = orders[0]
-                n += 1
-            continue
+        common = orders[0] if len({tuple(o or ()) for o in orders}) == 1 else None
+        if common:
+            func.setdefault("shape", {})["sqlArgParams"] = common
+            n += 1
+        bound = (func.get("shape") or {}).get("boundArgs") or {}
         for s, o in zip(sigs, orders, strict=False):
-            if o:
-                s["sqlArgParams"] = o
+            stated = [p for p in o or [] if p not in {**bound, **(s.get("boundArgs") or {})}]
+            if stated and stated != common:
+                s["sqlArgParams"] = stated
                 n += 1
     return idl, n
 

@@ -1514,6 +1514,22 @@ class SqlArgParamsContractTests(unittest.TestCase):
         sigs = self.fns["nad_tfloat_float"]["sqlSignatures"]
         self.assertEqual([s.get("sqlArgParams") for s in sigs], [None, ["d", "temp"]])
 
+    def test_a_bound_parameter_carries_no_argument(self):
+        """tDistance(geometry, tgeometry) binds the spheroid that the signature of the
+        geographies reads, so the order of the first names two parameters."""
+        sigs = {tuple(s["args"]): s for s in self.fns["tdistance_tgeo_geo"]["sqlSignatures"]}
+        self.assertEqual(sigs["geometry", "tgeometry"]["sqlArgParams"], ["gs", "temp"])
+        self.assertEqual(sigs["geography", "tgeography", "boolean"]["sqlArgParams"], ["gs", "temp", "spheroid"])
+
+    def test_an_order_names_one_parameter_for_each_argument(self):
+        """#test_a_bound_parameter_carries_no_argument, over each signature of the catalog."""
+        for name, fn in self.fns.items():
+            for sig in fn.get("sqlSignatures") or []:
+                order = sig.get("sqlArgParams") or (fn.get("shape") or {}).get("sqlArgParams")
+                if order:
+                    with self.subTest(fn=name, args=sig["args"]):
+                        self.assertEqual(len(order), len(sig["args"]))
+
 
 # The interpolation two wrappers take from the class of a temporal type, of the call's
 # argument 1 and of its return, where the call carries none (Temporal_append_tinstant,
