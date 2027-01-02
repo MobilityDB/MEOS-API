@@ -46,54 +46,6 @@
       "note": "The tiles of a spatiotemporal box: index numbers them from 1 in the order the MEOS array returns them.",
       "columns": {"index": {"from": "ordinal"}}
     },
-    "aDisjointPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "aDwithinPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "aIntersectsPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "aTouchesPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "eDisjointPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "eDwithinPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "eIntersectsPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "eTouchesPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "tDisjointPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "tDwithinPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "tIntersectsPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
-    "tTouchesPairs": {
-      "note": "i and j are positions in the SQL arrays, from 1; MEOS returns the C indices, from 0.",
-      "columns": {"i": {"offset": 1}, "j": {"offset": 1}}
-    },
     "jsonbEachText": {
       "note": "The key and the value are both text: the key is the array jsonb_each_text returns, the value its out-parameter values.",
       "columns": {"key": {"from": "return"}, "value": {"from": "values"}}

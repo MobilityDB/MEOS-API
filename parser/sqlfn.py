@@ -861,7 +861,11 @@ def _row_slots(func, retset, width, struct, classes):
     quaternion), and each out-parameter, an array out-parameter whole; a `bool`
     returned beside out-parameters says whether there is a row, and feeds none.
     The count of an array feeds no column, and a struct a class stands for (a
-    `TBox` tile) is one value, not its fields."""
+    `TBox` tile) is one value, not its fields.
+
+    The integers of a group with one element per input array are the indices of an
+    element of each (`eContainsPairs`): C counts them from 0 and SQL from 1, which
+    `"offset": 1` adds."""
     shape = func.get("shape") or {}
     ar = shape.get("arrayReturn")
     params = [(p["name"], p.get("cType")) for p in func.get("params") or ()]
@@ -872,7 +876,9 @@ def _row_slots(func, retset, width, struct, classes):
     if ar:
         elem, stars = _c_base(ar["element"]["c"])
         if ar.get("groupSize"):
-            slots += [({"from": "return", "element": k}, elem, stars) for k in range(ar["groupSize"])]
+            indices = elem == "int" and not stars and ar["groupSize"] == len(shape.get("inputArrays") or ())
+            at = {"offset": 1} if indices else {}
+            slots += [({"from": "return", "element": k, **at}, elem, stars) for k in range(ar["groupSize"])]
         elif struct and not stars and elem not in classes:
             slots += [({"from": "return", "field": f["name"]}, *_c_base(f["cType"])) for f in struct["fields"]]
         elif not retset and not outarrays:
@@ -918,8 +924,7 @@ def _column_sources(func, sig, sqlc, declared, struct):
 
     `meta/sql-columns.json` states what only the wrapper does: a column numbering
     the rows from 1, as PostgreSQL's WITH ORDINALITY (`"from": "ordinal"`, the index
-    of a tile), and a constant the wrapper adds (`"offset": 1`, turning a C array
-    index into a SQL array position). It also states the C value feeding a column
+    of a tile). It also states the C value feeding a column
     where two C values of the column's type fit it (`"from": "return"` or the name
     of an out-parameter, the key and the value of `jsonbEachText`); the column
     takes that value, and a statement naming no C value of the function stops the
