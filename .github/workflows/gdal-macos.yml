@@ -1,11 +1,10 @@
 name: gdal-macos
 
-# Builds the GDAL of build-gdal.sh on the two macOS runners the bindings release for, Apple
-# silicon (macos-15) and Intel (macos-15-intel), so the provision-meos script is known to build
-# there before a binding's macOS job relies on it. PROJ, SQLite, zlib and netCDF come from
-# conda-forge, the one source with both architectures: Homebrew ships no Intel binaries of proj,
-# sqlite, netcdf, hdf5 or gcc. The job then asserts what build-gdal.sh promises: the drivers MEOS
-# names are present and the library loads no GEOS.
+# Builds the GDAL of build-gdal.sh on the macOS runner the bindings release for, Apple silicon
+# (macos-15), so the provision-meos script is known to build there before a binding's macOS job
+# relies on it. PROJ, SQLite, zlib and netCDF come from conda-forge, as in the macOS job of
+# PyMEOS-CFFI. The job then asserts what build-gdal.sh promises: the drivers MEOS names are
+# present and the library loads no GEOS.
 
 on:
   pull_request:
@@ -26,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15]
     defaults:
       run:
         shell: bash -el {0}
