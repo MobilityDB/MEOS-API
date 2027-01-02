@@ -32,7 +32,8 @@
 # Four keys more are read by the refresh-binding action (.github/actions/refresh-binding),
 # which regenerates a binding from master on its schedule and opens a pull request on drift:
 #     GEN_CMD='<generate>'                  # the regeneration alone, run from <repo>/<BUILD_DIR>
-#                                           # with $PREFIX and $CATALOG, the catalog at CATALOG_DEST
+#                                           # with $PREFIX and $CATALOG, the catalog at CATALOG_DEST,
+#                                           # and $MDB_SRC_ROOT, the checkout it is derived from
 #     GEN_PATHS='src/generated tools/x'     # every path GEN_CMD and ADVANCE_PIN write
 #     ADVANCE_PIN='<rewrite the pin>'       # a binding that pins a MobilityDB commit only: rewrite
 #                                           # the pin to $SOURCE_COMMIT, the catalog's sourceCommit
@@ -40,7 +41,8 @@
 #                                           # workflow_dispatch: the action dispatches them on the
 #                                           # refresh branch when it pushes with GITHUB_TOKEN
 # BUILD_CMD runs with $PREFIX (libmeos install prefix, empty when BUILD_LIBMEOS=false),
-# $CATALOG (absolute catalog path), $JAR (JVM only) and $MEOSAPI (this repository, whose
+# $CATALOG (absolute catalog path), $MDB_SRC_ROOT (the MobilityDB checkout the catalog is derived
+# from, whose manual a generator of tests reads), $JAR (JVM only) and $MEOSAPI (this repository, whose
 # tools/check-test-outcome.py a binding's CI runs as an action) exported.  The binding's own suite always
 # runs: a refresh that skipped it reported a compile as a refresh, and the tests are the only
 # thing that tells a regenerated surface from a merely well-formed one.
@@ -274,7 +276,8 @@ if [ -n "$GENERATOR_DEST" ]; then
   cp "$JMEOS/tools/codegen_jvm.py" "$JMEOS"/tools/*-gaps.txt "$BINDING/$GENERATOR_DEST/"
 fi
 
-export PREFIX CATALOG JAR MEOSAPI
+MDB_SRC_ROOT="$MDB"
+export PREFIX CATALOG JAR MEOSAPI MDB_SRC_ROOT
 # A binding built over another (PyMEOS over PyMEOS-CFFI) runs that sibling's own leg first, from
 # the sibling's refresh.conf, against the same libmeos and catalog, as JMEOS's leg runs before a
 # JVM consumer's: the sibling states its build once, and every binding over it reuses the
