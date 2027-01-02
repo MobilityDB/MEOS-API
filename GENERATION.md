@@ -223,9 +223,9 @@ refused, deleting a test is the remaining way to stop running it.
 
 Pipe the build through `tee` to produce that log, and keep `set -o pipefail` so
 the build's own failure is not masked by `tee` succeeding. The check reads the
-surefire, pytest and Go summary dialects, and sums every module's line: a
-multi-module build prints one summary per module, so the last line alone
-understates the total.
+surefire, pytest, Go, VSTest, node:test, Catch2 and Julia summary dialects, and
+sums every module's line: a multi-module build prints one summary per module, so
+the last line alone understates the total.
 
 The Go dialect carries no counts of its own. `go test -v` writes one result
 line per test and per subtest, and the totals are their tally, subtests
@@ -235,6 +235,11 @@ function does. A run without `-v` writes only `ok <pkg> 0.42s`, which carries
 neither a total nor a skip count, so such a log is refused as carrying no
 summary rather than read as a clean one. A Go consumer therefore tees
 `go test -v`.
+
+The Julia dialect is the table `Pkg.test` prints, read from the row of each
+outermost test set under its own header, which names only the columns that are
+not all zero. Julia counts `@test ... skip=true` and `@test_broken` in one
+column, `Broken`, and the check refuses both.
 
 Raise the floor when the suite grows. Lowering it is a deliberate act that
 belongs in the same commit as the removal it accounts for.

@@ -118,6 +118,57 @@ class Catch2Tests(unittest.TestCase):
         self.assertEqual(("catch2", 102), (dialect, total))
 
 
+class JuliaTests(unittest.TestCase):
+    """The table Julia's Test writes, every string copied from a run of Julia 1.10 or 1.13."""
+
+    def test_julia_reads_the_total(self):
+        log = (
+            "Test Summary: | Pass  Total     Time\n"
+            "MEOS.jl       | 2993   2993  4m09.6s\n"
+            "     Testing MEOS tests passed\n"
+        )
+        total, skipped, dialect, lines = outcome.read_summaries(log)
+        self.assertEqual(("julia", 2993, 0), (dialect, total, skipped))
+        self.assertEqual(1, len(lines))
+
+    def test_julia_counts_a_broken_test_as_skipped(self):
+        log = "Test Summary: | Pass  Broken  Total  Time\nA skipped one |    1       2      3  0.0s\n"
+        total, skipped, dialect, _ = outcome.read_summaries(log)
+        self.assertEqual(("julia", 3, 2), (dialect, total, skipped))
+
+    def test_julia_reads_the_outermost_set_alone_before_pytest(self):
+        # The rows below it are its parts, one with a bar in its name, and the
+        # last line satisfies the pytest pattern.
+        log = (
+            "Test Summary: | Pass  Fail  Error  Broken  Total  Time\n"
+            "Outer         |    2     1      1       1      5  5.7s\n"
+            "  inner | one |    1     1                     2  2.9s\n"
+            "  inner two   |                 1       1      2  2.8s\n"
+            "ERROR: LoadError: Some tests did not pass: 2 passed, 1 failed, 1 errored, 1 broken.\n"
+        )
+        total, skipped, dialect, _ = outcome.read_summaries(log)
+        self.assertEqual(("julia", 5, 1), (dialect, total, skipped))
+
+    def test_julia_reads_a_set_with_a_bar_in_its_name(self):
+        log = "Test Summary: | Pass  Total  Time\none | two     |    2      2  0.0s\n"
+        self.assertEqual((2, 0, "julia"), outcome.read_summaries(log)[:3])
+
+    def test_julia_sums_every_outermost_set(self):
+        log = (
+            "Test Summary: | Pass  Total  Time\nAll pass      |    2      2  0.0s\n"
+            "Test Summary: | Pass  Broken  Total  Time\nA skipped one |    1       2      3  0.0s\n"
+        )
+        self.assertEqual((5, 2, "julia"), outcome.read_summaries(log)[:3])
+
+    def test_julia_reads_an_empty_set_as_no_test(self):
+        # The floor is what refuses it
+        for log in (
+            "Test Summary: | Total  Time\nEmpty         |     0  0.0s\n",
+            "Test Summary: |Time\nEmpty         | None  0.0s\n",
+        ):
+            self.assertEqual((0, 0, "julia"), outcome.read_summaries(log)[:3])
+
+
 class NoSummaryTests(unittest.TestCase):
     """A log carrying no summary at all names no dialect, which is a failure."""
 

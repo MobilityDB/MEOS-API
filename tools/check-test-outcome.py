@@ -49,6 +49,7 @@
 # Exit status is 0 when the log satisfies both rules and 1 otherwise.
 
 import argparse
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -115,6 +116,32 @@ CATCH_TOTALS = re.compile(r"\btest cases:\s*(\d+)((?:\s*\|\s*\d+\s+\w+)*)")
 # `All tests were skipped (total skipped 7)` — the one form that reports no
 # passing count at all, written when every test skipped.
 CATCH_ALL_SKIPPED = re.compile(r"All tests were skipped\s*\(\s*total skipped\s*(\d+)\s*\)")
+
+# `Test Summary: | Pass  Broken  Total  Time` above `MEOS.jl | 1  2  3  0.0s` — the
+# table Julia's Test writes for each outermost test set. The header names the
+# columns that are not all zero, so a row is read under its own header, and the
+# position of the bar is the header's, since the name of a set may hold a bar. The
+# first row is the set itself and carries the sums of the indented rows below it.
+# `@test ... skip=true` and `@test_broken` are both counted as Broken: neither
+# asserts. An empty set writes `Total 0`, or `None` in Julia 1.10.
+JULIA_HEADER = re.compile(r"^Test Summary:\s*\|")
+
+
+def read_julia(text: str):
+    """Return (total, skipped, lines) summed over the outermost test sets of Julia."""
+    total = skipped = 0
+    lines = []
+    rows = text.splitlines()
+    for header, row in itertools.pairwise(rows):
+        if not JULIA_HEADER.match(header):
+            continue
+        bar = header.index("|")
+        cells = dict(zip(header[bar + 1 :].split(), row[bar + 1 :].split(), strict=False))
+        if "Total" in cells:
+            total += int(cells["Total"])
+            skipped += int(cells.get("Broken", 0))
+        lines.append(row.strip())
+    return total, skipped, lines
 
 
 def read_summaries(text: str):
@@ -207,6 +234,13 @@ def read_summaries(text: str):
             lines.append(line.strip())
     if lines:
         return total, skipped, "catch2", lines
+
+    # Julia is read BEFORE pytest too: a run that fails ends with `2 passed, 1
+    # failed, 1 errored, 1 broken.`, which satisfies the pytest pattern and says
+    # nothing of the broken tests to it.
+    total, skipped, lines = read_julia(text)
+    if lines:
+        return total, skipped, "julia", lines
 
     for raw in text.splitlines():
         m = PYTEST.search(raw)
