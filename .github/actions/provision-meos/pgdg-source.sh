@@ -11,7 +11,8 @@
 #   pgdg-source.sh && apt-get.sh update -qq
 set -euo pipefail
 
-keyring=/usr/share/keyrings/postgresql.gpg
-curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o "$keyring"
+keyring=/usr/share/keyrings/postgresql.asc
+sudo curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$keyring" \
+  https://www.postgresql.org/media/keys/ACCC4CF8.asc
 echo "deb [signed-by=$keyring] https://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" |
   sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
